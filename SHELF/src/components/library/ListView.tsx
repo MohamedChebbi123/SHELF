@@ -9,6 +9,7 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { DocumentMenu } from './DocumentMenu'
 import { itemHandlers, targetsFor } from './interaction'
 import { openSubfolder } from './FolderTile'
+import { SearchBadge } from './SearchBadge'
 import { useLayoutMetrics } from '@/themes/engine/runtime'
 import { DOC_TYPE_LABEL, type DocumentRecord, type SortKey, type SubfolderEntry } from '@shared/types'
 import { t as tx } from '@shared/i18n'
@@ -160,6 +161,7 @@ const Row = memo(function Row({ doc, top, cols, odd, rowH }: { doc: DocumentReco
             <DocIcon type={doc.type} />
             <span className={cn('truncate', doc.missing ? 'line-through' : 'text-fg')}>{displayName(doc)}</span>
             {doc.missing && <TriangleAlert size={13} className="shrink-0 text-danger" />}
+            <SearchBadge doc={doc} compact />
           </div>
           {cols.map((c) => (
             <div key={c.key} style={{ width: c.width }} className={cn('shrink-0 truncate px-2 text-xs text-muted tabular-nums', c.align === 'right' && 'text-right')}>

@@ -923,5 +923,12 @@ export const frUi: Record<string, string> = {
   "Could not save appearance: {error}": "Impossible d’enregistrer l’apparence : {error}",
   "customized": "personnalisé",
   "edited": "modifié",
-  "some": "certains"
+  "some": "certains",
+  "Waiting": "En attente",
+  "Unreadable": "Illisible",
+  "No text": "Sans texte",
+  "No searchable text. This looks like a scanned PDF: open it and choose “Recognize text”.": "Aucun texte consultable. Ce PDF semble scanné : ouvrez-le et choisissez « Reconnaître le texte ».",
+  "Not searchable": "Non consultable",
+  "Scanned without OCR, unreadable, or not indexed yet": "Scanné sans OCR, illisible ou pas encore indexé",
+  "Indexing failed: {error}": "Échec de l’indexation : {error}"
 }

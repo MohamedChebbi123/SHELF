@@ -987,5 +987,12 @@ export const de: Record<string, string> = {
   "Could not save appearance: {error}": "Darstellung konnte nicht gespeichert werden: {error}",
   "customized": "angepasst",
   "edited": "bearbeitet",
-  "some": "einige"
+  "some": "einige",
+  "Waiting": "Wartet",
+  "Unreadable": "Unlesbar",
+  "No text": "Kein Text",
+  "No searchable text. This looks like a scanned PDF: open it and choose “Recognize text”.": "Kein durchsuchbarer Text. Das sieht nach einem gescannten PDF aus: Öffne es und wähle „Text erkennen“.",
+  "Not searchable": "Nicht durchsuchbar",
+  "Scanned without OCR, unreadable, or not indexed yet": "Gescannt ohne OCR, unlesbar oder noch nicht indiziert",
+  "Indexing failed: {error}": "Indizierung fehlgeschlagen: {error}"
 }

@@ -121,7 +121,7 @@ export function LibraryView() {
 
   const nav = source.kind === 'nav' ? source.key : null
   const filterCount =
-    filters.types.length + filters.tagIds.length + (filters.favoritesOnly ? 1 : 0) + (filters.folderId !== null ? 1 : 0) + (filters.collectionId ? 1 : 0)
+    filters.types.length + filters.tagIds.length + (filters.favoritesOnly ? 1 : 0) + (filters.unsearchableOnly ? 1 : 0) + (filters.folderId !== null ? 1 : 0) + (filters.collectionId ? 1 : 0)
   const empty = loaded && docs.length === 0 && subfolders.length === 0
   const noLibrary = folders.length === 0 && empty && !text && filterCount === 0 && nav === 'all'
 
@@ -292,6 +292,9 @@ function FilterMenu({ count }: { count: number }) {
         <DropdownCheck checked={filters.favoritesOnly} onCheckedChange={(v) => setFilters({ favoritesOnly: Boolean(v) })}>
           {tx('Favorites only')}
         </DropdownCheck>
+        <DropdownCheck checked={filters.unsearchableOnly} onCheckedChange={(v) => setFilters({ unsearchableOnly: Boolean(v) })}>
+          <span title={tx('Scanned without OCR, unreadable, or not indexed yet')}>{tx('Not searchable')}</span>
+        </DropdownCheck>
         {tags.length > 0 && (
           <>
             <DropdownSeparator />
@@ -357,6 +360,7 @@ function FilterChips() {
     <div className="mt-3 flex flex-wrap items-center gap-1.5">
       {filters.types.map((t) => chip(`t${t}`, tx(DOC_TYPE_LABEL[t]), () => setFilters({ types: filters.types.filter((x) => x !== t) })))}
       {filters.favoritesOnly && chip('fav', tx('Favorites'), () => setFilters({ favoritesOnly: false }))}
+      {filters.unsearchableOnly && chip('unsearchable', tx('Not searchable'), () => setFilters({ unsearchableOnly: false }))}
       {filters.tagIds.map((id) => {
         const t = tags.find((x) => x.id === id)
         return chip(

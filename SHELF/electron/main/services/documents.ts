@@ -37,6 +37,7 @@ interface DocRow {
   missing: number
   index_status: IndexStatus
   index_error: string | null
+  ocr_text: number
   thumb: number | null
   progress: number | null
   tag_ids: string | null
@@ -48,6 +49,7 @@ export const DOC_SELECT = `
          COALESCE(d.user_publisher, d.publisher) AS publisher,
          d.type, d.size, d.created_at, d.modified_at, d.added_at, d.last_opened_at, d.completed_at, d.page_count, d.favorite, d.missing,
          d.index_status, d.index_error, d.thumb, rp.percent AS progress,
+         EXISTS (SELECT 1 FROM doc_pages op WHERE op.doc_id = d.id AND op.source = 'ocr') AS ocr_text,
          (SELECT group_concat(dt.tag_id) FROM document_tags dt WHERE dt.document_id = d.id) AS tag_ids
   FROM documents d
   LEFT JOIN folders f ON f.id = d.folder_id
@@ -78,6 +80,7 @@ export function mapDoc(r: DocRow): DocumentRecord {
     indexStatus: r.index_status,
     // Stored in English by the indexer; known messages are shown in the interface language.
     indexError: r.index_error ? tx(r.index_error) : null,
+    ocrText: r.ocr_text === 1,
     thumb: r.thumb,
     progress: r.progress,
     tagIds: r.tag_ids ? r.tag_ids.split(',').map(Number) : []
@@ -137,6 +140,11 @@ export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
     }
   }
   if (q.favoritesOnly) where.push('d.favorite = 1')
+  // Same rule as isSearchable() in the renderer: indexed with text, or text recognized by OCR.
+  if (q.unsearchableOnly)
+    where.push(
+      "NOT (d.index_status = 'indexed' OR EXISTS (SELECT 1 FROM doc_pages op WHERE op.doc_id = d.id AND op.source = 'ocr'))"
+    )
   if (q.tagIds && q.tagIds.length) {
     for (const t of q.tagIds) {
       where.push('EXISTS (SELECT 1 FROM document_tags x WHERE x.document_id = d.id AND x.tag_id = ?)')

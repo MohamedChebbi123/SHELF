@@ -2,6 +2,17 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.5.1
+
+### Added
+
+- **See which documents search can't find**, without opening Details. Thumbnails (and rows in the list view)
+  show a small marker on documents whose content is not searchable: "No text" (for example a scanned PDF that
+  has not been through OCR yet), "Unreadable" (the file could not be read) or "Waiting" (not indexed yet).
+  Hover it for the reason. Documents without a marker are searchable, and the marker disappears once OCR has
+  recognized the text.
+- **"Not searchable" filter** in the library's Filter menu, to list all of these documents at once.
+
 ## 0.5.0
 
 ### Added

@@ -44,6 +44,7 @@ const documentQuery = z.object({
   tagIds: z.array(id).max(50).optional(),
   collectionId: id.nullable().optional(),
   favoritesOnly: z.boolean().optional(),
+  unsearchableOnly: z.boolean().optional(),
   text: z.string().max(300).optional(),
   sort: sortKey
 })

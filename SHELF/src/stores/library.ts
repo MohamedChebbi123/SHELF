@@ -14,12 +14,14 @@ export type Source =
 export interface Filters {
   types: DocType[]
   favoritesOnly: boolean
+  /** Only documents whose content search cannot find (no text, unreadable, not indexed yet). */
+  unsearchableOnly: boolean
   tagIds: number[]
   folderId: number | null
   collectionId: number | null
 }
 
-export const EMPTY_FILTERS: Filters = { types: [], favoritesOnly: false, tagIds: [], folderId: null, collectionId: null }
+export const EMPTY_FILTERS: Filters = { types: [], favoritesOnly: false, unsearchableOnly: false, tagIds: [], folderId: null, collectionId: null }
 
 interface LibraryState {
   source: Source
@@ -55,7 +57,7 @@ interface LibraryState {
 }
 
 const hasFilters = (f: Filters): boolean =>
-  f.types.length > 0 || f.favoritesOnly || f.tagIds.length > 0 || f.folderId !== null || f.collectionId !== null
+  f.types.length > 0 || f.favoritesOnly || f.unsearchableOnly || f.tagIds.length > 0 || f.folderId !== null || f.collectionId !== null
 
 /** True when the library shows a folder level by level (subfolder cards + the files directly inside it). */
 export function isBrowsing(s: Pick<LibraryState, 'source' | 'filters' | 'text' | 'flat'>): boolean {
@@ -69,6 +71,7 @@ export function buildQuery(s: Pick<LibraryState, 'source' | 'filters' | 'text' |
     text: s.text || undefined,
     types: s.filters.types.length ? [...s.filters.types] : undefined,
     favoritesOnly: s.filters.favoritesOnly || undefined,
+    unsearchableOnly: s.filters.unsearchableOnly || undefined,
     tagIds: s.filters.tagIds.length ? [...s.filters.tagIds] : undefined,
     folderId: s.filters.folderId,
     collectionId: s.filters.collectionId

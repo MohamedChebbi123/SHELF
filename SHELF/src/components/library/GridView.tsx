@@ -10,6 +10,7 @@ import { Cover } from './Cover'
 import { DocumentMenu } from './DocumentMenu'
 import { itemHandlers, targetsFor } from './interaction'
 import { FolderTile } from './FolderTile'
+import { SearchBadge } from './SearchBadge'
 import { useLayoutMetrics } from '@/themes/engine/runtime'
 import type { DocumentRecord, NavKey, SubfolderEntry } from '@shared/types'
 import { t as tx } from '@shared/i18n'
@@ -141,6 +142,7 @@ const Card = memo(function Card({ doc, coverH, showOpened }: { doc: DocumentReco
                 <TriangleAlert size={11} /> {tx('Unavailable')}
               </span>
             )}
+            <SearchBadge doc={doc} />
           </div>
           <div className="mt-2 min-w-0 px-0.5">
             <p className="line-clamp-2 text-[12.5px] font-medium leading-snug text-fg [overflow-wrap:anywhere]" title={doc.name}>

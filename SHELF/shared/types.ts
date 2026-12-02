@@ -39,11 +39,23 @@ export interface DocumentRecord {
   missing: boolean
   indexStatus: IndexStatus
   indexError: string | null
+  /** True when some pages have text recognized by OCR (a scanned PDF stays 'empty' but becomes searchable). */
+  ocrText: boolean
   /** Cache-busting token for the thumbnail, null when none exists. */
   thumb: number | null
   /** Reading progress 0..1, null when never opened. */
   progress: number | null
   tagIds: number[]
+}
+
+/** Whether a document's content can be found by search, as shown on its thumbnail. */
+export type SearchState = 'searchable' | 'pending' | 'no-text' | 'failed'
+
+export function searchState(d: Pick<DocumentRecord, 'indexStatus' | 'ocrText'>): SearchState {
+  if (d.indexStatus === 'indexed' || d.ocrText) return 'searchable'
+  if (d.indexStatus === 'pending') return 'pending'
+  if (d.indexStatus === 'failed') return 'failed'
+  return 'no-text' // 'empty' (e.g. a scanned PDF without OCR) or 'skipped'
 }
 
 export interface FolderRecord {
@@ -213,6 +225,8 @@ export interface DocumentQuery {
   tagIds?: number[]
   collectionId?: number | null
   favoritesOnly?: boolean
+  /** Only documents whose content cannot be searched (see isSearchable). */
+  unsearchableOnly?: boolean
   text?: string
   sort: SortKey
 }
