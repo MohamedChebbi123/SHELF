@@ -215,5 +215,16 @@ export const MIGRATIONS: string[] = [
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL
   );
+  `,
+  /* 3 — metadata edited by the user. Kept apart from the extracted values so re-indexing never overwrites
+     an edit, and clearing a field brings the file's own value back. */ `
+  ALTER TABLE documents ADD COLUMN user_title TEXT;
+  ALTER TABLE documents ADD COLUMN user_author TEXT;
+  ALTER TABLE documents ADD COLUMN user_publisher TEXT;
+  ALTER TABLE documents ADD COLUMN user_language TEXT;
+  `,
+  /* 4 — per-folder opt-in: keep tags, favorites, edited metadata and notes in a ".shelf.json" file in each
+     directory, next to the documents, so they travel with the files. */ `
+  ALTER TABLE folders ADD COLUMN sidecar INTEGER NOT NULL DEFAULT 0;
   `
 ]

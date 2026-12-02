@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { addFilePaths, addFolderPath } from '@/lib/actions'
+import { t as tx } from '@shared/i18n'
 import { useUi } from '@/stores/ui'
 
 const SUPPORTED = /\.(pdf|epub|docx|txt|md|markdown)$/i
@@ -46,7 +47,7 @@ export function useDropImport(): void {
       void (async () => {
         for (const f of folders) await addFolderPath(f)
         if (files.length) await addFilePaths(files)
-        if (unsupported) useUi.getState().toast('info', 'Some dropped files were skipped — Shelf supports PDF, EPUB, DOCX, TXT and Markdown.')
+        if (unsupported) useUi.getState().toast('info', tx('Some dropped files were skipped — Shelf supports PDF, EPUB, DOCX, TXT and Markdown.'))
       })()
     }
     window.addEventListener('dragenter', enter)

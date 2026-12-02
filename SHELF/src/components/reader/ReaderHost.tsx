@@ -7,6 +7,7 @@ import { EmptyState, Spinner } from '@/components/ui/misc'
 import { EpubReader } from './EpubReader'
 import { FlowReader } from './FlowReader'
 import { PdfReader } from './PdfReader'
+import { t as tx } from '@shared/i18n'
 
 /** Renders the reader for a tab (the active one by default; split view passes each pane's tab). */
 export function ReaderHost({ tabId }: { tabId?: string }) {
@@ -24,20 +25,19 @@ export function ReaderHost({ tabId }: { tabId?: string }) {
     return (
       <EmptyState
         icon={<TriangleAlert />}
-        title={`"${doc.name}" is unavailable`}
+        title={tx('“{name}” is unavailable', { name: doc.name })}
         action={
           <>
             <Button variant="primary" onClick={() => void relink(doc)}>
-              <Link2 size={14} /> Locate file…
+              <Link2 size={14} /> {tx('Locate file…')}
             </Button>
             <Button onClick={() => removeDocs([doc.id])}>
-              <Trash2 size={14} /> Remove from library
+              <Trash2 size={14} /> {tx('Remove from library')}
             </Button>
           </>
         }
       >
-        It was moved, renamed or deleted outside Shelf. Its tags, bookmarks and reading progress are kept — point Shelf to the file’s new
-        location to continue reading.
+        {tx('It was moved, renamed or deleted outside Shelf. Its tags, bookmarks and reading progress are kept — point Shelf to the file’s new location to continue reading.')}
         <span className="mt-2 block break-all font-mono text-2xs text-subtle">{doc.path}</span>
       </EmptyState>
     )

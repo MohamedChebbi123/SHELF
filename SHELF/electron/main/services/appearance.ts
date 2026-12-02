@@ -14,6 +14,7 @@ import {
   UNSAFE_VALUE,
   type AppearanceState
 } from '../../../shared/appearance'
+import { t as tx } from '../../../shared/i18n'
 
 const presetId = z.enum(PRESET_IDS)
 const tokenValue = z.union([
@@ -101,9 +102,9 @@ export function backgroundsDir(): string {
 /** Copies a user-chosen local image into Shelf's own folder and returns its stored name. */
 export function importBackground(file: string): string {
   const ext = extname(file).toLowerCase().replace('.jpeg', '.jpg')
-  if (!['.png', '.jpg', '.webp'].includes(ext)) throw new Error('Choose a PNG, JPEG or WebP image.')
+  if (!['.png', '.jpg', '.webp'].includes(ext)) throw new Error(tx('Choose a PNG, JPEG or WebP image.'))
   const size = statSync(file).size
-  if (size > MAX_IMAGE_BYTES) throw new Error('This image is too large (over 12 MB). Choose a smaller image to keep Shelf fast.')
+  if (size > MAX_IMAGE_BYTES) throw new Error(tx('This image is too large (over 12 MB). Choose a smaller image to keep Shelf fast.'))
   const data = readFileSync(file)
   const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}${ext}`
   const target = join(backgroundsDir(), name)
@@ -131,7 +132,7 @@ export function backgroundFile(name: string): string | null {
 const MAX_IMPORT_BYTES = 512 * 1024
 
 export function readTextFile(path: string): string {
-  if (statSync(path).size > MAX_IMPORT_BYTES) throw new Error('This file is too large (over 512 KB).')
+  if (statSync(path).size > MAX_IMPORT_BYTES) throw new Error(tx('This file is too large (over 512 KB).'))
   return readFileSync(path, 'utf8')
 }
 

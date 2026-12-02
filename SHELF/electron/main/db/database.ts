@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { app } from 'electron'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { t as tx } from '../../../shared/i18n'
 import { MIGRATIONS } from './migrations'
 
 let db: Database.Database | null = null
@@ -47,7 +48,11 @@ export function migrate(instance: Database.Database, backupBase: string = dbPath
   const current = instance.pragma('user_version', { simple: true }) as number
   // Never run against a schema from a newer Shelf: it could misread or damage data it does not understand.
   if (current > MIGRATIONS.length) {
-    throw new Error(`This library was created by a newer version of Shelf (database version ${current}). Install the latest version of Shelf to open it.`)
+    throw new Error(
+      tx('This library was created by a newer version of Shelf (database version {version}). Install the latest version of Shelf to open it.', {
+        version: current
+      })
+    )
   }
   if (current === MIGRATIONS.length) return
   if (current > 0) {
@@ -56,7 +61,7 @@ export function migrate(instance: Database.Database, backupBase: string = dbPath
       if (existsSync(backup)) rmSync(backup)
       instance.exec(`VACUUM INTO '${backup.replace(/'/g, "''")}'`)
     } catch (e) {
-      throw new Error(`Could not back up the library before upgrading: ${(e as Error).message}`)
+      throw new Error(tx('Could not back up the library before upgrading: {error}', { error: (e as Error).message }))
     }
   }
   instance.pragma('foreign_keys = OFF')

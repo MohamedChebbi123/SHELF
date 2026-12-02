@@ -3,20 +3,21 @@ import { BarChart3, BookCheck, Clock, FileText, Flame, Layers3 } from 'lucide-re
 import { format, parseISO } from 'date-fns'
 import { api, errorMessage } from '@/lib/api'
 import { openDoc } from '@/lib/actions'
-import { cn, displayName, formatDate, plural } from '@/lib/utils'
+import { cn, dateLocale, displayName, formatDate, plural } from '@/lib/utils'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import type { ReadingStats } from '@shared/types'
+import { getLocale, t as tx } from '@shared/i18n'
 
 export function formatDuration(ms: number): string {
   const min = Math.round(ms / 60_000)
-  if (min < 1) return ms > 0 ? '< 1 min' : '0 min'
-  if (min < 60) return `${min} min`
+  if (min < 1) return ms > 0 ? tx('< 1 min') : tx('0 min')
+  if (min < 60) return tx('{m} min', { m: min })
   const h = Math.floor(min / 60)
   const m = min % 60
-  return m ? `${h} h ${m} min` : `${h} h`
+  return m ? tx('{h} h {m} min', { h, m }) : tx('{h} h', { h })
 }
 
 function Tile({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint?: string }) {
@@ -42,8 +43,8 @@ function DailyChart({ daily }: { daily: ReadingStats['daily'] }) {
   return (
     <figure data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
       <figcaption className="mb-3 flex items-baseline justify-between">
-        <span className="text-[13px] font-medium text-fg">Reading time per day</span>
-        <span className="text-xs text-subtle">Last 30 days · {formatDuration(total * 60_000)}</span>
+        <span className="text-[13px] font-medium text-fg">{tx('Reading time per day')}</span>
+        <span className="text-xs text-subtle">{tx('Last 30 days · {total}', { total: formatDuration(total * 60_000) })}</span>
       </figcaption>
       <div className="relative flex gap-3">
         <div className="flex w-9 shrink-0 flex-col justify-between text-right text-2xs tabular-nums text-subtle" style={{ height: H }} aria-hidden>
@@ -73,23 +74,23 @@ function DailyChart({ daily }: { daily: ReadingStats['daily'] }) {
               className="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-line-strong bg-elevated px-2 py-1 text-xs shadow-pop"
               style={{ left: `${((hover + 0.5) / daily.length) * 100}%` }}
             >
-              <span className="text-muted">{format(parseISO(daily[hover].day), 'EEE d MMM')}</span>
+              <span className="text-muted">{format(parseISO(daily[hover].day), 'EEE d MMM', { locale: dateLocale() })}</span>
               <span className="ml-2 font-medium tabular-nums text-fg">{daily[hover].minutes} min</span>
             </div>
           )}
         </div>
       </div>
       <div className="ml-12 mt-1.5 flex justify-between text-2xs text-subtle" aria-hidden>
-        <span>{format(parseISO(daily[0].day), 'd MMM')}</span>
-        <span>{format(parseISO(daily[14].day), 'd MMM')}</span>
-        <span>Today</span>
+        <span>{format(parseISO(daily[0].day), 'd MMM', { locale: dateLocale() })}</span>
+        <span>{format(parseISO(daily[14].day), 'd MMM', { locale: dateLocale() })}</span>
+        <span>{tx('Today')}</span>
       </div>
       <table className="sr-only">
-        <caption>Reading minutes per day</caption>
+        <caption>{tx('Reading minutes per day')}</caption>
         <thead>
           <tr>
-            <th>Day</th>
-            <th>Minutes</th>
+            <th>{tx('Day')}</th>
+            <th>{tx('Minutes')}</th>
           </tr>
         </thead>
         <tbody>
@@ -127,10 +128,11 @@ export function StatsView() {
       <div className="mx-auto max-w-[920px] px-6 pb-14 pt-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 data-shelf="page-title" className="font-display text-[22px] font-semibold tracking-tight text-fg">Reading statistics</h1>
+            <h1 data-shelf="page-title" className="font-display text-[22px] font-semibold tracking-tight text-fg">{tx('Reading statistics')}</h1>
             <p className="mt-0.5 max-w-xl text-[12.5px] text-muted">
-              Only active reading counts: time stops after 90 seconds without interaction or when Shelf is in the background, and sessions under
-              10 seconds are ignored. Everything stays on this computer.
+              {tx(
+                'Only active reading counts: time stops after 90 seconds without interaction or when Shelf is in the background, and sessions under 10 seconds are ignored. Everything stays on this computer.'
+              )}
             </p>
           </div>
           {!empty && (
@@ -139,9 +141,9 @@ export function StatsView() {
               size="sm"
               onClick={() =>
                 useUi.getState().askConfirm({
-                  title: 'Reset reading statistics?',
-                  message: 'All recorded reading sessions and completion marks are deleted. Reading positions, bookmarks and highlights are kept.',
-                  confirmLabel: 'Reset statistics',
+                  title: tx('Reset reading statistics?'),
+                  message: tx('All recorded reading sessions and completion marks are deleted. Reading positions, bookmarks and highlights are kept.'),
+                  confirmLabel: tx('Reset statistics'),
                   danger: true,
                   onConfirm: async () => {
                     await api('stats:clear')
@@ -150,31 +152,30 @@ export function StatsView() {
                 })
               }
             >
-              Reset
+              {tx('Reset')}
             </Button>
           )}
         </div>
 
         {empty ? (
           <div className="h-[60vh]">
-            <EmptyState icon={<BarChart3 />} title="No reading recorded yet">
-              Open a document and read for a little while. Shelf records active reading time, pages and finished books — never just because a
-              file was opened.
+            <EmptyState icon={<BarChart3 />} title={tx('No reading recorded yet')}>
+              {tx('Open a document and read for a little while. Shelf records active reading time, pages and finished books — never just because a file was opened.')}
             </EmptyState>
           </div>
         ) : (
           <>
             <div className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-3">
-              <Tile icon={<Clock />} label="Total reading time" value={formatDuration(stats.totalActiveMs)} hint={plural(stats.sessions, 'session')} />
-              <Tile icon={<FileText />} label="Pages read" value={stats.pagesRead.toLocaleString()} hint="PDF pages read for at least 10 seconds" />
-              <Tile icon={<BookCheck />} label="Finished" value={stats.completed.toLocaleString()} hint="Read to the end" />
-              <Tile icon={<Layers3 />} label="Documents read" value={stats.documentsRead.toLocaleString()} hint={`${stats.documentsOpened.toLocaleString()} opened`} />
+              <Tile icon={<Clock />} label={tx('Total reading time')} value={formatDuration(stats.totalActiveMs)} hint={plural(stats.sessions, 'session')} />
+              <Tile icon={<FileText />} label={tx('Pages read')} value={stats.pagesRead.toLocaleString(getLocale())} hint={tx('PDF pages read for at least 10 seconds')} />
+              <Tile icon={<BookCheck />} label={tx('Finished')} value={stats.completed.toLocaleString(getLocale())} hint={tx('Read to the end')} />
+              <Tile icon={<Layers3 />} label={tx('Documents read')} value={stats.documentsRead.toLocaleString(getLocale())} hint={tx('{count} opened', { count: stats.documentsOpened.toLocaleString(getLocale()) })} />
               <Tile
                 icon={<Clock />}
-                label="Average session"
+                label={tx('Average session')}
                 value={formatDuration(stats.sessions ? stats.totalActiveMs / stats.sessions : 0)}
               />
-              <Tile icon={<Flame />} label="Reading streak" value={plural(stats.streakDays, 'day')} hint="Consecutive days with 1+ minute" />
+              <Tile icon={<Flame />} label={tx('Reading streak')} value={plural(stats.streakDays, 'day')} hint={tx('Consecutive days with 1+ minute')} />
             </div>
 
             <div className="mt-2.5">
@@ -183,7 +184,7 @@ export function StatsView() {
 
             <div className="mt-2.5 grid gap-2.5 md:grid-cols-2">
               <section data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
-                <h2 className="mb-2 text-[13px] font-medium text-fg">Most read</h2>
+                <h2 className="mb-2 text-[13px] font-medium text-fg">{tx('Most read')}</h2>
                 {stats.topDocuments.map((d) => (
                   <button
                     key={d.id}
@@ -198,7 +199,7 @@ export function StatsView() {
                 ))}
               </section>
               <section data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
-                <h2 className="mb-2 text-[13px] font-medium text-fg">Recent sessions</h2>
+                <h2 className="mb-2 text-[13px] font-medium text-fg">{tx('Recent sessions')}</h2>
                 {stats.recent.map((r, i) => (
                   <div key={i} className="flex items-center gap-2.5 px-1.5 py-1.5">
                     <DocIcon type={r.type} />

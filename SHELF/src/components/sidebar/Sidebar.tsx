@@ -32,6 +32,7 @@ import { SidebarItem } from './SidebarItem'
 import { LibraryStatus } from './LibraryStatus'
 import { TagMenuItems } from './TagMenu'
 import type { DocType, NavKey } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const NAV: Array<{ key: NavKey; label: string; icon: ReactNode }> = [
   { key: 'all', label: 'All Documents', icon: <Library /> },
@@ -99,7 +100,6 @@ export function Sidebar() {
   const tags = useApp((s) => s.tags)
   const source = useLibrary((s) => s.source)
   const view = useTabs((s) => s.view)
-  const activeTab = useTabs((s) => s.activeId)
   const goTo = useGoTo()
   const collapsed = settings.sidebarCollapsed
   const [width, setWidth] = useState(settings.sidebarWidth)
@@ -117,7 +117,9 @@ export function Sidebar() {
     }
   }, [folders])
 
-  const libraryActive = activeTab === null && view === 'library'
+  // The library source stays highlighted while a document opened from it is shown, so the reader keeps
+  // their place in the folder tree. `view` keeps its value while a tab is active.
+  const libraryActive = view === 'library'
   const isActive = (s: Source): boolean => libraryActive && sameSource(source, s)
 
   const startResize = (e: React.MouseEvent): void => {
@@ -155,15 +157,15 @@ export function Sidebar() {
             <div className="flex size-[22px] items-center justify-center rounded-md bg-accent text-accent-fg">
               <BookMarked size={13} strokeWidth={2.4} />
             </div>
-            <span data-shelf="brand" className="font-display text-[14px] font-semibold tracking-tight">Shelf</span>
+            <span data-shelf="brand" className="font-display text-[14px] font-semibold tracking-tight">{tx('Shelf')}</span>
           </div>
         )}
         <div className={cn('no-drag', !collapsed && 'ml-auto')}>
-          <Tip label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
+          <Tip label={collapsed ? tx('Expand sidebar') : tx('Collapse sidebar')} side="right">
             <button
               onClick={() => void updateSettings({ sidebarCollapsed: !collapsed })}
               className="flex size-7 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-fg"
-              aria-label="Toggle sidebar"
+              aria-label={tx('Toggle sidebar')}
             >
               {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
             </button>
@@ -173,7 +175,7 @@ export function Sidebar() {
 
       <div className={cn('px-2 pb-1', collapsed && 'px-2')}>
         {collapsed ? (
-          <SidebarItem collapsed icon={<Search />} label="Search (Ctrl+F)" onClick={() => useUi.getState().openSearch()} />
+          <SidebarItem collapsed icon={<Search />} label={tx('Search (Ctrl+F)')} onClick={() => useUi.getState().openSearch()} />
         ) : (
           <button
             data-shelf="sidebar-search"
@@ -181,8 +183,8 @@ export function Sidebar() {
             className="flex h-8 w-full items-center gap-2 rounded-md border border-line bg-surface/60 px-2.5 text-[13px] text-subtle transition-colors hover:border-line-strong hover:text-muted"
           >
             <Search size={14} />
-            <span className="flex-1 text-left">Search everything</span>
-            <Kbd>Ctrl F</Kbd>
+            <span className="flex-1 text-left">{tx('Search everything')}</span>
+            <Kbd>{tx('Ctrl F')}</Kbd>
           </button>
         )}
       </div>
@@ -194,13 +196,13 @@ export function Sidebar() {
               key={n.key}
               collapsed={collapsed}
               icon={n.icon}
-              label={n.label}
+              label={tx(n.label)}
               count={n.key === 'all' ? total : undefined}
               active={isActive({ kind: 'nav', key: n.key })}
               onClick={() => goTo({ kind: 'nav', key: n.key })}
               onDropDocs={
                 n.key === 'favorites'
-                  ? (ids) => void api('docs:favorite', ids, true).then(() => toast.success(`Added ${plural(ids.length, 'document')} to Favorites`))
+                  ? (ids) => void api('docs:favorite', ids, true).then(() => toast.success(tx('Added {count} to Favorites', { count: plural(ids.length, 'document') })))
                   : undefined
               }
             />
@@ -208,22 +210,22 @@ export function Sidebar() {
           <SidebarItem
             collapsed={collapsed}
             icon={<Highlighter />}
-            label="Highlights"
-            active={activeTab === null && view === 'highlights'}
+            label={tx('Highlights')}
+            active={view === 'highlights'}
             onClick={() => useTabs.getState().showView('highlights')}
           />
           <SidebarItem
             collapsed={collapsed}
             icon={<BarChart3 />}
-            label="Statistics"
-            active={activeTab === null && view === 'stats'}
+            label={tx('Statistics')}
+            active={view === 'stats'}
             onClick={() => useTabs.getState().showView('stats')}
           />
           {missingCount > 0 && (
             <SidebarItem
               collapsed={collapsed}
               icon={<TriangleAlert className="!text-danger" />}
-              label="Unavailable"
+              label={tx('Unavailable')}
               count={missingCount}
               active={isActive({ kind: 'nav', key: 'missing' })}
               onClick={() => goTo({ kind: 'nav', key: 'missing' })}
@@ -231,14 +233,14 @@ export function Sidebar() {
           )}
         </div>
 
-        <Section title="Library" collapsed={collapsed}>
+        <Section title={tx('Library')} collapsed={collapsed}>
           <div className="space-y-px">
             {TYPES.map((t) => (
               <SidebarItem
                 key={t.type}
                 collapsed={collapsed}
                 icon={<DocIcon type={t.type} size={16} />}
-                label={t.label}
+                label={tx(t.label)}
                 active={isActive({ kind: 'type', type: t.type })}
                 onClick={() => goTo({ kind: 'type', type: t.type })}
               />
@@ -246,7 +248,7 @@ export function Sidebar() {
           </div>
         </Section>
 
-        <Section title="Collections" collapsed={collapsed} action={<SectionButton label="New collection" onClick={() => newCollection()} />}>
+        <Section title={tx('Collections')} collapsed={collapsed} action={<SectionButton label={tx('New collection')} onClick={() => newCollection()} />}>
           <div className="space-y-px">
             {collections.map((c) => (
               <ContextMenu key={c.id}>
@@ -264,24 +266,24 @@ export function Sidebar() {
                   </div>
                 </ContextTrigger>
                 <ContextContent>
-                  <ContextItem onSelect={() => goTo({ kind: 'collection', id: c.id })}>Open</ContextItem>
-                  <ContextItem onSelect={() => renameCollection(c.id, c.name)}>Rename…</ContextItem>
+                  <ContextItem onSelect={() => goTo({ kind: 'collection', id: c.id })}>{tx('Open')}</ContextItem>
+                  <ContextItem onSelect={() => renameCollection(c.id, c.name)}>{tx('Rename…')}</ContextItem>
                   <ContextSeparator />
                   <ContextItem danger onSelect={() => deleteCollection(c.id, c.name)}>
-                    Delete collection
+                    {tx('Delete collection')}
                   </ContextItem>
                 </ContextContent>
               </ContextMenu>
             ))}
             {!collapsed && collections.length === 0 && (
               <button onClick={() => newCollection()} className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-subtle hover:bg-hover hover:text-muted">
-                <Plus size={16} /> New collection
+                <Plus size={16} /> {tx('New collection')}
               </button>
             )}
           </div>
         </Section>
 
-        <Section title="Tags" collapsed={collapsed} action={<SectionButton label="New tag" onClick={() => newTag()} />}>
+        <Section title={tx('Tags')} collapsed={collapsed} action={<SectionButton label={tx('New tag')} onClick={() => newTag()} />}>
           <div className="space-y-px">
             {tags.map((t) => (
               <ContextMenu key={t.id}>
@@ -303,7 +305,7 @@ export function Sidebar() {
                       active={isActive({ kind: 'tag', id: t.id })}
                       onClick={() => goTo({ kind: 'tag', id: t.id })}
                       onDropDocs={(ids) =>
-                        void api('tags:assign', ids, t.id, true).then(() => toast.success(`Tagged ${plural(ids.length, 'document')} "${t.name}"`))
+                        void api('tags:assign', ids, t.id, true).then(() => toast.success(tx('Tagged {count} “{tag}”', { count: plural(ids.length, 'document'), tag: t.name })))
                       }
                     />
                   </div>
@@ -315,20 +317,20 @@ export function Sidebar() {
             ))}
             {!collapsed && tags.length === 0 && (
               <button onClick={() => newTag()} className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-subtle hover:bg-hover hover:text-muted">
-                <Plus size={16} /> New tag
+                <Plus size={16} /> {tx('New tag')}
               </button>
             )}
           </div>
         </Section>
 
         <Section
-          title="Folders"
+          title={tx('Folders')}
           collapsed={collapsed}
-          action={<SectionButton label="Add folder (Ctrl+Shift+O)" icon={<FolderPlus size={14} />} onClick={() => void addFolder()} />}
+          action={<SectionButton label={tx('Add folder (Ctrl+Shift+O)')} icon={<FolderPlus size={14} />} onClick={() => void addFolder()} />}
         >
           {folders.length === 0 && !collapsed ? (
             <button onClick={() => void addFolder()} className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-subtle hover:bg-hover hover:text-muted">
-              <FolderPlus size={16} /> Add a folder
+              <FolderPlus size={16} /> {tx('Add a folder')}
             </button>
           ) : (
             <FolderTree folders={folders} collapsed={collapsed} isActive={isActive} goTo={goTo} />
@@ -341,14 +343,14 @@ export function Sidebar() {
         <SidebarItem
           collapsed={collapsed}
           icon={<Settings />}
-          label="Settings"
-          active={activeTab === null && view === 'settings'}
+          label={tx('Settings')}
+          active={view === 'settings'}
           onClick={() => useTabs.getState().showView('settings')}
         />
       </div>
 
       {!collapsed && (
-        <div onMouseDown={startResize} className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize" title="Drag to resize" />
+        <div onMouseDown={startResize} className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize" title={tx('Drag to resize')} />
       )}
     </aside>
   )

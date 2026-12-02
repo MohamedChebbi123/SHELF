@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/misc'
 import { ThemePreview } from './ThemePreview'
 import type { AccentColor } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const ACCENTS: Array<{ value: AccentColor; color: string }> = [
   { value: 'amber', color: '#c8913f' },
@@ -28,8 +29,9 @@ export function Gallery() {
   return (
     <div>
       <p className="mb-4 max-w-2xl text-[13px] text-muted">
-        Ten art-directed themes plus Classic. <strong className="text-fg">Preview</strong> tries a theme across the whole app without saving;{' '}
-        <strong className="text-fg">Apply</strong> makes it yours. Customizations you make to a built-in theme are remembered per theme.
+        {tx(
+          'Ten art-directed themes plus Classic. “Preview” tries a theme across the whole app without saving; “Apply” makes it yours. Customizations you make to a built-in theme are remembered per theme.'
+        )}
       </p>
       <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
         {PRESETS.map((p) => {
@@ -51,7 +53,7 @@ export function Gallery() {
               <button
                 className="block w-full overflow-hidden border-b border-line"
                 onClick={() => useAppearance.getState().setPreview(previewing ? null : p.id)}
-                aria-label={`Preview ${p.name}`}
+                aria-label={tx('Preview {name}', { name: p.name })}
               >
                 <ThemePreview preset={concrete} tokens={tokens} scale={0.4} />
               </button>
@@ -60,12 +62,12 @@ export function Gallery() {
                   <h3 className="font-display text-[14px] font-semibold text-fg">{p.name}</h3>
                   {active && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-2xs font-semibold text-accent-fg">
-                      <Check size={11} strokeWidth={3} /> Active
+                      <Check size={11} strokeWidth={3} /> {tx('Active')}
                     </span>
                   )}
-                  {customized && <span className="rounded-full border border-line px-1.5 text-2xs text-subtle">customized</span>}
+                  {customized && <span className="rounded-full border border-line px-1.5 text-2xs text-subtle">{tx('customized')}</span>}
                 </div>
-                <p className="mt-1 min-h-[34px] text-xs leading-relaxed text-muted">{p.description}</p>
+                <p className="mt-1 min-h-[34px] text-xs leading-relaxed text-muted">{tx(p.description)}</p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {p.identity.map((t) => (
                     <span key={t} className="rounded-full bg-surface-2 px-2 py-0.5 text-2xs text-muted">
@@ -80,16 +82,16 @@ export function Gallery() {
                       value={settings.theme}
                       onChange={(theme) => void useApp.getState().updateSettings({ theme })}
                       options={[
-                        { value: 'dark', label: 'Dark' },
-                        { value: 'light', label: 'Light' },
-                        { value: 'system', label: 'System' }
+                        { value: 'dark', label: tx('Dark') },
+                        { value: 'light', label: tx('Light') },
+                        { value: 'system', label: tx('System') }
                       ]}
                     />
                     <div className="flex gap-1.5">
                       {ACCENTS.map((a) => (
                         <button
                           key={a.value}
-                          aria-label={`Accent ${a.value}`}
+                          aria-label={tx('Accent {name}', { name: a.value })}
                           onClick={() => void useApp.getState().updateSettings({ accent: a.value })}
                           className={cn('size-5 rounded-full', settings.accent === a.value && 'ring-2 ring-fg/60 ring-offset-2 ring-offset-[var(--shelf-surface)]')}
                           style={{ background: a.color }}
@@ -100,10 +102,10 @@ export function Gallery() {
                 )}
                 <div className="mt-3 flex gap-2">
                   <Button size="sm" variant={active ? 'default' : 'primary'} disabled={active} onClick={() => useAppearance.getState().applyPreset(p.id)}>
-                    {active ? 'Applied' : 'Apply'}
+                    {active ? tx('Applied') : tx('Apply')}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => useAppearance.getState().setPreview(previewing ? null : p.id)}>
-                    <Eye size={13} /> {previewing ? 'Stop preview' : 'Preview'}
+                    <Eye size={13} /> {previewing ? tx('Stop preview') : tx('Preview')}
                   </Button>
                 </div>
               </div>

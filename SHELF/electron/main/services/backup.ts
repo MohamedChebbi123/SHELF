@@ -17,6 +17,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, re
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { t as tx } from '../../../shared/i18n'
 import { MIGRATIONS } from '../db/migrations'
 
 export const BACKUP_EXTENSION = 'shelfbackup'
@@ -93,19 +94,19 @@ export async function stageRestore(backupFile: string, userData: string): Promis
   try {
     zip = await JSZip.loadAsync(readFileSync(backupFile))
   } catch {
-    throw new Error('This file is not a Shelf backup.')
+    throw new Error(tx('This file is not a Shelf backup.'))
   }
   const manifestFile = zip.file('manifest.json')
   const dbFile = zip.file('shelf.db')
-  if (!manifestFile || !dbFile) throw new Error('This file is not a Shelf backup.')
+  if (!manifestFile || !dbFile) throw new Error(tx('This file is not a Shelf backup.'))
   let manifest: BackupManifest
   try {
     manifest = JSON.parse(await manifestFile.async('string')) as BackupManifest
   } catch {
-    throw new Error('This backup is damaged (unreadable manifest).')
+    throw new Error(tx('This backup is damaged (unreadable manifest).'))
   }
-  if (manifest.app !== 'Shelf' || typeof manifest.format !== 'number') throw new Error('This file is not a Shelf backup.')
-  if (manifest.format > FORMAT) throw new Error('This backup was made by a newer version of Shelf. Update Shelf to restore it.')
+  if (manifest.app !== 'Shelf' || typeof manifest.format !== 'number') throw new Error(tx('This file is not a Shelf backup.'))
+  if (manifest.format > FORMAT) throw new Error(tx('This backup was made by a newer version of Shelf. Update Shelf to restore it.'))
 
   const pending = join(userData, PENDING_DIR)
   rmSync(pending, { recursive: true, force: true })
@@ -132,18 +133,21 @@ export async function stageRestore(backupFile: string, userData: string): Promis
   return { createdAt: manifest.createdAt, appVersion: manifest.appVersion, documents: manifest.documents, highlights: manifest.highlights, notes: manifest.notes }
 }
 
+/** A finding of checkDatabase(), worded for the user. */
+class BackupCheckError extends Error {}
+
 function checkDatabase(file: string): void {
   let db: Database.Database | null = null
   try {
     db = new Database(file, { readonly: true, fileMustExist: true })
     const version = db.pragma('user_version', { simple: true }) as number
-    if (version > MIGRATIONS.length) throw new Error('This backup was made by a newer version of Shelf. Update Shelf to restore it.')
-    if (version < 1) throw new Error('This backup is damaged (empty library).')
-    if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new Error('This backup is damaged (database check failed).')
+    if (version > MIGRATIONS.length) throw new BackupCheckError(tx('This backup was made by a newer version of Shelf. Update Shelf to restore it.'))
+    if (version < 1) throw new BackupCheckError(tx('This backup is damaged (empty library).'))
+    if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new BackupCheckError(tx('This backup is damaged (database check failed).'))
     db.prepare('SELECT COUNT(*) FROM documents').get()
   } catch (e) {
-    const msg = (e as Error).message
-    throw new Error(msg.startsWith('This backup') ? msg : 'This backup is damaged (the library database cannot be read).')
+    // Our own messages are already user-readable (and translated); anything else from SQLite is not.
+    throw e instanceof BackupCheckError ? e : new Error(tx('This backup is damaged (the library database cannot be read).'))
   } finally {
     db?.close()
   }

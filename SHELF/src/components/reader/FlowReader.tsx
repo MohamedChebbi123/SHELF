@@ -21,6 +21,7 @@ import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook } from './readerAppearance'
 import type { DocContent, DocumentRecord } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
@@ -36,7 +37,7 @@ function sanitize(html: string, docId: number, rewriteImages: boolean): string {
       if (/^https?:/i.test(src)) {
         // Remote content is never loaded.
         node.removeAttribute('src')
-        node.setAttribute('title', 'Remote image not loaded (offline mode)')
+        node.setAttribute('title', tx('Remote image not loaded (offline mode)'))
       } else if (rewriteImages && src && !/^(data:|shelf:|#)/i.test(src) && !src.startsWith('/')) {
         node.setAttribute('src', `shelf://asset/${docId}/${src.split('/').map(encodeURIComponent).join('/')}`)
       }
@@ -222,7 +223,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       }
       await api('bookmarks:add', { documentId: doc.id, page: null, position: f, label })
       setBmNonce((n) => n + 1)
-      toast.success(`Bookmarked at ${Math.round(f * 100)}%`, { label: 'Show', run: () => setPanel('bookmarks') })
+      toast.success(tx('Bookmarked at {percent}%', { percent: Math.round(f * 100) }), { label: tx('Show'), run: () => setPanel('bookmarks') })
     } catch (e) {
       toast.error(errorMessage(e))
     }
@@ -273,7 +274,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       // The main process validates the address and asks before opening it in the browser.
       window.open(href, '_blank', 'noopener')
     } else if (href) {
-      toast.info('Shelf only opens web (http, https) and email links from documents.')
+      toast.info(tx('Shelf only opens web (http, https) and email links from documents.'))
     }
   }
 
@@ -281,44 +282,44 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const look = useReaderLook()
   const right = (
     <>
-      <ToolButton label="Smaller text" shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton label={tx('Smaller text')} shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
         <Minus size={15} />
       </ToolButton>
-      <button onClick={() => setZoom(1)} title="Reset text size (Ctrl+0)" className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
+      <button onClick={() => setZoom(1)} title={tx('Reset text size (Ctrl+0)')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
         {Math.round(scale * 100)}%
       </button>
-      <ToolButton label="Larger text" shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
+      <ToolButton label={tx('Larger text')} shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
         <Plus size={15} />
       </ToolButton>
       <ToolbarDivider />
       <Dropdown>
         <DropdownTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Reading appearance" title="Reading appearance">
+          <Button variant="ghost" size="icon-sm" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
             <Type size={15} />
           </Button>
         </DropdownTrigger>
         <DropdownContent align="end" className="w-64 p-2">
-          <DropdownLabel>Reading theme</DropdownLabel>
+          <DropdownLabel>{tx('Reading theme')}</DropdownLabel>
           <div className="px-1 pb-2">
-            <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS} />
+            <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
           </div>
-          <DropdownLabel>Font</DropdownLabel>
+          <DropdownLabel>{tx('Font')}</DropdownLabel>
           <div className="px-1 pb-2">
-            <Segmented size="sm" value={settings.readerFont} onChange={(v) => keepPosition(() => void update({ readerFont: v }))} options={READER_FONT_OPTIONS} />
+            <Segmented size="sm" value={settings.readerFont} onChange={(v) => keepPosition(() => void update({ readerFont: v }))} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
           </div>
-          <RangeRow label="Width" value={settings.readerWidth} min={480} max={1200} step={20} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerWidth: v }))} />
-          <RangeRow label="Line spacing" value={settings.readerLineHeight} min={1.2} max={2.2} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => keepPosition(() => void update({ readerLineHeight: v }))} />
-          <RangeRow label="Base size" value={settings.readerFontSize} min={12} max={26} step={1} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerFontSize: v }))} />
-          <RangeRow label="Paragraph spacing" value={settings.readerParagraphSpacing} min={0} max={2.5} step={0.1} format={(v) => `${v.toFixed(1)}em`} onChange={(v) => keepPosition(() => void update({ readerParagraphSpacing: v }))} />
-          <DropdownLabel>Alignment</DropdownLabel>
+          <RangeRow label={tx('Width')} value={settings.readerWidth} min={480} max={1200} step={20} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerWidth: v }))} />
+          <RangeRow label={tx('Line spacing')} value={settings.readerLineHeight} min={1.2} max={2.2} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => keepPosition(() => void update({ readerLineHeight: v }))} />
+          <RangeRow label={tx('Base size')} value={settings.readerFontSize} min={12} max={26} step={1} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerFontSize: v }))} />
+          <RangeRow label={tx('Paragraph spacing')} value={settings.readerParagraphSpacing} min={0} max={2.5} step={0.1} format={(v) => `${v.toFixed(1)}em`} onChange={(v) => keepPosition(() => void update({ readerParagraphSpacing: v }))} />
+          <DropdownLabel>{tx('Alignment')}</DropdownLabel>
           <div className="px-1 pb-1">
             <Segmented
               size="sm"
               value={settings.readerAlign}
               onChange={(v) => keepPosition(() => void update({ readerAlign: v }))}
               options={[
-                { value: 'left', label: 'Left' },
-                { value: 'justify', label: 'Justified' }
+                { value: 'left', label: tx('Left') },
+                { value: 'justify', label: tx('Justified') }
               ]}
             />
           </div>
@@ -333,14 +334,14 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ReaderToolbar doc={doc} percent={0} panelOpen={false} onTogglePanel={() => undefined} onFind={() => undefined} onBookmark={() => undefined} />
         <EmptyState
           icon={<FileWarning />}
-          title="This document could not be opened"
+          title={tx('This document could not be opened')}
           action={
             <>
               <Button onClick={() => setReload((n) => n + 1)}>
-                <RotateCw size={14} /> Try again
+                <RotateCw size={14} /> {tx('Try again')}
               </Button>
               <Button onClick={() => void openExternal(doc.id)}>
-                <ExternalLink size={14} /> Open with default app
+                <ExternalLink size={14} /> {tx('Open with default app')}
               </Button>
             </>
           }
@@ -414,7 +415,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                   content.text.trim() ? (
                     <div className="plain-text">{content.text}</div>
                   ) : (
-                    <p className="text-[var(--r-muted)]">This file is empty.</p>
+                    <p className="text-[var(--r-muted)]">{tx('This file is empty.')}</p>
                   )
                 ) : null}
               </article>
@@ -435,7 +436,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
               const el = scrollRef.current
               if (el && b.position !== null) el.scrollTop = b.position * (el.scrollHeight - el.clientHeight)
             }}
-            describeBookmark={(b) => `${Math.round((b.position ?? 0) * 100)}% through`}
+            describeBookmark={(b) => tx('{percent}% through', { percent: Math.round((b.position ?? 0) * 100) })}
           />
         )}
       </div>

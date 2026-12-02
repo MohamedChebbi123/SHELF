@@ -3,6 +3,7 @@ import type { AppearanceState } from './appearance'
 import type {
   AppInfo,
   BackupSummary,
+  SidecarResult,
   Bookmark,
   Collection,
   DocContent,
@@ -16,6 +17,7 @@ import type {
   ReadingSessionInput,
   ReadingStats,
   DocumentDetails,
+  DocumentMetadata,
   DocumentQuery,
   DocumentRecord,
   FolderRecord,
@@ -65,6 +67,8 @@ export interface InvokeMap {
   'folders:tree': (id: number) => string[]
   'folders:children': (id: number, dir: string) => SubfolderEntry[]
   'folders:open': (id: number) => void
+  /** Opt-in ".shelf.json" files next to the documents of a library folder. */
+  'folders:setSidecar': (id: number, enabled: boolean) => SidecarResult
 
   'scan:cancel': () => void
   'scan:status': () => ScanProgress
@@ -73,12 +77,15 @@ export interface InvokeMap {
   'docs:get': (ids: number[]) => DocumentRecord[]
   'docs:details': (id: number) => DocumentDetails
   'docs:favorite': (ids: number[], value: boolean) => void
+  'docs:setMetadata': (id: number, patch: Partial<DocumentMetadata>) => DocumentDetails
   'docs:remove': (ids: number[]) => void
   'docs:reindex': (ids: number[]) => void
   'docs:reindexAll': () => void
   'docs:opened': (id: number) => void
   'docs:relink': (id: number) => DocumentRecord | null
   'docs:openExternal': (id: number) => void
+  /** Windows: shows the system "Open with" chooser for the file. */
+  'docs:openWith': (id: number) => void
   'docs:showInFolder': (id: number) => void
   'docs:copyPath': (ids: number[]) => void
   'docs:pickFiles': () => DocumentRecord[]
@@ -163,10 +170,10 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'backup:create', 'backup:restore',
   'appearance:get', 'appearance:set', 'appearance:pickBackground', 'appearance:exportFile', 'appearance:importFile',
   'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
-  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open',
+  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:setSidecar',
   'scan:cancel', 'scan:status',
-  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
-  'docs:relink', 'docs:openExternal', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
+  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
+  'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
   'docs:pdfData', 'docs:content', 'docs:epubData',
   'progress:get', 'progress:clearAll', 'history:clearRecent',
   'bookmarks:list', 'bookmarks:add', 'bookmarks:rename', 'bookmarks:remove',

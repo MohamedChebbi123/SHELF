@@ -82,6 +82,13 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
   restore them on this or another computer.
 - **Export highlights and notes** as Markdown, ready for Obsidian, Notion or any text editor.
+- **Edit metadata.** Correct a document's title, author, publisher or language in Shelf. The file itself is
+  never modified, and clearing a field brings back the value read from the file.
+- **Tags that travel with your files** (optional, per folder). Shelf can keep a small `.shelf.json` file in each
+  folder with the tags, favorites, edited metadata and notes of its documents, so they follow the files to
+  another computer.
+- **Five interface languages:** English, French, Spanish, Italian and German. Shelf follows the system language
+  by default; you can change it in Settings → Language. Documents are never translated.
 - **Open with Shelf.** Open PDFs, EPUBs and other documents straight from Explorer or your Linux file manager.
 - **Appearance Studio.** Eleven themes, live customization, local background images, shareable theme files
   and a validated custom-CSS editor. The reading view has its own light, sepia and dark themes.
@@ -121,8 +128,11 @@ Eleven built-in themes, live color, font and density controls, custom background
 > no remote fonts or images.
 
 - Your documents are only ever **read**. Shelf never moves, renames, edits or deletes them. Removing a folder or
-  document from Shelf leaves the original file untouched.
-- The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf`.
+  document from Shelf leaves the original file untouched. The only file Shelf ever writes in your folders is
+  the optional `.shelf.json` tag file, and only for folders where you turn it on; Shelf never overwrites or
+  deletes a `.shelf.json` file that it did not write itself.
+- The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf` on Windows and
+  `~/.config/Shelf` on Linux.
 - Every non-local request is blocked by the app itself. OCR language data is bundled or installed from a file
   you choose.
 - Web and email links inside documents are never opened inside Shelf. Clicking one shows the full address and
@@ -181,6 +191,8 @@ report helps a lot. It contains file paths from your library, so review it first
 - Links inside PDF files are not clickable (the outline panel handles table-of-contents navigation).
 - Password-protected PDFs, DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
 - Files with identical content at different paths are imported as separate documents.
+- A file moved or renamed outside Shelf appears as a new document; its tags, notes and highlights stay with the
+  old entry (shown as missing) until you relink it.
 - Arabic search matches attached articles and prepositions, but there is no full morphological stemming.
 - Reading statistics do not count "pages read" for EPUB books (pagination depends on the window size).
 

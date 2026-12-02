@@ -7,6 +7,7 @@ import { toast } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/misc'
 import type { DocumentRecord, OcrJob, OcrLanguage } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 /**
  * Shown above a PDF when some pages have no text layer (scanned pages). OCR is never automatic:
@@ -72,7 +73,7 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
     return wrap(
       <>
         <Spinner className="size-3.5 text-accent" />
-        <span className="text-fg">{job.status === 'queued' ? 'Waiting to recognize text…' : 'Recognizing text on scanned pages…'}</span>
+        <span className="text-fg">{job.status === 'queued' ? tx('Waiting to recognize text…') : tx('Recognizing text on scanned pages…')}</span>
         <div className="h-1 w-40 overflow-hidden rounded-full bg-surface-3" aria-hidden>
           <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </div>
@@ -80,9 +81,9 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
           {job.pagesDone} / {job.pagesTotal} pages
         </span>
         <div className="flex-1" />
-        <span className="hidden text-2xs text-subtle lg:inline">Runs locally in the background — you can keep reading.</span>
+        <span className="hidden text-2xs text-subtle lg:inline">{tx('Runs locally in the background — you can keep reading.')}</span>
         <Button size="sm" variant="ghost" onClick={() => void api('ocr:cancel', doc.id)}>
-          Cancel
+          {tx('Cancel')}
         </Button>
       </>
     )
@@ -92,10 +93,10 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
     return wrap(
       <>
         <span className="min-w-0 flex-1 truncate text-fg" title={job.error ?? ''}>
-          Text recognition failed: {job.error}
+          {tx('Text recognition failed: {error}', { error: job.error ?? '' })}
         </span>
         <Button size="sm" onClick={() => void start()}>
-          Try again
+          {tx('Try again')}
         </Button>
       </>,
       'error'
@@ -106,9 +107,9 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
     return wrap(
       <>
         <span className="flex-1">
-          Text recognized on {plural(info.ocrPages, 'scanned page')} with OCR — it is searchable now. Recognized text has no selectable layer.
+          {tx('Text recognized on {pages} with OCR — it is searchable now. Recognized text has no selectable layer.', { pages: plural(info.ocrPages, 'scanned page') })}
         </span>
-        <button onClick={() => setDismissed(true)} className="flex size-6 items-center justify-center rounded text-subtle hover:text-fg" aria-label="Dismiss">
+        <button onClick={() => setDismissed(true)} className="flex size-6 items-center justify-center rounded text-subtle hover:text-fg" aria-label={tx('Dismiss')}>
           <X size={14} />
         </button>
       </>
@@ -119,14 +120,17 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
     <>
       <span className="min-w-0 flex-1 truncate">
         {scanned === doc.pageCount
-          ? 'This PDF looks scanned — its text cannot be searched yet.'
-          : `${plural(scanned, 'page')} of ${doc.pageCount} ${scanned === 1 ? 'has' : 'have'} no text layer and cannot be searched yet.`}
-        {info.ocrPages > 0 ? ` ${remaining} still to recognize.` : ''}
+          ? tx('This PDF looks scanned — its text cannot be searched yet.')
+          : scanned === 1
+            ? tx('1 page of {total} has no text layer and cannot be searched yet.', { total: doc.pageCount })
+            : tx('{pages} of {total} have no text layer and cannot be searched yet.', { pages: plural(scanned, 'page'), total: doc.pageCount })}
+        {info.ocrPages > 0 ? ' ' + tx('{count} still to recognize.', { count: remaining }) : ''}
       </span>
       <select
         value={lang}
         onChange={(e) => setLang(e.target.value)}
-        aria-label="OCR language"
+        aria-label={tx('OCR language')}
+        title={tx('Language of the scanned text (English, French and Arabic are built in)')}
         className="h-7 rounded-md border border-line bg-surface px-1.5 text-xs text-fg outline-none"
       >
         {languages.map((l) => (
@@ -134,12 +138,12 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
             {l.name}
           </option>
         ))}
-        {languages.some((l) => l.code === 'eng') && languages.some((l) => l.code === 'fra') && <option value="eng+fra">English + French</option>}
+        {languages.some((l) => l.code === 'eng') && languages.some((l) => l.code === 'fra') && <option value="eng+fra">{tx('English + French')}</option>}
       </select>
       <Button size="sm" variant="primary" onClick={() => void start()}>
-        {job?.status === 'cancelled' && info.ocrPages > 0 ? 'Resume OCR' : 'Recognize text'}
+        {job?.status === 'cancelled' && info.ocrPages > 0 ? tx('Resume OCR') : tx('Recognize text')}
       </Button>
-      <button onClick={() => setDismissed(true)} className="flex size-6 items-center justify-center rounded text-subtle hover:text-fg" aria-label="Dismiss">
+      <button onClick={() => setDismissed(true)} className="flex size-6 items-center justify-center rounded text-subtle hover:text-fg" aria-label={tx('Dismiss')}>
         <X size={14} />
       </button>
     </>

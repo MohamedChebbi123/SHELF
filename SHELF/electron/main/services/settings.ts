@@ -1,11 +1,14 @@
+import { app } from 'electron'
 import { z } from 'zod'
 import { getDb } from '../db/database'
+import { resolveLanguage, setLanguage } from '../../../shared/i18n'
 import { DEFAULT_SETTINGS, type SessionState, type Settings } from '../../../shared/types'
 
 const sortKey = z.enum(['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size'])
 
 export const settingsPatchSchema = z
   .object({
+    language: z.enum(['auto', 'en', 'fr', 'es', 'it', 'de']),
     theme: z.enum(['dark', 'light', 'system']),
     accent: z.enum(['amber', 'blue', 'green', 'rose', 'violet', 'slate']),
     defaultView: z.enum(['grid', 'list']),
@@ -82,8 +85,24 @@ function writeKey(key: string, value: unknown): void {
     .run(key, JSON.stringify(value))
 }
 
+/** OCR language matching the system language when Shelf bundles it (French and Arabic), else English. */
+export function systemOcrLanguage(locale: string): string {
+  const lang = locale.toLowerCase().split(/[-_]/)[0]
+  return lang === 'fr' ? 'fra' : lang === 'ar' ? 'ara' : 'eng'
+}
+
 export function getSettings(): Settings {
   const stored = readKey<Partial<Settings>>('settings') ?? {}
+  // First run: recognize scanned text in the system language rather than always English.
+  if (stored.ocrLanguage === undefined) {
+    let locale = 'en'
+    try {
+      locale = app.getPreferredSystemLanguages()[0] ?? app.getLocale()
+    } catch {
+      /* not available before app ready or in tests */
+    }
+    stored.ocrLanguage = systemOcrLanguage(locale)
+  }
   // 0.2.0 -> 0.3.0: derive the unified reader theme from the old per-reader settings once.
   if (stored.readerTheme === undefined) {
     const epub = stored.epubTheme
@@ -104,6 +123,7 @@ export function getSettings(): Settings {
 export function setSettings(patch: Partial<Settings>): Settings {
   const next = { ...getSettings(), ...settingsPatchSchema.parse(patch) }
   writeKey('settings', next)
+  applyLanguage(next)
   return next
 }
 
@@ -113,6 +133,23 @@ export function resetSettings(): Settings {
   const next: Settings = { ...DEFAULT_SETTINGS, recentSearches: current.recentSearches, sidebarCollapsed: current.sidebarCollapsed, sidebarWidth: current.sidebarWidth }
   writeKey('settings', next)
   return next
+}
+
+/** Applies the interface language to main-process texts (dialogs, error messages). */
+export function applyLanguage(settings: Settings = getSettings()): void {
+  setLanguage(resolveLanguage(settings.language, systemLocale()))
+}
+
+/**
+ * The system language as Chromium sees it, which is also the renderer's navigator.language: main-process dialogs
+ * and the interface then always agree on the language.
+ */
+export function systemLocale(): string {
+  try {
+    return app.getLocale() || 'en'
+  } catch {
+    return 'en' /* tests */
+  }
 }
 
 export function getSession(): SessionState | null {

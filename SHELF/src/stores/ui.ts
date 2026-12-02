@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { DocType } from '@shared/types'
 
 export interface Toast {
   id: number
@@ -24,9 +25,23 @@ export interface ConfirmRequest {
   onConfirm: () => Promise<void> | void
 }
 
+/** The last library search a result was opened from, so the result list can be brought back. */
+export interface LastSearch {
+  q: string
+  types: DocType[]
+  folderId: number | null
+  tagIds: number[]
+  /** Index of the result that was opened. */
+  active: number
+  /** Documents opened from these results (they show a "Back to results" button). */
+  docIds: number[]
+}
+
 interface UiState {
   palette: boolean
-  search: { open: boolean; query: string }
+  /** `restore`: reopen with the last search's query, filters and selected result. */
+  search: { open: boolean; query: string; restore: boolean }
+  lastSearch: LastSearch | null
   detailsDocId: number | null
   tagDocIds: number[] | null
   collectionDocIds: number[] | null
@@ -39,8 +54,10 @@ interface UiState {
   toasts: Toast[]
 
   setPalette(open: boolean): void
+  /** Without a query, reopens the last search (query, filters, results and selected result). */
   openSearch(query?: string): void
   closeSearch(): void
+  setLastSearch(s: LastSearch | null): void
   showDetails(id: number | null): void
   showTags(ids: number[] | null): void
   showCollections(ids: number[] | null): void
@@ -57,7 +74,8 @@ let toastId = 0
 
 export const useUi = create<UiState>((set, get) => ({
   palette: false,
-  search: { open: false, query: '' },
+  search: { open: false, query: '', restore: false },
+  lastSearch: null,
   detailsDocId: null,
   tagDocIds: null,
   collectionDocIds: null,
@@ -69,8 +87,13 @@ export const useUi = create<UiState>((set, get) => ({
   toasts: [],
 
   setPalette: (palette) => set({ palette }),
-  openSearch: (query) => set({ search: { open: true, query: query ?? get().search.query }, palette: false }),
+  openSearch: (query) => {
+    const last = get().lastSearch
+    const restore = query === undefined && last !== null
+    set({ search: { open: true, query: query ?? last?.q ?? get().search.query, restore }, palette: false })
+  },
   closeSearch: () => set((s) => ({ search: { ...s.search, open: false } })),
+  setLastSearch: (lastSearch) => set({ lastSearch }),
   showDetails: (detailsDocId) => set({ detailsDocId }),
   showTags: (tagDocIds) => set({ tagDocIds }),
   showCollections: (collectionDocIds) => set({ collectionDocIds }),

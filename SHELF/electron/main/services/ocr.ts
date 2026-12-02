@@ -11,6 +11,7 @@ import { pdfjsDataDir } from '../paths'
 import { getOcrJob, getOcrRow, updateOcrJob, upsertOcrJob } from './ocrJobs'
 import type { OcrMessage, OcrStart } from '../ocr/protocol'
 import type { OcrJob, OcrLanguage } from '../../../shared/types'
+import { t as tx } from '../../../shared/i18n'
 
 /** Language packs shipped with Shelf (tessdata 4.0 "best_int", from the @tesseract.js-data packages). */
 const BUNDLED: Record<string, string> = { eng: 'English', fra: 'French', ara: 'Arabic' }
@@ -52,13 +53,13 @@ export function listLanguages(): OcrLanguage[] {
 /** Copies a user-chosen .traineddata(.gz) file into Shelf's language folder (never downloaded). */
 export function installLanguage(file: string): OcrLanguage {
   const m = /^([a-z_]{3,12})\.traineddata(\.gz)?$/i.exec(basename(file))
-  if (!m) throw new Error('Choose a Tesseract language file named like "deu.traineddata" or "deu.traineddata.gz".')
+  if (!m) throw new Error(tx('Choose a Tesseract language file named like "deu.traineddata" or "deu.traineddata.gz".'))
   const code = m[1].toLowerCase()
   // Real language files are 1–50 MB; refuse anything absurd before reading it into memory.
-  if (statSync(file).size > 200 * 1024 * 1024) throw new Error('This file is too large to be a Tesseract language file.')
+  if (statSync(file).size > 200 * 1024 * 1024) throw new Error(tx('This file is too large to be a Tesseract language file.'))
   const data = readFileSync(file)
   const gz = data[0] === 0x1f && data[1] === 0x8b ? data : gzipSync(data)
-  if (gz.length < 10_000) throw new Error('This language file looks incomplete.')
+  if (gz.length < 10_000) throw new Error(tx('This language file looks incomplete.'))
   writeFileSync(join(tessdataDir(), `${code}.traineddata.gz`), gz)
   return { code, name: NAMES[code] ?? code, bundled: code in BUNDLED }
 }
@@ -70,7 +71,7 @@ function prepareLanguages(language: string): string {
     const target = join(dir, `${code}.traineddata.gz`)
     if (existsSync(target)) continue
     if (code in BUNDLED && existsSync(bundledFile(code))) copyFileSync(bundledFile(code), target)
-    else throw new Error(`The OCR language "${code}" is not installed. Add it in Settings → OCR.`)
+    else throw new Error(tx('The OCR language “{code}” is not installed. Add it in Settings → Text recognition (OCR).', { code }))
   }
   return dir
 }
@@ -115,10 +116,10 @@ export function startOcr(docId: number, language: string): OcrJob {
   const doc = getDb().prepare('SELECT type, page_count, missing, modified_at, index_status FROM documents WHERE id = ?').get(docId) as
     | { type: string; page_count: number | null; missing: number; modified_at: number; index_status: string }
     | undefined
-  if (!doc) throw new Error('Document not found.')
-  if (doc.type !== 'pdf') throw new Error('OCR is available for PDF documents only.')
-  if (doc.missing) throw new Error('This file is unavailable.')
-  if (!doc.page_count || doc.index_status === 'pending') throw new Error('Wait until the document has been indexed, then try again.')
+  if (!doc) throw new Error(tx('Document not found.'))
+  if (doc.type !== 'pdf') throw new Error(tx('OCR is available for PDF documents only.'))
+  if (doc.missing) throw new Error(tx('This file is unavailable.'))
+  if (!doc.page_count || doc.index_status === 'pending') throw new Error(tx('Wait until the document has been indexed, then try again.'))
   prepareLanguages(language) // fail early when a language is missing
 
   const existing = getOcrJob(docId)
@@ -206,10 +207,10 @@ async function pump(): Promise<void> {
         void worker.terminate()
       }
     })
-    worker.on("error", (e: Error) => finish({ status: "failed", error: `The OCR engine stopped unexpectedly (${e.message}).` }))
+    worker.on("error", (e: Error) => finish({ status: "failed", error: tx('The OCR engine stopped unexpectedly ({error}).', { error: e.message }) }))
     worker.on('exit', () => {
       if (me.cancelled) finish({ status: 'cancelled', error: null })
-      else finish({ status: 'failed', error: 'The OCR engine stopped unexpectedly.' })
+      else finish({ status: 'failed', error: tx('The OCR engine stopped unexpectedly.') })
     })
     const start: OcrStart = { type: 'start', path: doc.path, pages: todo, language: row.language, langPath, pdfjsDir: pdfjsDataDir() }
     worker.postMessage(start)

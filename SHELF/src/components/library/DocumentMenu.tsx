@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { AppWindow, Clipboard, Columns2, ExternalLink, FolderOpen, Info, Layers, Link2, PanelTop, Plus, RefreshCw, Star, StarOff, Tag as TagIcon, Trash2 } from 'lucide-react'
+import { AppWindow, AppWindowMac, Clipboard, Columns2, ExternalLink, FolderOpen, Info, Layers, Link2, PanelTop, Plus, RefreshCw, Star, StarOff, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
 import {
   addToCollection,
+  canOpenWith,
   copyPath,
   newCollection,
   newTag,
   openDoc,
   openExternal,
+  openWith,
   reindex,
   relink,
   removeDocs,
@@ -20,6 +22,7 @@ import { useLibrary } from '@/stores/library'
 import { useUi, toast } from '@/stores/ui'
 import { ContextCheck, ContextItem, ContextLabel, ContextSeparator, ContextSub } from '@/components/ui/menu'
 import type { DocumentRecord } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 /** Context menu body for one document or the current multi-selection. */
 export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
@@ -44,16 +47,16 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
       {single && (
         <>
           <ContextItem icon={<PanelTop />} onSelect={() => openDoc(single)}>
-            Open
+            {tx('Open')}
           </ContextItem>
           <ContextItem icon={<Plus />} onSelect={() => openDoc(single, { newTab: true })}>
-            Open in new tab
+            {tx('Open in new tab')}
           </ContextItem>
           <ContextItem icon={<AppWindow />} onSelect={() => openDoc(single, { current: true })}>
-            Open in current tab
+            {tx('Open in current tab')}
           </ContextItem>
           <ContextItem icon={<Columns2 />} onSelect={() => openDoc(single, { split: true })}>
-            Open in split view
+            {tx('Open in split view')}
           </ContextItem>
           <ContextSeparator />
         </>
@@ -63,13 +66,13 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
           icon={<PanelTop />}
           onSelect={() => docs.filter((d) => !d.missing).forEach((d, i, a) => openDoc(d, { background: i < a.length - 1 }))}
         >
-          Open all in tabs
+          {tx('Open all in tabs')}
         </ContextItem>
       )}
       <ContextItem icon={allFav ? <StarOff /> : <Star />} shortcut="Ctrl+B" onSelect={() => void setFavorite(ids, !allFav)}>
-        {allFav ? 'Remove from Favorites' : 'Add to Favorites'}
+        {allFav ? tx('Remove from Favorites') : tx('Add to Favorites')}
       </ContextItem>
-      <ContextSub icon={<Layers />} label="Collections">
+      <ContextSub icon={<Layers />} label={tx('Collections')}>
         {collections.map((c) => (
           <ContextCheck
             key={c.id}
@@ -89,10 +92,10 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
         ))}
         {collections.length > 0 && <ContextSeparator />}
         <ContextItem icon={<Plus />} onSelect={() => newCollection(ids)}>
-          New collection…
+          {tx('New collection…')}
         </ContextItem>
       </ContextSub>
-      <ContextSub icon={<TagIcon />} label="Tags">
+      <ContextSub icon={<TagIcon />} label={tx('Tags')}>
         {tags.map((t) => {
           const has = docs.every((d) => d.tagIds.includes(t.id))
           return (
@@ -108,7 +111,7 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
         })}
         {tags.length > 0 && <ContextSeparator />}
         <ContextItem icon={<Plus />} onSelect={() => newTag(ids)}>
-          New tag…
+          {tx('New tag…')}
         </ContextItem>
       </ContextSub>
       {source.kind === 'collection' && (
@@ -116,11 +119,11 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
           icon={<Layers />}
           onSelect={() =>
             void api('collections:removeDocs', source.id, ids)
-              .then(() => toast.info(`Removed from collection`))
+              .then(() => toast.info(tx('Removed from collection')))
               .catch((e: Error) => toast.error(e.message))
           }
         >
-          Remove from this collection
+          {tx('Remove from this collection')}
         </ContextItem>
       )}
       <ContextSeparator />
@@ -130,27 +133,32 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
       {single && (
         <>
           <ContextItem icon={<FolderOpen />} disabled={single.missing} onSelect={() => void showInFolder(single.id)}>
-            Show in Explorer
+            {tx('Show in Explorer')}
           </ContextItem>
           <ContextItem icon={<ExternalLink />} disabled={single.missing} onSelect={() => void openExternal(single.id)}>
-            Open with default app
+            {tx('Open with default app')}
           </ContextItem>
+          {canOpenWith && (
+            <ContextItem icon={<AppWindowMac />} disabled={single.missing} onSelect={() => void openWith(single.id)}>
+              {tx('Open with…')}
+            </ContextItem>
+          )}
           <ContextItem icon={<Info />} onSelect={() => useUi.getState().showDetails(single.id)}>
-            Details
+            {tx('Details and metadata')}
           </ContextItem>
           {single.missing && (
             <ContextItem icon={<Link2 />} onSelect={() => void relink(single)}>
-              Relink file…
+              {tx('Relink file…')}
             </ContextItem>
           )}
         </>
       )}
       <ContextItem icon={<RefreshCw />} onSelect={() => void reindex(ids)}>
-        Re-index
+        {tx('Re-index')}
       </ContextItem>
       <ContextSeparator />
       <ContextItem icon={<Trash2 />} danger onSelect={() => removeDocs(ids)}>
-        Remove from library…
+        {tx('Remove from library…')}
       </ContextItem>
     </>
   )

@@ -38,6 +38,7 @@ import { GridView } from './GridView'
 import { ListView } from './ListView'
 import { BulkBar } from './BulkBar'
 import { DOC_TYPES, DOC_TYPE_LABEL, type SortKey } from '@shared/types'
+import { getLocale, t as tx } from '@shared/i18n'
 
 const SORTS: Array<{ key: SortKey; label: string }> = [
   { key: 'name-asc', label: 'Name (A–Z)' },
@@ -55,21 +56,21 @@ function useSourceMeta(source: Source): { title: string; subtitle?: string } {
   switch (source.kind) {
     case 'nav':
       return {
-        all: { title: 'All Documents' },
-        recent: { title: 'Recently Opened' },
-        favorites: { title: 'Favorites' },
-        reading: { title: 'Reading Now', subtitle: 'Documents you started and have not finished' },
-        missing: { title: 'Unavailable', subtitle: 'Files that were moved or deleted outside Shelf' }
+        all: { title: tx('All Documents') },
+        recent: { title: tx('Recently Opened') },
+        favorites: { title: tx('Favorites') },
+        reading: { title: tx('Reading Now'), subtitle: tx('Documents you started and have not finished') },
+        missing: { title: tx('Unavailable'), subtitle: tx('Files that were moved or deleted outside Shelf') }
       }[source.key]
     case 'type':
-      return { title: { pdf: 'PDFs', epub: 'EPUB Books', docx: 'Word Documents', txt: 'Text Files', md: 'Markdown' }[source.type] }
+      return { title: tx({ pdf: 'PDFs', epub: 'EPUB Books', docx: 'Word Documents', txt: 'Text Files', md: 'Markdown' }[source.type]) }
     case 'collection':
-      return { title: collections.find((c) => c.id === source.id)?.name ?? 'Collection', subtitle: 'Collection' }
+      return { title: collections.find((c) => c.id === source.id)?.name ?? tx('Collection'), subtitle: tx('Collection') }
     case 'tag':
-      return { title: tags.find((t) => t.id === source.id)?.name ?? 'Tag', subtitle: 'Tag' }
+      return { title: tags.find((t) => t.id === source.id)?.name ?? tx('Tag'), subtitle: tx('Tag') }
     case 'folder': {
       const f = folders.find((x) => x.id === source.id)
-      const title = source.dir ? source.dir.split('/').pop()! : f?.name ?? 'Folder'
+      const title = source.dir ? source.dir.split('/').pop()! : f?.name ?? tx('Folder')
       const subtitle = f ? (source.dir ? `${f.path}\\${source.dir.replaceAll('/', '\\')}` : f.path) : undefined
       return { title, subtitle }
     }
@@ -125,14 +126,14 @@ export function LibraryView() {
   const noLibrary = folders.length === 0 && empty && !text && filterCount === 0 && nav === 'all'
 
   const countLabel = useMemo(() => {
-    if (!loaded) return 'Loading…'
+    if (!loaded) return tx('Loading…')
     const n = plural(docs.length, 'document')
-    if (text || filterCount) return `${n} matching`
+    if (text || filterCount) return tx('{count} matching', { count: n })
     if (!subfolders.length) return n
     const inside = subfolders.reduce((sum, f) => sum + f.docCount, 0) + docs.length
     return docs.length
-      ? `${plural(subfolders.length, 'folder')} · ${n} here · ${inside.toLocaleString()} in total`
-      : `${plural(subfolders.length, 'folder')} · ${plural(inside, 'document')} inside`
+      ? tx('{folders} · {docs} here · {total} in total', { folders: plural(subfolders.length, 'folder'), docs: n, total: inside.toLocaleString(getLocale()) })
+      : tx('{folders} · {docs} inside', { folders: plural(subfolders.length, 'folder'), docs: plural(inside, 'document') })
   }, [loaded, docs.length, text, filterCount, subfolders.length])
 
   return (
@@ -148,14 +149,14 @@ export function LibraryView() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
-            <Tip label="Open documents" shortcut="Ctrl+O">
+            <Tip label={tx('Open documents')} shortcut="Ctrl+O">
               <Button variant="ghost" size="md" onClick={() => void openFiles()}>
-                <FilePlus2 size={15} /> Open
+                <FilePlus2 size={15} /> {tx('Open')}
               </Button>
             </Tip>
-            <Tip label="Add a folder to your library" shortcut="Ctrl+Shift+O">
+            <Tip label={tx('Add a folder to your library')} shortcut="Ctrl+Shift+O">
               <Button variant="primary" onClick={() => void addFolder()}>
-                <FolderPlus size={15} /> Add Folder
+                <FolderPlus size={15} /> {tx('Add Folder')}
               </Button>
             </Tip>
           </div>
@@ -174,26 +175,26 @@ export function LibraryView() {
                   if (e.key === 'Escape') setDraft('')
                   if (e.key === 'Enter' && draft.trim()) useUi.getState().openSearch(draft)
                 }}
-                placeholder="Filter by name…"
+                placeholder={tx('Filter by name…')}
                 spellCheck={false}
                 className="h-8 w-full rounded-md border border-line bg-surface pl-8 pr-8 text-[13px] text-fg outline-none placeholder:text-subtle focus:border-accent/60 focus:ring-2 focus:ring-accent/20"
               />
               {draft && (
-                <button onClick={() => setDraft('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" aria-label="Clear">
+                <button onClick={() => setDraft('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" aria-label={tx('Clear')}>
                   <X size={14} />
                 </button>
               )}
             </div>
-            <Tip label="Search inside documents" shortcut="Ctrl+F">
-              <Button variant="ghost" aria-label="Search contents" onClick={() => useUi.getState().openSearch(draft)}>
-                <FileSearch size={15} /> <span className="@max-[760px]/toolbar:sr-only">Search contents</span>
+            <Tip label={tx('Search inside documents')} shortcut="Ctrl+F">
+              <Button variant="ghost" aria-label={tx('Search contents')} onClick={() => useUi.getState().openSearch(draft)}>
+                <FileSearch size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Search contents')}</span>
               </Button>
             </Tip>
             <div className="flex-1 @max-[760px]/toolbar:hidden" />
             {source.kind === 'folder' && (
-              <Tip label={flat ? 'Browse folder by folder' : 'Show every document, including all subfolders'}>
-                <Button variant="ghost" active={flat} aria-label={flat ? 'All subfolders' : 'Folders'} onClick={() => useLibrary.getState().setFlat(!flat)}>
-                  <FolderTree size={15} /> <span className="@max-[760px]/toolbar:sr-only">{flat ? 'All subfolders' : 'Folders'}</span>
+              <Tip label={flat ? tx('Browse folder by folder') : tx('Show every document, including all subfolders')}>
+                <Button variant="ghost" active={flat} aria-label={flat ? tx('All subfolders') : tx('Folders')} onClick={() => useLibrary.getState().setFlat(!flat)}>
+                  <FolderTree size={15} /> <span className="@max-[760px]/toolbar:sr-only">{flat ? tx('All subfolders') : tx('Folders')}</span>
                 </Button>
               </Tip>
             )}
@@ -206,8 +207,8 @@ export function LibraryView() {
                 void useApp.getState().updateSettings({ defaultView: v })
               }}
               options={[
-                { value: 'grid', label: <LayoutGrid />, title: 'Grid view' },
-                { value: 'list', label: <ListIcon />, title: 'List view' }
+                { value: 'grid', label: <LayoutGrid />, title: tx('Grid view') },
+                { value: 'list', label: <ListIcon />, title: tx('List view') }
               ]}
             />
           </div>
@@ -239,12 +240,12 @@ function SortMenu() {
   return (
     <Dropdown>
       <DropdownTrigger asChild>
-        <Button variant="ghost" size="md" aria-label={`Sort: ${SORTS.find((s) => s.key === sort)?.label ?? ''}`} title="Sort">
-          <ArrowDownUp size={15} /> <span className="@max-[760px]/toolbar:sr-only">{SORTS.find((s) => s.key === sort)?.label}</span>
+        <Button variant="ghost" size="md" aria-label={tx('Sort: {order}', { order: tx(SORTS.find((s) => s.key === sort)?.label ?? '') })} title={tx('Sort')}>
+          <ArrowDownUp size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx(SORTS.find((s) => s.key === sort)?.label ?? '')}</span>
         </Button>
       </DropdownTrigger>
       <DropdownContent align="end">
-        <DropdownLabel>Sort by</DropdownLabel>
+        <DropdownLabel>{tx('Sort by')}</DropdownLabel>
         <DropdownRadioGroup
           value={sort}
           onValueChange={(v) => {
@@ -254,7 +255,7 @@ function SortMenu() {
         >
           {SORTS.map((s) => (
             <DropdownRadio key={s.key} value={s.key}>
-              {s.label}
+              {tx(s.label)}
             </DropdownRadio>
           ))}
         </DropdownRadioGroup>
@@ -273,28 +274,28 @@ function FilterMenu({ count }: { count: number }) {
   return (
     <Dropdown>
       <DropdownTrigger asChild>
-        <Button variant="ghost" size="md" active={count > 0} aria-label={count > 0 ? `Filter (${count} active)` : 'Filter'} title="Filter">
-          <ListFilter size={15} /> <span className="@max-[760px]/toolbar:sr-only">Filter</span>
+        <Button variant="ghost" size="md" active={count > 0} aria-label={count > 0 ? tx('Filter ({count} active)', { count }) : tx('Filter')} title={tx('Filter')}>
+          <ListFilter size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Filter')}</span>
           {count > 0 && <span className="rounded bg-accent px-1 text-2xs font-semibold text-accent-fg">{count}</span>}
         </Button>
       </DropdownTrigger>
       <DropdownContent align="end" className="w-60">
-        <DropdownLabel>File type</DropdownLabel>
+        <DropdownLabel>{tx('File type')}</DropdownLabel>
         {DOC_TYPES.map((t) => (
           <DropdownCheck key={t} checked={filters.types.includes(t)} onCheckedChange={() => setFilters({ types: toggle(filters.types, t) })}>
             <span className="inline-flex items-center gap-2">
-              <DocIcon type={t} size={14} /> {DOC_TYPE_LABEL[t]}
+              <DocIcon type={t} size={14} /> {tx(DOC_TYPE_LABEL[t])}
             </span>
           </DropdownCheck>
         ))}
         <DropdownSeparator />
         <DropdownCheck checked={filters.favoritesOnly} onCheckedChange={(v) => setFilters({ favoritesOnly: Boolean(v) })}>
-          Favorites only
+          {tx('Favorites only')}
         </DropdownCheck>
         {tags.length > 0 && (
           <>
             <DropdownSeparator />
-            <DropdownLabel>Tags (all selected)</DropdownLabel>
+            <DropdownLabel>{tx('Tags (all selected)')}</DropdownLabel>
             {tags.map((t) => (
               <DropdownCheck key={t.id} checked={filters.tagIds.includes(t.id)} onCheckedChange={() => setFilters({ tagIds: toggle(filters.tagIds, t.id) })}>
                 <span className="mr-2 inline-block size-2 rounded-full" style={{ background: t.color ?? 'var(--fg-subtle)' }} />
@@ -306,7 +307,7 @@ function FilterMenu({ count }: { count: number }) {
         {folders.length > 1 && (
           <>
             <DropdownSeparator />
-            <DropdownLabel>Folder</DropdownLabel>
+            <DropdownLabel>{tx('Folder')}</DropdownLabel>
             {folders.map((f) => (
               <DropdownCheck
                 key={f.id}
@@ -321,7 +322,7 @@ function FilterMenu({ count }: { count: number }) {
         {collections.length > 0 && (
           <>
             <DropdownSeparator />
-            <DropdownLabel>Collection</DropdownLabel>
+            <DropdownLabel>{tx('Collection')}</DropdownLabel>
             {collections.map((c) => (
               <DropdownCheck
                 key={c.id}
@@ -347,30 +348,30 @@ function FilterChips() {
   const chip = (key: string, label: React.ReactNode, onRemove: () => void) => (
     <span key={key} className="inline-flex h-6 items-center gap-1 rounded-full border border-line bg-surface pl-2.5 pr-1 text-xs text-muted">
       {label}
-      <button onClick={onRemove} className="flex size-4 items-center justify-center rounded-full hover:bg-hover hover:text-fg" aria-label="Remove filter">
+      <button onClick={onRemove} className="flex size-4 items-center justify-center rounded-full hover:bg-hover hover:text-fg" aria-label={tx('Remove filter')}>
         <X size={11} />
       </button>
     </span>
   )
   return (
     <div className="mt-3 flex flex-wrap items-center gap-1.5">
-      {filters.types.map((t) => chip(`t${t}`, DOC_TYPE_LABEL[t], () => setFilters({ types: filters.types.filter((x) => x !== t) })))}
-      {filters.favoritesOnly && chip('fav', 'Favorites', () => setFilters({ favoritesOnly: false }))}
+      {filters.types.map((t) => chip(`t${t}`, tx(DOC_TYPE_LABEL[t]), () => setFilters({ types: filters.types.filter((x) => x !== t) })))}
+      {filters.favoritesOnly && chip('fav', tx('Favorites'), () => setFilters({ favoritesOnly: false }))}
       {filters.tagIds.map((id) => {
         const t = tags.find((x) => x.id === id)
         return chip(
           `g${id}`,
           <>
             <span className="size-1.5 rounded-full" style={{ background: t?.color ?? 'var(--fg-subtle)' }} />
-            {t?.name ?? 'Tag'}
+            {t?.name ?? tx('Tag')}
           </>,
           () => setFilters({ tagIds: filters.tagIds.filter((x) => x !== id) })
         )
       })}
-      {filters.folderId !== null && chip('f', folders.find((f) => f.id === filters.folderId)?.name ?? 'Folder', () => setFilters({ folderId: null }))}
-      {filters.collectionId && chip('c', collections.find((c) => c.id === filters.collectionId)?.name ?? 'Collection', () => setFilters({ collectionId: null }))}
+      {filters.folderId !== null && chip('f', folders.find((f) => f.id === filters.folderId)?.name ?? tx('Folder'), () => setFilters({ folderId: null }))}
+      {filters.collectionId && chip('c', collections.find((c) => c.id === filters.collectionId)?.name ?? tx('Collection'), () => setFilters({ collectionId: null }))}
       <button onClick={() => useLibrary.getState().setFilters(EMPTY_FILTERS)} className="ml-1 text-xs text-subtle hover:text-fg">
-        Clear all
+        {tx('Clear all')}
       </button>
     </div>
   )
@@ -394,22 +395,21 @@ function Welcome() {
   return (
     <EmptyState
       icon={<FolderPlus />}
-      title="Bring your documents to Shelf"
+      title={tx('Bring your documents to Shelf')}
       action={
         <>
           <Button variant="primary" onClick={() => void addFolder()}>
-            <FolderPlus size={15} /> Add a folder
+            <FolderPlus size={15} /> {tx('Add a folder')}
           </Button>
           <Button onClick={() => void openFiles()}>
-            <FilePlus2 size={15} /> Open files
+            <FilePlus2 size={15} /> {tx('Open files')}
           </Button>
         </>
       }
     >
-      Add a folder and Shelf will find every PDF, EPUB, Word, text and Markdown file inside it — including subfolders. Your files stay exactly
-      where they are. You can also drop folders anywhere in this window.
+      {tx('Add a folder and Shelf will find every PDF, EPUB, Word, text and Markdown file inside it — including subfolders. Your files stay exactly where they are. You can also drop folders anywhere in this window.')}
       <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-subtle">
-        <Kbd>Ctrl Shift O</Kbd> add folder · <Kbd>Ctrl O</Kbd> open file
+        <Kbd>{tx('Ctrl Shift O')}</Kbd> {tx('add folder')} · <Kbd>{tx('Ctrl O')}</Kbd> {tx('open file')}
       </div>
     </EmptyState>
   )
@@ -420,7 +420,7 @@ function EmptyFor({ nav, filtered, scanning }: { nav: string | null; filtered: b
     return (
       <EmptyState
         icon={<Search />}
-        title="No documents match"
+        title={tx('No documents match')}
         action={
           <Button
             onClick={() => {
@@ -428,40 +428,40 @@ function EmptyFor({ nav, filtered, scanning }: { nav: string | null; filtered: b
               useLibrary.getState().clearFilters()
             }}
           >
-            Clear filters
+            {tx('Clear filters')}
           </Button>
         }
       >
-        Try a different name, or search inside documents with <Kbd>Ctrl F</Kbd>.
+        {tx('Try a different name, or search inside documents with')} <Kbd>{tx('Ctrl F')}</Kbd>.
       </EmptyState>
     )
   if (nav === 'favorites')
     return (
-      <EmptyState icon={<Star />} title="No favorites yet">
-        Star documents from the library or reader (<Kbd>Ctrl B</Kbd>) to keep them close.
+      <EmptyState icon={<Star />} title={tx('No favorites yet')}>
+        {tx('Star documents from the library or reader to keep them close.')} (<Kbd>{tx('Ctrl B')}</Kbd>)
       </EmptyState>
     )
   if (nav === 'recent')
     return (
-      <EmptyState icon={<Clock />} title="Nothing opened yet">
-        Documents you open will show up here.
+      <EmptyState icon={<Clock />} title={tx('Nothing opened yet')}>
+        {tx('Documents you open will show up here.')}
       </EmptyState>
     )
   if (nav === 'reading')
     return (
-      <EmptyState icon={<BookOpen />} title="Nothing in progress">
-        Start reading a document and Shelf will remember where you stopped.
+      <EmptyState icon={<BookOpen />} title={tx('Nothing in progress')}>
+        {tx('Start reading a document and Shelf will remember where you stopped.')}
       </EmptyState>
     )
   if (nav === 'missing')
     return (
-      <EmptyState icon={<TriangleAlert />} title="Everything is available">
-        No documents are missing.
+      <EmptyState icon={<TriangleAlert />} title={tx('Everything is available')}>
+        {tx('No documents are missing.')}
       </EmptyState>
     )
   return (
-    <EmptyState icon={<FileSearch />} title={scanning ? 'Looking for documents…' : 'No documents here'}>
-      {scanning ? 'Shelf is scanning your folders. Documents appear as they are found.' : 'Drag documents onto a collection or tag in the sidebar to add them here.'}
+    <EmptyState icon={<FileSearch />} title={scanning ? tx('Looking for documents…') : tx('No documents here')}>
+      {scanning ? tx('Shelf is scanning your folders. Documents appear as they are found.') : tx('Drag documents onto a collection or tag in the sidebar to add them here.')}
     </EmptyState>
   )
 }
@@ -474,7 +474,7 @@ function Breadcrumb({ folderId, dir }: { folderId: number; dir: string | null })
   const parts = dir.split('/')
   const go = (d: string | null): void => useLibrary.getState().setSource({ kind: 'folder', id: folderId, dir: d })
   return (
-    <nav aria-label="Folder path" className="mb-1 flex min-w-0 flex-wrap items-center gap-0.5 text-xs text-muted">
+    <nav aria-label={tx('Folder path')} className="mb-1 flex min-w-0 flex-wrap items-center gap-0.5 text-xs text-muted">
       <button onClick={() => go(null)} className="rounded px-1 py-0.5 hover:bg-hover hover:text-fg">
         {folder.name}
       </button>

@@ -9,6 +9,7 @@ import { FONT_CHOICES } from '@/themes/presets'
 import { Segmented, Switch, Tip } from '@/components/ui/misc'
 import type { ThemePreset, TokenSet } from '@/themes/engine/types'
 import type { TokenDef, TokenOverrides, TokenValue } from '@shared/appearance'
+import { t as tx } from '@shared/i18n'
 
 /** The appearance currently shown (preview or active), reactive. */
 export function useCurrentAppearance(): { preset: ThemePreset; tokens: TokenSet; overrides: TokenOverrides } {
@@ -27,14 +28,14 @@ export function FieldRow({ label, hint, changed, onReset, children }: { label: s
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-[13px] text-fg">
           {label}
-          {changed && <span className="size-1.5 rounded-full bg-accent" title="Customized" />}
+          {changed && <span className="size-1.5 rounded-full bg-accent" title={tx('Customized')} />}
         </p>
         {hint && <p className="text-2xs text-subtle">{hint}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
       <div className="w-7 shrink-0">
         {changed && onReset && (
-          <Tip label="Reset to theme default">
+          <Tip label={tx('Reset to theme default')}>
             <button onClick={onReset} className="flex size-7 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-fg" aria-label={`Reset ${label}`}>
               <RotateCcw size={13} />
             </button>
@@ -53,7 +54,7 @@ const toHex = (c: string): string => {
 export function ColorInput({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   return (
     <div className="flex items-center gap-1.5">
-      <label className="relative size-7 cursor-pointer overflow-hidden rounded-md border border-line-strong" style={{ background: value }} title="Pick a color">
+      <label className="relative size-7 cursor-pointer overflow-hidden rounded-md border border-line-strong" style={{ background: value }} title={tx('Pick a color')}>
         <input type="color" aria-label={label} value={toHex(value)} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
       </label>
       <input
@@ -79,19 +80,19 @@ export function TokenField({ def, tokens, overrides }: { def: TokenDef; tokens: 
   let control: ReactNode
   switch (def.type) {
     case 'color':
-      control = <ColorInput label={def.label} value={String(value)} onChange={set} />
+      control = <ColorInput label={tx(def.label)} value={String(value)} onChange={set} />
       break
     case 'font': {
       const known = FONT_CHOICES.some((f) => f.value === value)
       control = (
         <select
-          aria-label={def.label}
+          aria-label={tx(def.label)}
           value={known ? String(value) : '__theme'}
           onChange={(e) => (e.target.value === '__theme' ? reset() : set(e.target.value))}
           className="h-8 w-[190px] rounded-md border border-line bg-surface px-2 text-[12.5px] text-fg outline-none focus:border-accent/60"
           style={{ fontFamily: String(value) }}
         >
-          {!known && <option value="__theme">Theme default</option>}
+          {!known && <option value="__theme">{tx('Theme default')}</option>}
           {FONT_CHOICES.map((f) => (
             <option key={f.label} value={f.value} style={{ fontFamily: f.value }}>
               {f.label}
@@ -106,7 +107,7 @@ export function TokenField({ def, tokens, overrides }: { def: TokenDef; tokens: 
         <div className="flex items-center gap-2.5">
           <input
             type="range"
-            aria-label={def.label}
+            aria-label={tx(def.label)}
             min={def.min}
             max={def.max}
             step={def.step}
@@ -129,7 +130,7 @@ export function TokenField({ def, tokens, overrides }: { def: TokenDef; tokens: 
       break
   }
   return (
-    <FieldRow label={def.label} hint={def.hint} changed={changed} onReset={reset}>
+    <FieldRow label={tx(def.label)} hint={def.hint ? tx(def.hint) : undefined} changed={changed} onReset={reset}>
       {control}
     </FieldRow>
   )

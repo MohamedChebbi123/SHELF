@@ -1,6 +1,7 @@
 import { CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/lib/utils'
+import { t as tx } from '@shared/i18n'
 
 export function Toaster() {
   const toasts = useUi((s) => s.toasts)
@@ -29,7 +30,7 @@ export function Toaster() {
               {t.action.label}
             </button>
           )}
-          <button onClick={() => dismiss(t.id)} className="shrink-0 text-subtle hover:text-fg" aria-label="Dismiss">
+          <button onClick={() => dismiss(t.id)} className="shrink-0 text-subtle hover:text-fg" aria-label={tx('Dismiss')}>
             <X size={14} />
           </button>
         </div>

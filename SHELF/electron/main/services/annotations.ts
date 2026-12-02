@@ -2,6 +2,7 @@
 import { getDb } from '../db/database'
 import { likeEscape } from './documents'
 import type { DocType, DocumentNote, Highlight, HighlightColor, HighlightQuery, HighlightWithDoc } from '../../../shared/types'
+import { t as tx } from '../../../shared/i18n'
 
 interface HighlightRow {
   id: number
@@ -37,7 +38,7 @@ export function listHighlights(docId: number): Highlight[] {
 
 export function getHighlight(id: number): Highlight {
   const r = getDb().prepare('SELECT * FROM highlights WHERE id = ?').get(id) as HighlightRow | undefined
-  if (!r) throw new Error('Highlight not found.')
+  if (!r) throw new Error(tx('Highlight not found.'))
   return mapHighlight(r)
 }
 
@@ -58,13 +59,13 @@ export function queryHighlights(q: HighlightQuery, limit = 2000): HighlightWithD
     params.push(q.since)
   }
   for (const word of (q.text ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
-    where.push("(h.text LIKE ? ESCAPE '\\' OR h.note LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\')")
+    where.push("(h.text LIKE ? ESCAPE '\\' OR h.note LIKE ? ESCAPE '\\' OR d.name LIKE ? ESCAPE '\\' OR COALESCE(d.user_title, d.title) LIKE ? ESCAPE '\\')")
     const w = `%${likeEscape(word)}%`
     params.push(w, w, w, w)
   }
   const rows = getDb()
     .prepare(
-      `SELECT h.*, d.name AS doc_name, d.title AS doc_title, d.type AS doc_type, d.missing AS doc_missing
+      `SELECT h.*, d.name AS doc_name, COALESCE(d.user_title, d.title) AS doc_title, d.type AS doc_type, d.missing AS doc_missing
        FROM highlights h JOIN documents d ON d.id = h.document_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
        ORDER BY h.created_at DESC LIMIT ?`
@@ -116,7 +117,7 @@ export function listNotes(docId: number): DocumentNote[] {
 
 function getNote(id: number): DocumentNote {
   const r = getDb().prepare('SELECT * FROM document_notes WHERE id = ?').get(id) as NoteRow | undefined
-  if (!r) throw new Error('Note not found.')
+  if (!r) throw new Error(tx('Note not found.'))
   return mapNote(r)
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import { Spinner } from '@/components/ui/misc'
+import { getLocale, t as tx } from '@shared/i18n'
 
 interface Props {
   query: string
@@ -39,22 +40,22 @@ export function FindBar({ query, onQuery, total, current, searching, onNext, onP
             onClose()
           }
         }}
-        placeholder="Find in document"
+        placeholder={tx('Find in document')}
         spellCheck={false}
         className="h-full w-52 bg-transparent px-1.5 text-[13px] text-fg outline-none placeholder:text-subtle"
       />
       <span className="flex min-w-[64px] items-center justify-end gap-1.5 pr-1 text-xs tabular-nums text-subtle">
         {searching && <Spinner className="size-3" />}
-        {query.trim() ? (total ? `${current + 1} of ${total.toLocaleString()}${searching ? '+' : ''}` : searching ? '' : 'No results') : ''}
+        {query.trim() ? (total ? `${tx('{n} of {total}', { n: current + 1, total: total.toLocaleString(getLocale()) })}${searching ? '+' : ''}` : searching ? '' : tx('No results')) : ''}
       </span>
       <div className="h-4 w-px bg-line-strong" />
-      <button onClick={onPrev} disabled={!total} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-30" aria-label="Previous match" title="Previous (Shift+Enter)">
+      <button onClick={onPrev} disabled={!total} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-30" aria-label={tx('Previous match')} title={tx('Previous (Shift+Enter)')}>
         <ChevronUp size={15} />
       </button>
-      <button onClick={onNext} disabled={!total} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-30" aria-label="Next match" title="Next (Enter)">
+      <button onClick={onNext} disabled={!total} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-30" aria-label={tx('Next match')} title={tx('Next (Enter)')}>
         <ChevronDown size={15} />
       </button>
-      <button onClick={onClose} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg" aria-label="Close find" title="Close (Esc)">
+      <button onClick={onClose} className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg" aria-label={tx('Close find')} title={tx('Close (Esc)')}>
         <X size={15} />
       </button>
     </div>

@@ -11,6 +11,7 @@ import { itemHandlers, targetsFor } from './interaction'
 import { openSubfolder } from './FolderTile'
 import { useLayoutMetrics } from '@/themes/engine/runtime'
 import { DOC_TYPE_LABEL, type DocumentRecord, type SortKey, type SubfolderEntry } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 interface Col {
   key: string
@@ -23,7 +24,7 @@ interface Col {
 }
 
 const COLUMNS: Col[] = [
-  { key: 'type', label: 'Type', width: 84, minWidth: 0, render: (d) => DOC_TYPE_LABEL[d.type] },
+  { key: 'type', label: 'Type', width: 84, minWidth: 0, render: (d) => tx(DOC_TYPE_LABEL[d.type]) },
   {
     key: 'folder',
     label: 'Folder',
@@ -94,7 +95,7 @@ export function ListView({ docs, folders = [] }: { docs: DocumentRecord[]; folde
         <div className="min-w-0 flex-1">{header('Name', 'name-asc', 'name-desc')}</div>
         {cols.map((c) => (
           <div key={c.key} style={{ width: c.width }} className={cn('h-full shrink-0 px-2', c.align === 'right' && 'text-right')}>
-            {header(c.label, c.sort, undefined, 'w-full', c.align)}
+            {header(tx(c.label), c.sort, undefined, 'w-full', c.align)}
           </div>
         ))}
         <div className="w-8 shrink-0" />
@@ -141,7 +142,7 @@ const Row = memo(function Row({ doc, top, cols, odd, rowH }: { doc: DocumentReco
         >
           <div className="flex w-7 shrink-0 items-center">
             <button
-              aria-label={selected ? 'Deselect' : 'Select'}
+              aria-label={selected ? tx('Deselect') : tx('Select')}
               onClick={(e) => {
                 e.stopPropagation()
                 useLibrary.getState().select(doc.id, e.shiftKey ? 'range' : 'toggle')
@@ -167,7 +168,7 @@ const Row = memo(function Row({ doc, top, cols, odd, rowH }: { doc: DocumentReco
           ))}
           <div className="flex w-8 shrink-0 justify-end">
             <button
-              aria-label="Toggle favorite"
+              aria-label={tx('Toggle favorite')}
               onClick={(e) => {
                 e.stopPropagation()
                 void setFavorite([doc.id], !doc.favorite)

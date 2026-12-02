@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { FolderInput } from 'lucide-react'
 import { useBootstrap } from '@/hooks/useBootstrap'
+import { resolveLanguage, setLanguage } from '@shared/i18n'
 import { useDropImport } from '@/hooks/useDropImport'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { useAppearanceRuntime } from '@/themes/engine/runtime'
@@ -24,6 +25,7 @@ import { AppearanceStudio } from '@/components/appearance/AppearanceStudio'
 import { SearchOverlay } from '@/components/search/SearchOverlay'
 import { CommandPalette } from '@/components/search/CommandPalette'
 import { Dialogs } from '@/components/dialogs/Dialogs'
+import { t as tx } from '@shared/i18n'
 
 export function App() {
   useBootstrap()
@@ -36,6 +38,12 @@ export function App() {
   const showSplit = useTabs((s) => inSplit(s.split, s.activeId))
   const view = useTabs((s) => s.view)
   const focus = useUi((s) => s.focusMode)
+  // Interface language: set before rendering; changing it remounts the interface so every text is re-translated.
+  const language = useApp((s) => resolveLanguage(s.settings.language, navigator.language))
+  setLanguage(language)
+  useEffect(() => {
+    document.documentElement.lang = language
+  }, [language])
 
   // Reading progress is saved silently; refresh the library whenever it becomes visible again.
   useEffect(() => {
@@ -43,7 +51,7 @@ export function App() {
   }, [ready, activeId, view])
 
   return (
-    <TooltipProvider delayDuration={450} skipDelayDuration={150}>
+    <TooltipProvider key={language} delayDuration={450} skipDelayDuration={150}>
       <div data-shelf="backdrop" aria-hidden />
       <div className="flex h-full" data-shelf="app">
         {!focus && <Sidebar />}
@@ -86,8 +94,8 @@ function DropOverlay() {
     <div className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center bg-bg/70 backdrop-blur-[2px] animate-fade-in">
       <div className="flex flex-col items-center rounded-2xl border-2 border-dashed border-accent/70 bg-elevated px-12 py-10 shadow-pop">
         <FolderInput size={30} className="text-accent" />
-        <p className="mt-3 text-[15px] font-semibold text-fg">Drop to add to Shelf</p>
-        <p className="mt-1 text-[13px] text-muted">Folders are added to your library · documents open in a new tab</p>
+        <p className="mt-3 text-[15px] font-semibold text-fg">{tx('Drop to add to Shelf')}</p>
+        <p className="mt-1 text-[13px] text-muted">{tx('Folders are added to your library · documents open in a new tab')}</p>
       </div>
     </div>
   )
@@ -108,10 +116,10 @@ function PreviewBar() {
         Previewing <strong>{p?.name ?? preview}</strong>
       </span>
       <button onClick={() => useAppearance.getState().applyPreset(preview)} className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-fg hover:bg-accent-strong">
-        Apply
+        {tx('Apply')}
       </button>
       <button onClick={() => useAppearance.getState().setPreview(null)} className="rounded-full px-3 py-1 text-xs text-muted hover:bg-hover hover:text-fg">
-        Cancel
+        {tx('Cancel')}
       </button>
     </div>
   )

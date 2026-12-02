@@ -25,6 +25,7 @@ import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
 import { anchorFromSelection } from './pdfAnchors'
 import { OcrBanner } from './OcrBanner'
 import type { DocumentRecord, Highlight, PdfAnchor, PdfMode, ZoomPreset } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const PT = 96 / 72 // CSS px per PDF point at 100 %
 const GAP = 14
@@ -46,8 +47,8 @@ const EMPTY_RESULTS: Results = { map: new Map(), order: [], done: true }
 
 function friendly(e: unknown): string {
   const err = e as { name?: string; message?: string }
-  if (err?.name === 'PasswordException') return 'This PDF is password-protected and cannot be opened in Shelf.'
-  if (err?.name === 'InvalidPDFException') return 'This file is not a valid PDF or is corrupted.'
+  if (err?.name === 'PasswordException') return tx('This PDF is password-protected and cannot be opened in Shelf.')
+  if (err?.name === 'InvalidPDFException') return tx('This file is not a valid PDF or is corrupted.')
   return errorMessage(e)
 }
 
@@ -349,7 +350,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const p = pos.current
       await api('bookmarks:add', { documentId: doc.id, page: p.page, position: Math.round(p.frac * 1000) / 1000, label: '' })
       setBmNonce((n) => n + 1)
-      toast.success(`Bookmarked page ${p.page}`, { label: 'Show', run: () => setPanel('bookmarks') })
+      toast.success(tx('Bookmarked page {page}', { page: p.page }), { label: tx('Show'), run: () => setPanel('bookmarks') })
     } catch (e) {
       toast.error(errorMessage(e))
     }
@@ -474,7 +475,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const b = layerOf(range.endContainer)
       if (!a || !b) return
       if (a !== b) {
-        toast.info('Highlights are limited to one page — select text within a single page.')
+        toast.info(tx('Highlights are limited to one page — select text within a single page.'))
         return
       }
       const pageNum = Number(a.closest<HTMLElement>('[data-page]')?.dataset.page)
@@ -570,14 +571,14 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ReaderToolbar doc={doc} percent={0} panelOpen={false} onTogglePanel={() => undefined} onFind={() => undefined} onBookmark={() => undefined} />
         <EmptyState
           icon={<FileWarning />}
-          title="This PDF could not be opened"
+          title={tx('This PDF could not be opened')}
           action={
             <>
               <Button onClick={() => setReload((n) => n + 1)}>
-                <RotateCw size={14} /> Try again
+                <RotateCw size={14} /> {tx('Try again')}
               </Button>
               <Button onClick={() => void openExternal(doc.id)}>
-                <ExternalLink size={14} /> Open with default app
+                <ExternalLink size={14} /> {tx('Open with default app')}
               </Button>
             </>
           }
@@ -602,7 +603,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
 
   const center = (
     <>
-      <ToolButton label="Previous page" shortcut="←" onClick={() => goToPage(page - 1)} disabled={!pdf || page <= 1}>
+      <ToolButton label={tx('Previous page')} shortcut="←" onClick={() => goToPage(page - 1)} disabled={!pdf || page <= 1}>
         <ChevronLeft size={16} />
       </ToolButton>
       <form
@@ -620,16 +621,16 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           onChange={(e) => setPageInput(e.target.value.replace(/[^0-9]/g, ''))}
           onBlur={() => setPageInput(String(page))}
           onFocus={(e) => e.currentTarget.select()}
-          aria-label="Page number"
+          aria-label={tx('Page number')}
           className="h-6 w-11 rounded border border-line bg-bg text-center text-xs tabular-nums text-fg outline-none focus:border-accent/60"
         />
         <span className="tabular-nums">/ {numPages || '–'}</span>
       </form>
-      <ToolButton label="Next page" shortcut="→" onClick={() => goToPage(page + 1)} disabled={!pdf || page >= numPages}>
+      <ToolButton label={tx('Next page')} shortcut="→" onClick={() => goToPage(page + 1)} disabled={!pdf || page >= numPages}>
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label="Zoom out" shortcut="Ctrl+-" onClick={() => zoomBy(-1)}>
+      <ToolButton label={tx('Zoom out')} shortcut="Ctrl+-" onClick={() => zoomBy(-1)}>
         <Minus size={15} />
       </ToolButton>
       <Dropdown>
@@ -638,13 +639,13 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         </DropdownTrigger>
         <DropdownContent align="center" className="min-w-[160px]">
           <DropdownItem onSelect={() => setZoom('fit-width')} shortcut={zoom === 'fit-width' ? '✓' : undefined}>
-            Fit width
+            {tx('Fit width')}
           </DropdownItem>
           <DropdownItem onSelect={() => setZoom('fit-page')} shortcut={zoom === 'fit-page' ? '✓' : undefined}>
-            Fit page
+            {tx('Fit page')}
           </DropdownItem>
           <DropdownItem onSelect={() => setZoom('actual')} shortcut={zoom === 'actual' ? '✓' : undefined}>
-            Actual size
+            {tx('Actual size')}
           </DropdownItem>
           <DropdownSeparator />
           {[0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((z) => (
@@ -654,11 +655,11 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           ))}
         </DropdownContent>
       </Dropdown>
-      <ToolButton label="Zoom in" shortcut="Ctrl++" onClick={() => zoomBy(1)}>
+      <ToolButton label={tx('Zoom in')} shortcut="Ctrl++" onClick={() => zoomBy(1)}>
         <Plus size={15} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label={mode === 'continuous' ? 'Single page mode' : 'Continuous scroll mode'} onClick={() => setMode(mode === 'continuous' ? 'single' : 'continuous')}>
+      <ToolButton label={mode === 'continuous' ? tx('Single page mode') : tx('Continuous scroll mode')} onClick={() => setMode(mode === 'continuous' ? 'single' : 'continuous')}>
         {mode === 'continuous' ? <Rows3 size={15} /> : <StickyNote size={15} />}
       </ToolButton>
     </>
@@ -746,12 +747,12 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             bookmarksNonce={bmNonce}
             onAddBookmark={() => void addBookmark()}
             onOpenBookmark={(b) => b.page && goToPage(b.page, b.position ?? 0)}
-            describeBookmark={(b) => `Page ${b.page ?? '?'}`}
+            describeBookmark={(b) => tx('Page {page}', { page: b.page ?? '?' })}
             highlights={highlights}
             onOpenHighlight={openHighlight}
             onUpdateHighlight={(id, patch) => void updateHighlight(id, patch)}
             onRemoveHighlight={(id) => void removeHighlight(id)}
-            describeHighlight={(h) => `Page ${h.page ?? '?'}`}
+            describeHighlight={(h) => tx('Page {page}', { page: h.page ?? '?' })}
           />
         )}
       </div>

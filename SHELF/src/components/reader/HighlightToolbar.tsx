@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Check, Copy, MessageSquarePlus, Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, type Highlight, type HighlightColor } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 export interface ToolbarAnchor {
   /** Viewport coordinates of the selection / highlight rectangle. */
@@ -71,7 +72,7 @@ export function HighlightToolbar(props: Props) {
     <div
       ref={ref}
       role="dialog"
-      aria-label={props.mode === 'create' ? 'Highlight selection' : 'Edit highlight'}
+      aria-label={props.mode === 'create' ? tx('Highlight selection') : tx('Edit highlight')}
       className="fixed z-[60] w-max max-w-[320px] rounded-lg border border-line-strong bg-elevated p-1 shadow-pop animate-pop-in"
       style={pos}
       onMouseDown={(e) => e.stopPropagation()}
@@ -80,8 +81,8 @@ export function HighlightToolbar(props: Props) {
         {HIGHLIGHT_COLORS.map((c) => (
           <button
             key={c}
-            title={`Highlight ${c}`}
-            aria-label={`Highlight ${c}`}
+            title={tx('Highlight {color}', { color: tx(c) })}
+            aria-label={tx('Highlight {color}', { color: tx(c) })}
             onClick={() => {
               if (props.mode === 'create') props.onCreate(c, noteOpen ? note : undefined)
               else props.onUpdate({ color: c })
@@ -95,16 +96,16 @@ export function HighlightToolbar(props: Props) {
         ))}
         <div className="mx-0.5 h-4 w-px bg-line-strong" />
         <button
-          title={props.mode === 'edit' && props.highlight.note ? 'Edit note' : 'Add a note'}
-          aria-label="Note"
+          title={props.mode === 'edit' && props.highlight.note ? tx('Edit note') : tx('Add a note')}
+          aria-label={tx('Note')}
           onClick={() => setNoteOpen(!noteOpen)}
           className={cn('flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg', noteOpen && 'bg-active text-fg')}
         >
           <MessageSquarePlus size={15} />
         </button>
         <button
-          title="Copy text"
-          aria-label="Copy text"
+          title={tx('Copy text')}
+          aria-label={tx('Copy text')}
           onClick={() => {
             void navigator.clipboard.writeText(props.mode === 'create' ? props.text : props.highlight.text).catch(() => undefined)
             props.onClose()
@@ -115,8 +116,8 @@ export function HighlightToolbar(props: Props) {
         </button>
         {props.mode === 'edit' && (
           <button
-            title="Delete highlight"
-            aria-label="Delete highlight"
+            title={tx('Delete highlight')}
+            aria-label={tx('Delete highlight')}
             onClick={props.onDelete}
             className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-danger"
           >
@@ -137,14 +138,14 @@ export function HighlightToolbar(props: Props) {
                 else props.onCreate('yellow', note)
               }
             }}
-            placeholder={props.mode === 'create' ? 'Note for this highlight (pick a color to save)…' : 'Write a note…'}
+            placeholder={props.mode === 'create' ? tx('Note for this highlight (pick a color to save)…') : tx('Write a note…')}
             rows={3}
             className="w-[280px] resize-none rounded-md border border-line bg-surface p-2 text-[12.5px] leading-snug text-fg outline-none placeholder:text-subtle focus:border-accent/60"
           />
           {props.mode === 'edit' && (
             <div className="mt-1 flex justify-end">
               <button onClick={saveNote} className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg hover:bg-accent-strong">
-                Save note
+                {tx('Save note')}
               </button>
             </div>
           )}

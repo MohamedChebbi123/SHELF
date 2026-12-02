@@ -12,6 +12,7 @@ import { Gallery } from './Gallery'
 import { exportCurrentTheme, importThemeFile, Profiles } from './Profiles'
 import { ThemePreview } from './ThemePreview'
 import { useCurrentAppearance } from './fields'
+import { t as tx } from '@shared/i18n'
 
 type Tab = 'themes' | 'colors' | 'typography' | 'layout' | 'effects' | 'background' | 'reader' | 'css' | 'profiles'
 
@@ -41,22 +42,22 @@ export function AppearanceStudio() {
   let group = ''
   return (
     <div className="flex h-full bg-bg">
-      <nav className="w-52 shrink-0 border-r border-line px-3 pt-6" aria-label="Appearance Studio sections">
-        <p className="mb-1 px-2 font-display text-[17px] font-semibold text-fg">Appearance Studio</p>
-        <p className="mb-3 px-2 text-2xs text-subtle">Make Shelf yours.</p>
+      <nav className="w-52 shrink-0 border-r border-line px-3 pt-6" aria-label={tx('Appearance Studio sections')}>
+        <p className="mb-1 px-2 font-display text-[17px] font-semibold text-fg">{tx('Appearance Studio')}</p>
+        <p className="mb-3 px-2 text-2xs text-subtle">{tx('Make Shelf yours.')}</p>
         {TABS.map((t) => {
           const header = t.group !== group ? (group = t.group) : null
           return (
             <div key={t.id}>
-              {header && <p className="mb-0.5 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-subtle">{header}</p>}
+              {header && <p className="mb-0.5 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-subtle">{tx(header)}</p>}
               <button
                 onClick={() => setTab(t.id)}
                 aria-current={tab === t.id}
                 className={cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-fg', tab === t.id && 'bg-active text-fg')}
               >
                 {t.icon}
-                {t.label}
-                {t.id === 'css' && state.customCss.enabled && <span className="ml-auto size-1.5 rounded-full bg-success" title="Enabled" />}
+                {tx(t.label)}
+                {t.id === 'css' && state.customCss.enabled && <span className="ml-auto size-1.5 rounded-full bg-success" title={tx('Enabled')} />}
                 {t.id === 'profiles' && state.profiles.length > 0 && <span className="ml-auto text-2xs text-subtle">{state.profiles.length}</span>}
               </button>
             </div>
@@ -68,19 +69,19 @@ export function AppearanceStudio() {
           <header data-shelf="page-header" className="sticky top-0 z-10 -mx-8 mb-5 flex flex-wrap items-end gap-3 border-b border-line bg-bg-solid/95 px-8 pb-4 backdrop-blur">
             <div className="min-w-[260px] flex-1">
               <h1 data-shelf="page-title" className="font-display font-semibold tracking-tight text-fg">
-                {TABS.find((t) => t.id === tab)?.label}
+                {tx(TABS.find((t) => t.id === tab)?.label ?? '')}
               </h1>
               <p className="mt-0.5 truncate text-[12.5px] text-muted">
-                Current: <span className="text-fg">{current}</span>
-                {customizedCount > 0 && ` · ${customizedCount} customized token${customizedCount === 1 ? '' : 's'}`}
-                {preview && ` · previewing ${PRESET_BY_ID[preview].name}`}
+                {tx('Current:')} <span className="text-fg">{current}</span>
+                {customizedCount > 0 && ` · ${tx('{count} customized token(s)', { count: customizedCount })}`}
+                {preview && ` · ${tx('previewing {name}', { name: PRESET_BY_ID[preview].name })}`}
               </p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => void importThemeFile()}>
-              <FileUp size={13} /> Import theme
+              <FileUp size={13} /> {tx('Import theme')}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => void exportCurrentTheme()}>
-              <Download size={13} /> Export theme
+              <Download size={13} /> {tx('Export theme')}
             </Button>
             <Button
               variant="ghost"
@@ -88,15 +89,15 @@ export function AppearanceStudio() {
               disabled={customizedCount === 0 || Boolean(preview)}
               onClick={() =>
                 useUi.getState().askConfirm({
-                  title: 'Reset all customizations?',
-                  message: `Every customized token of ${profile ? `“${profile.name}”` : PRESET_BY_ID[preset.id].name} returns to the theme defaults. Background and custom CSS are kept.`,
-                  confirmLabel: 'Reset theme',
+                  title: tx('Reset all customizations?'),
+                  message: tx('Every customized token of {name} returns to the theme defaults. Background and custom CSS are kept.', { name: profile ? `“${profile.name}”` : PRESET_BY_ID[preset.id].name }),
+                  confirmLabel: tx('Reset theme'),
                   danger: true,
                   onConfirm: () => useAppearance.getState().resetTheme()
                 })
               }
             >
-              <RotateCcw size={13} /> Reset theme
+              <RotateCcw size={13} /> {tx('Reset theme')}
             </Button>
           </header>
 
@@ -115,15 +116,15 @@ export function AppearanceStudio() {
             {withPreview && (
               <aside className="sticky top-28 space-y-3">
                 <div className="overflow-hidden rounded-xl border border-line shadow-pop">
-                  <ThemePreview preset={preset} tokens={tokens} background={state.background} scale={0.447} label="Live preview" />
+                  <ThemePreview preset={preset} tokens={tokens} background={state.background} scale={0.447} label={tx('Live preview')} />
                 </div>
                 <p className="flex items-center gap-1.5 text-2xs text-subtle">
-                  <Layers size={12} /> Live preview — the whole app updates as you change settings.
+                  <Layers size={12} /> {tx('Live preview — the whole app updates as you change settings.')}
                 </p>
                 {issues.length > 0 ? (
                   <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs" role="status">
                     <p className="mb-1 flex items-center gap-1.5 font-semibold text-fg">
-                      <AlertTriangle size={13} className="text-warning" /> Readability warnings
+                      <AlertTriangle size={13} className="text-warning" /> {tx('Readability warnings')}
                     </p>
                     <ul className="space-y-0.5 text-muted">
                       {issues.map((i) => (
@@ -134,7 +135,7 @@ export function AppearanceStudio() {
                     </ul>
                   </div>
                 ) : (
-                  <p className="text-2xs text-success">All text colors meet recommended contrast.</p>
+                  <p className="text-2xs text-success">{tx('All text colors meet recommended contrast.')}</p>
                 )}
               </aside>
             )}

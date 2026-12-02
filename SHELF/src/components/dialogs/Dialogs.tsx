@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { DetailsDialog } from './DetailsDialog'
+import { t as tx } from '@shared/i18n'
 
 export function Dialogs() {
   return (
@@ -54,10 +55,10 @@ function PromptDialog() {
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Cancel
+            {tx('Cancel')}
           </Button>
           <Button variant="primary" disabled={!value.trim() || busy} onClick={() => void submit()}>
-            {req?.confirmLabel ?? 'Save'}
+            {req?.confirmLabel ?? tx('Save')}
           </Button>
         </>
       }
@@ -98,7 +99,7 @@ function ConfirmDialog() {
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Cancel
+            {tx('Cancel')}
           </Button>
           <Button
             autoFocus
@@ -117,7 +118,7 @@ function ConfirmDialog() {
               }
             }}
           >
-            {req?.confirmLabel ?? 'Confirm'}
+            {req?.confirmLabel ?? tx('Confirm')}
           </Button>
         </>
       }
@@ -141,22 +142,22 @@ function TagsDialog() {
     <Dialog
       open={Boolean(ids)}
       onOpenChange={(o) => !o && close()}
-      title="Tags"
-      description={ids ? `Applies to ${plural(ids.length, 'document')}` : undefined}
+      title={tx('Tags')}
+      description={ids ? tx('Applies to {count}', { count: plural(ids.length, 'document') }) : undefined}
       footer={
         <>
           <Button variant="ghost" onClick={() => ids && newTag(ids)}>
-            <Plus size={14} /> New tag
+            <Plus size={14} /> {tx('New tag')}
           </Button>
           <div className="flex-1" />
           <Button variant="primary" onClick={close}>
-            Done
+            {tx('Done')}
           </Button>
         </>
       }
     >
       {tags.length === 0 ? (
-        <p className="text-[13px] text-muted">You don’t have any tags yet. Create one to start organizing.</p>
+        <p className="text-[13px] text-muted">{tx('You don’t have any tags yet. Create one to start organizing.')}</p>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {tags.map((t) => {
@@ -173,7 +174,7 @@ function TagsDialog() {
                 <span className="size-2 rounded-full" style={{ background: t.color ?? 'var(--fg-subtle)' }} />
                 {t.name}
                 {st === 'all' && <Check size={12} className="text-accent" />}
-                {st === 'some' && <span className="text-2xs text-subtle">some</span>}
+                {st === 'some' && <span className="text-2xs text-subtle">{tx('some')}</span>}
               </button>
             )
           })}
@@ -191,8 +192,8 @@ function CollectionsDialog() {
     <Dialog
       open={Boolean(ids)}
       onOpenChange={(o) => !o && close()}
-      title="Add to collection"
-      description={ids ? `${plural(ids.length, 'document')} · files are not moved` : undefined}
+      title={tx('Add to collection')}
+      description={ids ? tx('{count} · files are not moved', { count: plural(ids.length, 'document') }) : undefined}
       footer={
         <>
           <Button
@@ -202,15 +203,15 @@ function CollectionsDialog() {
               close()
             }}
           >
-            <Plus size={14} /> New collection
+            <Plus size={14} /> {tx('New collection')}
           </Button>
           <div className="flex-1" />
-          <Button onClick={close}>Cancel</Button>
+          <Button onClick={close}>{tx('Cancel')}</Button>
         </>
       }
     >
       {collections.length === 0 ? (
-        <p className="text-[13px] text-muted">No collections yet — create one to group documents without moving them.</p>
+        <p className="text-[13px] text-muted">{tx('No collections yet — create one to group documents without moving them.')}</p>
       ) : (
         <div className="-mx-2 max-h-72 overflow-y-auto">
           {collections.map((c) => (

@@ -1,7 +1,8 @@
 // Every renderer request enters here: sender is verified, arguments are validated with zod.
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { statSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFile } from 'node:child_process'
+import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
 import type { AppInfo, StorageStats } from '../../../shared/types'
@@ -22,6 +23,8 @@ import { getSession, getSettings, resetSettings, sessionSchema, setSession, setS
 import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments } from '../openFiles'
+import * as sidecar from '../services/sidecar'
+import { getLocale, plural, t as tx } from '../../../shared/i18n'
 
 const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
@@ -69,7 +72,7 @@ function handle<K extends InvokeChannel>(channel: K, schema: z.ZodTuple | null, 
       if (!parsed.success) {
         const issue = parsed.error.issues[0]
         // Only surface Shelf's own human-written messages (they end with a period); never raw validator output.
-        throw new Error(issue?.message?.endsWith('.') ? issue.message : `Invalid request (${channel}).`)
+        throw new Error(issue?.message?.endsWith('.') ? issue.message : tx('Invalid request ({channel}).', { channel }))
       }
       args = parsed.data as unknown[]
     }
@@ -138,13 +141,13 @@ export function registerIpc(): void {
   handle('app:takeLaunchDocuments', null, () => takeLaunchDocuments())
 
   /* Backup & restore */
-  const backupFilter = { name: 'Shelf backup', extensions: [BACKUP_EXTENSION] }
+  const backupFilter = (): Electron.FileFilter => ({ name: tx('Shelf backup'), extensions: [BACKUP_EXTENSION] })
   handle('backup:create', null, async (e) => {
     const win = windowOf(e)
     const opts: Electron.SaveDialogOptions = {
-      title: 'Back up your library',
+      title: tx('Back up your library'),
       defaultPath: join(app.getPath('documents'), defaultBackupName()),
-      filters: [backupFilter]
+      filters: [backupFilter()]
     }
     const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
     if (res.canceled || !res.filePath) return null
@@ -152,20 +155,30 @@ export function registerIpc(): void {
   })
   handle('backup:restore', null, async (e) => {
     const win = windowOf(e)
-    const opts: Electron.OpenDialogOptions = { title: 'Restore a backup', properties: ['openFile'], filters: [backupFilter] }
+    const opts: Electron.OpenDialogOptions = { title: tx('Restore a backup'), properties: ['openFile'], filters: [backupFilter()] }
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || !res.filePaths[0]) return false
     const summary = await stageRestore(res.filePaths[0], app.getPath('userData'))
-    const made = new Date(summary.createdAt).toLocaleString()
+    const made = new Date(summary.createdAt).toLocaleString(getLocale())
     const confirm: Electron.MessageBoxOptions = {
       type: 'warning',
-      title: 'Restore backup',
-      message: 'Replace your current library with this backup?',
+      title: tx('Restore backup'),
+      message: tx('Replace your current library with this backup?'),
       detail:
-        `Backup from ${made} (Shelf ${summary.appVersion}): ${summary.documents} documents, ${summary.highlights} highlights, ${summary.notes} notes.\n\n` +
-        'Your current highlights, notes, tags, collections, progress and settings will be replaced. Your documents themselves are not touched. ' +
-        'A copy of the current library is kept as "shelf.db.before-restore.bak".\n\nShelf will restart.',
-      buttons: ['Restore and restart', 'Cancel'],
+        tx('Backup from {date} (Shelf {version}): {documents}, {highlights}, {notes}.', {
+          date: made,
+          version: summary.appVersion,
+          documents: plural(summary.documents, 'document'),
+          highlights: plural(summary.highlights, 'highlight'),
+          notes: plural(summary.notes, 'note')
+        }) +
+        '\n\n' +
+        tx('Your current highlights, notes, tags, collections, progress and settings will be replaced. Your documents themselves are not touched.') +
+        ' ' +
+        tx('A copy of the current library is kept as “shelf.db.before-restore.bak”.') +
+        '\n\n' +
+        tx('Shelf will restart.'),
+      buttons: [tx('Restore and restart'), tx('Cancel')],
       defaultId: 1,
       cancelId: 1,
       noLink: true
@@ -186,7 +199,7 @@ export function registerIpc(): void {
   handle('appearance:pickBackground', null, async (e) => {
     const win = windowOf(e)
     const opts: Electron.OpenDialogOptions = {
-      title: 'Choose a background image',
+      title: tx('Choose a background image'),
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
     }
@@ -241,7 +254,7 @@ export function registerIpc(): void {
   handle('folders:pick', null, async (e) => {
     const win = windowOf(e)
     const res = win
-      ? await dialog.showOpenDialog(win, { title: 'Add a folder to Shelf', properties: ['openDirectory', 'multiSelections'] })
+      ? await dialog.showOpenDialog(win, { title: tx('Add a folder to Shelf'), properties: ['openDirectory', 'multiSelections'] })
       : await dialog.showOpenDialog({ properties: ['openDirectory'] })
     if (res.canceled || res.filePaths.length === 0) return null
     let last = null
@@ -254,6 +267,11 @@ export function registerIpc(): void {
   handle('folders:refreshAll', null, () => lib.scanner.enqueueAll())
   handle('folders:tree', z.tuple([id]), (_e, fid) => lib.folderTree(fid))
   handle('folders:children', z.tuple([id, z.string().max(4096)]), (_e, fid, dir) => lib.folderChildren(fid, dir))
+  handle('folders:setSidecar', z.tuple([id, z.boolean()]), (_e, fid, on) => {
+    const r = sidecar.setFolderSidecar(fid, on)
+    notifyChanged(['folders', 'documents', 'tags', 'notes'], true)
+    return r
+  })
   handle('folders:open', z.tuple([id]), async (_e, fid) => {
     const err = await shell.openPath(lib.folderPath(fid))
     if (err) throw new Error(err)
@@ -269,8 +287,30 @@ export function registerIpc(): void {
   handle('docs:details', z.tuple([id]), (_e, d) => docs.getDetails(d))
   handle('docs:favorite', z.tuple([ids, z.boolean()]), (_e, list, v) => {
     docs.setFavorite(list, v)
+    sidecar.markDocsDirty(list)
     notifyChanged(['documents'], true)
   })
+  handle(
+    'docs:setMetadata',
+    z.tuple([
+      id,
+      z
+        .object({
+          title: z.string().max(500).nullable(),
+          author: z.string().max(500).nullable(),
+          publisher: z.string().max(500).nullable(),
+          language: z.string().max(64).nullable()
+        })
+        .partial()
+        .strict()
+    ]),
+    (_e, d, patch) => {
+      docs.setMetadata(d, patch)
+      sidecar.markDocsDirty([d])
+      notifyChanged(['documents'], true)
+      return docs.getDetails(d)
+    }
+  )
   handle('docs:remove', z.tuple([ids]), (_e, list) => {
     docs.removeDocuments(list)
     notifyChanged(['documents', 'folders', 'tags', 'collections'], true)
@@ -286,7 +326,7 @@ export function registerIpc(): void {
     const win = windowOf(e)
     const ext = doc.type === 'md' ? ['md', 'markdown'] : [doc.type]
     const opts: Electron.OpenDialogOptions = {
-      title: `Locate "${doc.name}"`,
+      title: tx('Locate “{name}”', { name: doc.name }),
       properties: ['openFile'],
       filters: [{ name: 'Document', extensions: ext }]
     }
@@ -299,6 +339,17 @@ export function registerIpc(): void {
     const err = await shell.openPath(doc.path)
     if (err) throw new Error(err)
   })
+  handle('docs:openWith', z.tuple([id]), async (_e, d) => {
+    const doc = docs.getDocument(d)
+    if (process.platform !== 'win32') {
+      // No standard "Open with" chooser outside Windows: fall back to the default application.
+      const err = await shell.openPath(doc.path)
+      if (err) throw new Error(err)
+      return
+    }
+    // The Windows "Open with" dialog lets the user pick any installed application (an editor, a converter…).
+    execFile('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', win32.normalize(doc.path)], { windowsHide: false }, () => undefined)
+  })
   handle('docs:showInFolder', z.tuple([id]), (_e, d) => shell.showItemInFolder(docs.getDocument(d).path))
   handle('docs:copyPath', z.tuple([ids]), (_e, list) => {
     clipboard.writeText(docs.getDocuments(list).map((d) => d.path).join('\r\n'))
@@ -306,7 +357,7 @@ export function registerIpc(): void {
   handle('docs:pickFiles', null, async (e) => {
     const win = windowOf(e)
     const opts: Electron.OpenDialogOptions = {
-      title: 'Open documents',
+      title: tx('Open documents'),
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Documents', extensions: ['pdf', 'epub', 'docx', 'txt', 'md', 'markdown'] }]
     }
@@ -352,7 +403,7 @@ export function registerIpc(): void {
   handle('ocr:installLanguage', null, async (e) => {
     const win = windowOf(e)
     const opts: Electron.OpenDialogOptions = {
-      title: 'Install an OCR language file',
+      title: tx('Install an OCR language file'),
       properties: ['openFile'],
       filters: [{ name: 'Tesseract language data', extensions: ['traineddata', 'gz'] }]
     }
@@ -470,17 +521,17 @@ export function registerIpc(): void {
       const label = (d: { name: string; title: string | null }): string => (d.title?.trim() || d.name).toLocaleLowerCase()
       records.sort((a, b) => label(a).localeCompare(label(b)))
       const notes = o.includeNotes ? records.flatMap((d) => ann.listNotes(d.id)) : []
-      if (!highlights.length && !notes.length) throw new Error('There is nothing to export.')
+      if (!highlights.length && !notes.length) throw new Error(tx('There is nothing to export.'))
 
       const single = q.documentId ? records.find((d) => d.id === q.documentId) : undefined
-      const title = single ? `${single.title?.trim() || single.name.replace(/\.[^.]+$/, '')} — highlights` : 'Highlights and notes'
+      const title = single ? tx('{title} — highlights', { title: single.title?.trim() || single.name.replace(/\.[^.]+$/, '') }) : tx('Highlights and notes')
       const win = windowOf(e)
       const opts: Electron.SaveDialogOptions = {
-        title: 'Export highlights',
+        title: tx('Export highlights'),
         defaultPath: join(app.getPath('documents'), `${safeFileName(title)}.md`),
         filters: [
           { name: 'Markdown', extensions: ['md'] },
-          { name: 'Text', extensions: ['txt'] }
+          { name: tx('Text'), extensions: ['txt'] }
         ]
       }
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
@@ -493,16 +544,20 @@ export function registerIpc(): void {
   handle('notes:list', z.tuple([id]), (_e, d) => ann.listNotes(d))
   handle('notes:add', z.tuple([id, noteBody]), (_e, d, body) => {
     const r = ann.addNote(d, body)
+    sidecar.markDocsDirty([d])
     notifyChanged(['notes'])
     return r
   })
   handle('notes:update', z.tuple([id, noteBody]), (_e, n, body) => {
     const r = ann.updateNote(n, body)
+    sidecar.markDocsDirty([r.documentId])
     notifyChanged(['notes'])
     return r
   })
   handle('notes:remove', z.tuple([id]), (_e, n) => {
+    const doc = sidecar.docOfNote(n)
     ann.removeNote(n)
+    if (doc !== null) sidecar.markDocsDirty([doc])
     notifyChanged(['notes'])
   })
 
@@ -515,14 +570,18 @@ export function registerIpc(): void {
   })
   handle('tags:update', z.tuple([id, z.object({ name: name.optional(), color: color.optional() })]), (_e, t, patch) => {
     org.updateTag(t, patch)
+    if (patch.name !== undefined) sidecar.markDocsDirty(sidecar.docsWithTag(t))
     notifyChanged(['tags', 'documents'], true)
   })
   handle('tags:delete', z.tuple([id]), (_e, t) => {
+    const tagged = sidecar.docsWithTag(t)
     org.deleteTag(t)
+    sidecar.markDocsDirty(tagged)
     notifyChanged(['tags', 'documents'], true)
   })
   handle('tags:assign', z.tuple([ids, id, z.boolean()]), (_e, list, t, v) => {
     org.assignTag(list, t, v)
+    sidecar.markDocsDirty(list)
     notifyChanged(['tags', 'documents'], true)
   })
 

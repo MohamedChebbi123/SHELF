@@ -19,6 +19,7 @@ import {
   DropdownTrigger
 } from '@/components/ui/menu'
 import { Tip } from '@/components/ui/misc'
+import { t as tx } from '@shared/i18n'
 
 const VIEW_LABEL = { library: 'Library', settings: 'Settings', highlights: 'Highlights', stats: 'Statistics', appearance: 'Appearance Studio' } as const
 
@@ -56,10 +57,10 @@ export function TopBar() {
   return (
     <header data-shelf="titlebar" className="drag flex h-10 shrink-0 items-end gap-1 border-b border-line bg-titlebar pl-2 pr-[146px]">
       <div className="no-drag mb-1 flex items-center">
-        <Tip label={VIEW_LABEL[view]}>
+        <Tip label={tx(VIEW_LABEL[view])}>
           <button
             onClick={() => useTabs.getState().activate(null)}
-            aria-label={VIEW_LABEL[view]}
+            aria-label={tx(VIEW_LABEL[view])}
             data-testid="home-tab"
             data-shelf="tab-home"
             data-active={homeActive}
@@ -69,7 +70,7 @@ export function TopBar() {
             )}
           >
             {view === 'settings' ? <Settings size={15} /> : view === 'highlights' ? <Highlighter size={15} /> : view === 'stats' ? <BarChart3 size={15} /> : view === 'appearance' ? <Palette size={15} /> : <Library size={15} />}
-            {tabs.length === 0 && <span>{VIEW_LABEL[view]}</span>}
+            {tabs.length === 0 && <span>{tx(VIEW_LABEL[view])}</span>}
           </button>
         </Tip>
       </div>
@@ -119,7 +120,7 @@ export function TopBar() {
       {overflow && (
         <Dropdown>
           <DropdownTrigger asChild>
-            <button className="no-drag mb-1 flex h-[30px] w-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg" aria-label="All tabs">
+            <button className="no-drag mb-1 flex h-[30px] w-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg" aria-label={tx('All tabs')}>
               <ChevronDown size={15} />
             </button>
           </DropdownTrigger>
@@ -138,7 +139,7 @@ function TabListItem({ tab }: { tab: Tab }) {
   const doc = useLibrary((s) => s.cache.get(tab.docId))
   return (
     <DropdownItem icon={doc ? <DocIcon type={doc.type} /> : undefined} onSelect={() => useTabs.getState().activate(tab.id)}>
-      {doc ? displayName(doc) : 'Loading…'}
+      {doc ? displayName(doc) : tx('Loading…')}
     </DropdownItem>
   )
 }
@@ -160,7 +161,7 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
   const doc = useLibrary((s) => s.cache.get(tab.docId))
   const split = useTabs((s) => s.split)
   const tabs = useTabs.getState
-  const title = doc ? displayName(doc) : 'Loading…'
+  const title = doc ? displayName(doc) : tx('Loading…')
   const side = split?.left === tab.id ? 'left' : split?.right === tab.id ? 'right' : null
   return (
     <ContextMenu>
@@ -183,7 +184,7 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
             const r = e.currentTarget.getBoundingClientRect()
             onDragOverTab(e.clientX > r.left + r.width / 2)
           }}
-          title={doc ? `${doc.name}\n${doc.path}${paired ? `\nShown on the ${side} of the split view` : ''}` : undefined}
+          title={doc ? `${doc.name}\n${doc.path}${paired ? `\n${side === 'left' ? tx('Shown on the left of the split view') : tx('Shown on the right of the split view')}` : ''}` : undefined}
           onMouseDown={(e) => {
             if (e.button === 1) {
               e.preventDefault()
@@ -214,8 +215,8 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
               'flex size-5 shrink-0 items-center justify-center rounded text-subtle hover:bg-active hover:text-fg',
               !active && 'opacity-0 group-hover:opacity-100'
             )}
-            aria-label="Close tab"
-            title={index < 9 ? `Close (Ctrl+W) · Ctrl+${index + 1} to switch` : 'Close (Ctrl+W)'}
+            aria-label={tx('Close tab')}
+            title={index < 9 ? tx('Close (Ctrl+W) · Ctrl+{n} to switch', { n: index + 1 }) : tx('Close (Ctrl+W)')}
           >
             <X size={13} />
           </button>
@@ -223,12 +224,12 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
       </ContextTrigger>
       <ContextContent>
         <ContextItem shortcut="Ctrl+W" onSelect={() => tabs().close(tab.id)}>
-          Close tab
+          {tx('Close tab')}
         </ContextItem>
-        <ContextItem onSelect={() => tabs().closeOthers(tab.id)}>Close other tabs</ContextItem>
-        <ContextItem onSelect={() => tabs().closeRight(tab.id)}>Close tabs to the right</ContextItem>
+        <ContextItem onSelect={() => tabs().closeOthers(tab.id)}>{tx('Close other tabs')}</ContextItem>
+        <ContextItem onSelect={() => tabs().closeRight(tab.id)}>{tx('Close tabs to the right')}</ContextItem>
         <ContextItem shortcut="Ctrl+Shift+T" disabled={tabs().closed.length === 0} onSelect={() => tabs().reopenClosed()}>
-          Reopen closed tab
+          {tx('Reopen closed tab')}
         </ContextItem>
         <ContextSeparator />
         {side ? (
@@ -236,7 +237,7 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
             <ContextItem icon={<ArrowLeftRight />} onSelect={() => tabs().placeInSplit(tab.id, side === 'left' ? 'right' : 'left')}>
               Move to the {side === 'left' ? 'right' : 'left'} side
             </ContextItem>
-            <ContextItem onSelect={() => tabs().closeSplit()}>Close split view</ContextItem>
+            <ContextItem onSelect={() => tabs().closeSplit()}>{tx('Close split view')}</ContextItem>
           </>
         ) : (
           <>
@@ -248,18 +249,18 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
                 else t.placeInSplit(tab.id, 'right')
               }}
             >
-              Open in split view
+              {tx('Open in split view')}
             </ContextItem>
             {split && (
-              <ContextItem onSelect={() => tabs().placeInSplit(tab.id, 'left')}>Replace the left side</ContextItem>
+              <ContextItem onSelect={() => tabs().placeInSplit(tab.id, 'left')}>{tx('Replace the left side')}</ContextItem>
             )}
           </>
         )}
         {doc && (
           <>
             <ContextSeparator />
-            <ContextItem onSelect={() => void copyPath([doc.id])}>Copy file path</ContextItem>
-            <ContextItem onSelect={() => void showInFolder(doc.id)}>Show in Explorer</ContextItem>
+            <ContextItem onSelect={() => void copyPath([doc.id])}>{tx('Copy file path')}</ContextItem>
+            <ContextItem onSelect={() => void showInFolder(doc.id)}>{tx('Show in Explorer')}</ContextItem>
           </>
         )}
       </ContextContent>

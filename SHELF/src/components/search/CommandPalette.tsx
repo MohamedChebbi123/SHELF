@@ -12,6 +12,7 @@ import { useUi } from '@/stores/ui'
 import { Kbd } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import type { DocumentRecord } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 interface Item {
   id: string
@@ -27,10 +28,10 @@ function splitCommands(): Item[] {
   const t = useTabs.getState()
   if (!t.activeId) return []
   if (!inSplit(t.split, t.activeId))
-    return [{ id: 'split-open', label: 'Split view: read another document side by side', icon: <Columns2 />, group: 'Actions', run: () => useTabs.getState().openSplit() }]
+    return [{ id: 'split-open', label: tx('Split view: read another document side by side'), icon: <Columns2 />, group: 'Actions', run: () => useTabs.getState().openSplit() }]
   return [
-    { id: 'split-swap', label: 'Split view: swap sides', icon: <ArrowLeftRight />, group: 'Actions', run: () => useTabs.getState().swapSplit() },
-    { id: 'split-close', label: 'Close split view', icon: <Columns2 />, group: 'Actions', run: () => useTabs.getState().closeSplit() }
+    { id: 'split-swap', label: tx('Split view: swap sides'), icon: <ArrowLeftRight />, group: 'Actions', run: () => useTabs.getState().swapSplit() },
+    { id: 'split-close', label: tx('Close split view'), icon: <Columns2 />, group: 'Actions', run: () => useTabs.getState().closeSplit() }
   ]
 }
 
@@ -42,19 +43,19 @@ function commands(): Item[] {
   const app = useApp.getState()
   const dark = app.settings.theme !== 'light'
   const items: Item[] = [
-    { id: 'go-all', label: 'All Documents', icon: <Library />, group: 'Go to', run: go('all') },
-    { id: 'go-recent', label: 'Recently Opened', icon: <Clock />, group: 'Go to', run: go('recent') },
-    { id: 'go-fav', label: 'Favorites', icon: <Star />, group: 'Go to', run: go('favorites') },
-    { id: 'go-reading', label: 'Reading Now', icon: <BookOpen />, group: 'Go to', run: go('reading') },
-    { id: 'go-highlights', label: 'Highlights', icon: <Highlighter />, group: 'Go to', run: () => useTabs.getState().showView('highlights') },
-    { id: 'go-stats', label: 'Reading statistics', icon: <BarChart3 />, group: 'Go to', run: () => useTabs.getState().showView('stats') },
-    { id: 'go-appearance', label: 'Appearance Studio', hint: 'Themes', icon: <Palette />, group: 'Go to', run: () => useTabs.getState().showView('appearance') },
-    { id: 'go-settings', label: 'Settings', icon: <Settings />, shortcut: 'Ctrl+,', group: 'Go to', run: () => useTabs.getState().showView('settings') },
+    { id: 'go-all', label: tx('All Documents'), icon: <Library />, group: 'Go to', run: go('all') },
+    { id: 'go-recent', label: tx('Recently Opened'), icon: <Clock />, group: 'Go to', run: go('recent') },
+    { id: 'go-fav', label: tx('Favorites'), icon: <Star />, group: 'Go to', run: go('favorites') },
+    { id: 'go-reading', label: tx('Reading Now'), icon: <BookOpen />, group: 'Go to', run: go('reading') },
+    { id: 'go-highlights', label: tx('Highlights'), icon: <Highlighter />, group: 'Go to', run: () => useTabs.getState().showView('highlights') },
+    { id: 'go-stats', label: tx('Reading statistics'), icon: <BarChart3 />, group: 'Go to', run: () => useTabs.getState().showView('stats') },
+    { id: 'go-appearance', label: tx('Appearance Studio'), hint: tx('Themes'), icon: <Palette />, group: 'Go to', run: () => useTabs.getState().showView('appearance') },
+    { id: 'go-settings', label: tx('Settings'), icon: <Settings />, shortcut: 'Ctrl+,', group: 'Go to', run: () => useTabs.getState().showView('settings') },
     ...splitCommands(),
     ...app.collections.map<Item>((c) => ({
       id: `col-${c.id}`,
       label: c.name,
-      hint: 'Collection',
+      hint: tx('Collection'),
       icon: <Layers />,
       group: 'Go to',
       run: () => {
@@ -65,7 +66,7 @@ function commands(): Item[] {
     ...app.tags.map<Item>((t) => ({
       id: `tag-${t.id}`,
       label: t.name,
-      hint: 'Tag',
+      hint: tx('Tag'),
       icon: <Tag />,
       group: 'Go to',
       run: () => {
@@ -73,28 +74,28 @@ function commands(): Item[] {
         useLibrary.getState().setSource({ kind: 'tag', id: t.id })
       }
     })),
-    { id: 'search', label: 'Search inside documents', icon: <FileSearch />, shortcut: 'Ctrl+F', group: 'Actions', run: () => useUi.getState().openSearch() },
-    { id: 'add-folder', label: 'Add folder…', icon: <FolderPlus />, shortcut: 'Ctrl+Shift+O', group: 'Actions', run: () => void addFolder() },
-    { id: 'open-file', label: 'Open documents…', icon: <FilePlus2 />, shortcut: 'Ctrl+O', group: 'Actions', run: () => void openFiles() },
-    { id: 'refresh', label: 'Refresh all folders', icon: <RefreshCw />, group: 'Actions', run: () => void refreshAll() },
-    { id: 'new-col', label: 'New collection…', icon: <Layers />, group: 'Actions', run: () => newCollection() },
-    { id: 'new-tag', label: 'New tag…', icon: <Tag />, group: 'Actions', run: () => newTag() },
+    { id: 'search', label: tx('Search inside documents'), icon: <FileSearch />, shortcut: 'Ctrl+F', group: 'Actions', run: () => useUi.getState().openSearch() },
+    { id: 'add-folder', label: tx('Add folder…'), icon: <FolderPlus />, shortcut: 'Ctrl+Shift+O', group: 'Actions', run: () => void addFolder() },
+    { id: 'open-file', label: tx('Open documents…'), icon: <FilePlus2 />, shortcut: 'Ctrl+O', group: 'Actions', run: () => void openFiles() },
+    { id: 'refresh', label: tx('Refresh all folders'), icon: <RefreshCw />, group: 'Actions', run: () => void refreshAll() },
+    { id: 'new-col', label: tx('New collection…'), icon: <Layers />, group: 'Actions', run: () => newCollection() },
+    { id: 'new-tag', label: tx('New tag…'), icon: <Tag />, group: 'Actions', run: () => newTag() },
     {
       id: 'theme',
-      label: dark ? 'Switch to light theme' : 'Switch to dark theme',
+      label: dark ? tx('Switch to light theme') : tx('Switch to dark theme'),
       icon: dark ? <Sun /> : <Moon />,
       group: 'Actions',
       run: () => void app.updateSettings({ theme: dark ? 'light' : 'dark' })
     },
     {
       id: 'sidebar',
-      label: 'Toggle sidebar',
+      label: tx('Toggle sidebar'),
       icon: <PanelLeft />,
       group: 'Actions',
       run: () => void app.updateSettings({ sidebarCollapsed: !app.settings.sidebarCollapsed })
     },
-    { id: 'reopen', label: 'Reopen closed tab', icon: <RotateCcw />, shortcut: 'Ctrl+Shift+T', group: 'Actions', run: () => useTabs.getState().reopenClosed() },
-    { id: 'fullscreen', label: 'Toggle full screen', icon: <Maximize2 />, shortcut: 'F11', group: 'Actions', run: () => void toggleFullscreen() }
+    { id: 'reopen', label: tx('Reopen closed tab'), icon: <RotateCcw />, shortcut: 'Ctrl+Shift+T', group: 'Actions', run: () => useTabs.getState().reopenClosed() },
+    { id: 'fullscreen', label: tx('Toggle full screen'), icon: <Maximize2 />, shortcut: 'F11', group: 'Actions', run: () => void toggleFullscreen() }
   ]
   return items
 }
@@ -111,7 +112,7 @@ export function CommandPalette() {
           aria-describedby={undefined}
           className="fixed left-1/2 top-[12%] z-50 flex max-h-[70vh] w-[600px] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong bg-elevated shadow-pop animate-pop-in outline-none"
         >
-          <D.Title className="sr-only">Command palette</D.Title>
+          <D.Title className="sr-only">{tx('Command palette')}</D.Title>
           {open && <PaletteBody onClose={() => setOpen(false)} />}
         </D.Content>
       </D.Portal>
@@ -155,7 +156,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       run: () => openDoc(d)
     }))
     const extra: Item[] = query
-      ? [{ id: 'search-q', label: `Search contents for “${q.trim()}”`, icon: <Search />, group: 'Actions', run: () => useUi.getState().openSearch(q.trim()) }]
+      ? [{ id: 'search-q', label: tx('Search contents for “{query}”', { query: q.trim() }), icon: <Search />, group: 'Actions', run: () => useUi.getState().openSearch(q.trim()) }]
       : []
     return [...docItems, ...cmd, ...extra]
   }, [q, docs, all])
@@ -191,19 +192,19 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               run(items[active])
             }
           }}
-          placeholder="Type a command or document name…"
+          placeholder={tx('Type a command or document name…')}
           spellCheck={false}
           className="h-full flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-subtle"
         />
-        <Kbd>Esc</Kbd>
+        <Kbd>{tx('Esc')}</Kbd>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
-        {items.length === 0 && <p className="py-10 text-center text-[13px] text-subtle">No matching commands or documents.</p>}
+        {items.length === 0 && <p className="py-10 text-center text-[13px] text-subtle">{tx('No matching commands or documents.')}</p>}
         {items.map((it, i) => {
           const header = it.group !== lastGroup ? (lastGroup = it.group) : null
           return (
             <div key={it.id}>
-              {header && <p className="px-2.5 pb-1 pt-2.5 text-2xs font-semibold uppercase tracking-wider text-subtle">{header === 'Documents' && !q.trim() ? 'Recent documents' : header}</p>}
+              {header && <p className="px-2.5 pb-1 pt-2.5 text-2xs font-semibold uppercase tracking-wider text-subtle">{header === 'Documents' && !q.trim() ? tx('Recent documents') : tx(header)}</p>}
               <button
                 data-idx={i}
                 onMouseMove={() => setActive(i)}

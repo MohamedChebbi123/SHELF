@@ -1,8 +1,9 @@
 import { getDb } from '../db/database'
+import { t as tx } from '../../../shared/i18n'
 import type { Bookmark, Collection, Tag } from '../../../shared/types'
 
 function uniqueError(e: unknown, what: string): never {
-  if (e instanceof Error && /UNIQUE constraint/.test(e.message)) throw new Error(`A ${what} with that name already exists.`)
+  if (e instanceof Error && /UNIQUE constraint/.test(e.message)) throw new Error(what === 'tag' ? tx('A tag with that name already exists.') : tx('A collection with that name already exists.'))
   throw e
 }
 

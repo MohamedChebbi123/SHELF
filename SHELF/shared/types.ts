@@ -53,6 +53,8 @@ export interface FolderRecord {
   addedAt: number
   lastScannedAt: number | null
   missing: boolean
+  /** Opt-in: Shelf keeps a ".shelf.json" file next to the documents (tags, favorites, metadata, notes). */
+  sidecar: boolean
   docCount: number
 }
 
@@ -215,8 +217,22 @@ export interface DocumentQuery {
   sort: SortKey
 }
 
+/** Descriptive fields a user can edit. Shelf keeps edits in its own database; the file itself is never changed. */
+export interface DocumentMetadata {
+  title: string | null
+  author: string | null
+  publisher: string | null
+  language: string | null
+}
+
+export const METADATA_FIELDS = ['title', 'author', 'publisher', 'language'] as const
+
 export interface DocumentDetails {
   document: DocumentRecord
+  /** Values read from the file by the indexer. */
+  fileMetadata: DocumentMetadata
+  /** Values the user set in Shelf (null = use the file's value). */
+  userMetadata: DocumentMetadata
   tags: Tag[]
   collections: Collection[]
   progress: ReadingProgress | null
@@ -283,6 +299,8 @@ export type EpubFlow = 'paginated' | 'scrolled'
 export type ZoomPreset = 'fit-width' | 'fit-page' | 'actual'
 
 export interface Settings {
+  /** Interface language; 'auto' follows the system language. */
+  language: 'auto' | 'en' | 'fr' | 'es' | 'it' | 'de'
   theme: ThemeMode
   accent: AccentColor
   defaultView: ViewMode
@@ -314,6 +332,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: 'auto',
   theme: 'dark',
   accent: 'amber',
   defaultView: 'grid',
@@ -415,3 +434,12 @@ export interface LibraryChange {
 }
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
+
+export interface SidecarResult {
+  /** Documents whose tags/metadata/notes were taken from existing ".shelf.json" files. */
+  imported: number
+  /** ".shelf.json" files written. */
+  written: number
+  /** Directories that could not be written (read-only, access denied…). */
+  failed: number
+}

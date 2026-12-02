@@ -12,8 +12,10 @@ import { SUPPORTED_EXT } from './text'
 import { getDocuments, removeThumb } from './documents'
 import { getSettings } from './settings'
 import { getOcrRow } from './ocrJobs'
+import { importSidecars } from './sidecar'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
 import type { DocType, DocumentRecord, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
+import { t as tx } from '../../../shared/i18n'
 
 const IGNORED_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', '__pycache__', '.git', '.svn'])
 /** Hard cap per document (large PDFs keep the worker alive with heartbeats). */
@@ -65,6 +67,7 @@ interface FolderRow {
   added_at: number
   last_scanned_at: number | null
   missing: number
+  sidecar: number
   doc_count: number
 }
 
@@ -82,13 +85,14 @@ export function listFolders(): FolderRecord[] {
     addedAt: r.added_at,
     lastScannedAt: r.last_scanned_at,
     missing: r.missing === 1,
+    sidecar: r.sidecar === 1,
     docCount: r.doc_count
   }))
 }
 
 function getFolder(id: number): FolderRecord {
   const f = listFolders().find((x) => x.id === id)
-  if (!f) throw new Error('Folder not found in the library.')
+  if (!f) throw new Error(tx('Folder not found in the library.'))
   return f
 }
 
@@ -98,14 +102,14 @@ export function addFolder(rawPath: string): FolderRecord {
   try {
     st = statSync(path)
   } catch {
-    throw new Error(`The folder "${path}" could not be found.`)
+    throw new Error(tx('The folder “{path}” could not be found.', { path }))
   }
-  if (!st.isDirectory()) throw new Error('Only folders can be added as library sources.')
+  if (!st.isDirectory()) throw new Error(tx('Only folders can be added as library sources.'))
   const db = getDb()
   const existing = listFolders()
   for (const f of existing) {
-    if (lower(f.path) === lower(path)) throw new Error(`"${f.name}" is already in your library.`)
-    if (isInside(path, f.path)) throw new Error(`This folder is already included through "${f.name}".`)
+    if (lower(f.path) === lower(path)) throw new Error(tx('“{name}” is already in your library.', { name: f.name }))
+    if (isInside(path, f.path)) throw new Error(tx('This folder is already included through “{name}”.', { name: f.name }))
   }
   const children = existing.filter((f) => isInside(f.path, path))
   const id = db.transaction(() => {
@@ -194,12 +198,12 @@ export function addFiles(paths: string[]): DocumentRecord[] {
   for (const raw of paths) {
     const path = norm(raw)
     const type = docTypeFor(basename(path))
-    if (!type) throw new Error(`"${basename(path)}" is not a supported document type.`)
+    if (!type) throw new Error(tx('“{name}” is not a supported document type.', { name: basename(path) }))
     let st
     try {
       st = statSync(path)
     } catch {
-      throw new Error(`"${basename(path)}" could not be found.`)
+      throw new Error(tx('“{name}” could not be found.', { name: basename(path) }))
     }
     if (!st.isFile()) continue
     const folder = folders.find((f) => isInside(path, f.path))
@@ -224,12 +228,12 @@ export function addFiles(paths: string[]): DocumentRecord[] {
 export function relinkDocument(id: number, newPathRaw: string): DocumentRecord {
   const db = getDb()
   const doc = getDocuments([id])[0]
-  if (!doc) throw new Error('Document not found.')
+  if (!doc) throw new Error(tx('Document not found.'))
   const newPath = norm(newPathRaw)
   const type = docTypeFor(basename(newPath))
-  if (type !== doc.type) throw new Error('The replacement file must be of the same type.')
+  if (type !== doc.type) throw new Error(tx('The replacement file must be of the same type.'))
   const clash = db.prepare('SELECT id FROM documents WHERE path = ? AND id <> ?').get(newPath, id)
-  if (clash) throw new Error('That file is already in your library.')
+  if (clash) throw new Error(tx('That file is already in your library.'))
   const st = statSync(newPath)
   const folder = listFolders().find((f) => isInside(newPath, f.path))
   db.prepare(
@@ -558,6 +562,14 @@ class LibraryScanner {
       if (gone !== (r.missing === 1)) setMissing.run(gone ? 1 : 0, r.id)
     }
     notifyChanged(['documents', 'folders'])
+    // Opt-in ".shelf.json" files: documents new to Shelf pick up the tags, metadata and notes kept next to them.
+    if (folder.sidecar) {
+      try {
+        if (importSidecars(folder.id)) notifyChanged(['documents', 'tags', 'notes'])
+      } catch (e) {
+        trace(`sidecar import failed for folder ${folder.id}: ${(e as Error).message}`)
+      }
+    }
   }
 
   private async indexPending(): Promise<void> {

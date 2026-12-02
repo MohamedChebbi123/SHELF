@@ -32,11 +32,22 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
   )
 }
 
-export function Switch({ checked, onCheckedChange, id }: { checked: boolean; onCheckedChange: (v: boolean) => void; id?: string }) {
+export function Switch({
+  checked,
+  onCheckedChange,
+  id,
+  disabled
+}: {
+  checked: boolean
+  onCheckedChange: (v: boolean) => void
+  id?: string
+  disabled?: boolean
+}) {
   return (
     <S.Root
       data-shelf="switch"
       id={id}
+      disabled={disabled}
       checked={checked}
       onCheckedChange={onCheckedChange}
       className="relative h-[18px] w-8 shrink-0 rounded-full bg-surface-3 transition-colors data-[state=checked]:bg-accent"

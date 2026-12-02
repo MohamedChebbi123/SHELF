@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Dialog as D } from 'radix-ui'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { t as tx } from '@shared/i18n'
 
 interface DialogProps {
   open: boolean
@@ -40,10 +41,10 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
               {description ? (
                 <D.Description className="mt-1 text-[13px] text-muted">{description}</D.Description>
               ) : (
-                <D.Description className="sr-only">Dialog</D.Description>
+                <D.Description className="sr-only">{tx('Dialog')}</D.Description>
               )}
             </div>
-            <D.Close className="-mr-1.5 rounded-md p-1 text-subtle hover:bg-hover hover:text-fg" aria-label="Close">
+            <D.Close className="-mr-1.5 rounded-md p-1 text-subtle hover:bg-hover hover:text-fg" aria-label={tx('Close')}>
               <X size={16} />
             </D.Close>
           </div>

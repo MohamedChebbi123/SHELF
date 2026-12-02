@@ -12,6 +12,7 @@ import { itemHandlers, targetsFor } from './interaction'
 import { FolderTile } from './FolderTile'
 import { useLayoutMetrics } from '@/themes/engine/runtime'
 import type { DocumentRecord, NavKey, SubfolderEntry } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const FOLDER_H = 58
 const FOLDER_MIN = 220
@@ -109,7 +110,7 @@ const Card = memo(function Card({ doc, coverH, showOpened }: { doc: DocumentReco
               </div>
             )}
             <button
-              aria-label={selected ? 'Deselect' : 'Select'}
+              aria-label={selected ? tx('Deselect') : tx('Select')}
               onClick={(e) => {
                 e.stopPropagation()
                 useLibrary.getState().select(doc.id, e.shiftKey ? 'range' : 'toggle')
@@ -123,7 +124,7 @@ const Card = memo(function Card({ doc, coverH, showOpened }: { doc: DocumentReco
               <Check size={12} strokeWidth={3} />
             </button>
             <button
-              aria-label={doc.favorite ? 'Remove from favorites' : 'Add to favorites'}
+              aria-label={doc.favorite ? tx('Remove from favorites') : tx('Add to favorites')}
               onClick={(e) => {
                 e.stopPropagation()
                 void setFavorite([doc.id], !doc.favorite)
@@ -137,7 +138,7 @@ const Card = memo(function Card({ doc, coverH, showOpened }: { doc: DocumentReco
             </button>
             {doc.missing && (
               <span className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded bg-danger/90 px-1.5 py-0.5 text-2xs font-medium text-white">
-                <TriangleAlert size={11} /> Unavailable
+                <TriangleAlert size={11} /> {tx('Unavailable')}
               </span>
             )}
           </div>
@@ -148,7 +149,7 @@ const Card = memo(function Card({ doc, coverH, showOpened }: { doc: DocumentReco
             <div className="mt-1 flex items-center gap-1.5 text-2xs text-subtle">
               <TypeBadge type={doc.type} />
               <span className="truncate">
-                {showOpened && doc.lastOpenedAt ? timeAgo(doc.lastOpenedAt) : doc.author || doc.relDir.split('/').pop() || doc.folderName || 'Files'}
+                {showOpened && doc.lastOpenedAt ? timeAgo(doc.lastOpenedAt) : doc.author || doc.relDir.split('/').pop() || doc.folderName || tx('Files')}
               </span>
               <span className="ml-auto shrink-0 tabular-nums">{formatBytes(doc.size)}</span>
             </div>

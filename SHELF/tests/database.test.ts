@@ -132,3 +132,37 @@ test('Arabic search matches words with attached article and prepositions', () =>
   assert.equal(matchCount(db, 'كتاب'), 1, 'prefix matching finds suffixed forms (كتابه)')
   assert.equal(matchCount(db, 'قطار'), 0)
 })
+
+test('metadata edited in Shelf wins over the file values and survives re-indexing', async () => {
+  const { DOC_SELECT } = await import('../electron/main/services/documents')
+  const db = new Database(':memory:')
+  migrate(db, join(tmpdir(), 'unused'))
+  const now = Date.now()
+  db.prepare('INSERT INTO folders (path, name, added_at) VALUES (?, ?, ?)').run('C:/Library', 'Library', now)
+  db.prepare(
+    "INSERT INTO documents (folder_id, path, name, title, author, type, modified_at, added_at) VALUES (1, 'C:/Library/a.epub', 'a.epub', 'Untitled', NULL, 'epub', 1, ?)"
+  ).run(now)
+  const get = (): { title: string | null; author: string | null } =>
+    db.prepare(`${DOC_SELECT} WHERE d.id = 1`).get() as { title: string | null; author: string | null }
+
+  db.prepare("UPDATE documents SET user_title = 'Les Misérables', user_author = 'Victor Hugo' WHERE id = 1").run()
+  assert.deepEqual([get().title, get().author], ['Les Misérables', 'Victor Hugo'])
+
+  // The indexer rewrites the extracted columns; the user's values stay in front.
+  db.prepare("UPDATE documents SET title = 'Re-extracted', author = 'Someone' WHERE id = 1").run()
+  assert.deepEqual([get().title, get().author], ['Les Misérables', 'Victor Hugo'])
+
+  // Clearing an edit shows the file's own value again.
+  db.prepare('UPDATE documents SET user_author = NULL WHERE id = 1').run()
+  assert.equal(get().author, 'Someone')
+  integrity(db)
+})
+
+test('the default OCR language follows the system language when it is bundled', async () => {
+  const { systemOcrLanguage } = await import('../electron/main/services/settings')
+  assert.equal(systemOcrLanguage('fr-FR'), 'fra')
+  assert.equal(systemOcrLanguage('fr'), 'fra')
+  assert.equal(systemOcrLanguage('ar-TN'), 'ara')
+  assert.equal(systemOcrLanguage('en-US'), 'eng')
+  assert.equal(systemOcrLanguage('de-DE'), 'eng')
+})

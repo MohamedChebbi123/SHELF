@@ -5,12 +5,14 @@ import { getOcrJob } from './ocrJobs'
 import type {
   DocType,
   DocumentDetails,
+  DocumentMetadata,
   DocumentQuery,
   DocumentRecord,
   IndexStatus,
   ReadingProgress,
   SortKey
 } from '../../../shared/types'
+import { t as tx } from '../../../shared/i18n'
 
 interface DocRow {
   id: number
@@ -41,7 +43,9 @@ interface DocRow {
 }
 
 export const DOC_SELECT = `
-  SELECT d.id, d.folder_id, f.name AS folder_name, d.path, d.rel_dir, d.name, d.title, d.author, d.language, d.publisher,
+  SELECT d.id, d.folder_id, f.name AS folder_name, d.path, d.rel_dir, d.name, COALESCE(d.user_title, d.title) AS title,
+         COALESCE(d.user_author, d.author) AS author, COALESCE(d.user_language, d.language) AS language,
+         COALESCE(d.user_publisher, d.publisher) AS publisher,
          d.type, d.size, d.created_at, d.modified_at, d.added_at, d.last_opened_at, d.completed_at, d.page_count, d.favorite, d.missing,
          d.index_status, d.index_error, d.thumb, rp.percent AS progress,
          (SELECT group_concat(dt.tag_id) FROM document_tags dt WHERE dt.document_id = d.id) AS tag_ids
@@ -72,7 +76,8 @@ export function mapDoc(r: DocRow): DocumentRecord {
     favorite: r.favorite === 1,
     missing: r.missing === 1,
     indexStatus: r.index_status,
-    indexError: r.index_error,
+    // Stored in English by the indexer; known messages are shown in the interface language.
+    indexError: r.index_error ? tx(r.index_error) : null,
     thumb: r.thumb,
     progress: r.progress,
     tagIds: r.tag_ids ? r.tag_ids.split(',').map(Number) : []
@@ -144,7 +149,9 @@ export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
   }
   if (q.text && q.text.trim()) {
     for (const word of q.text.trim().split(/\s+/).slice(0, 8)) {
-      where.push("(d.name LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\' OR d.author LIKE ? ESCAPE '\\')")
+      where.push(
+        "(d.name LIKE ? ESCAPE '\\' OR COALESCE(d.user_title, d.title) LIKE ? ESCAPE '\\' OR COALESCE(d.user_author, d.author) LIKE ? ESCAPE '\\')"
+      )
       const w = `%${likeEscape(word)}%`
       params.push(w, w, w)
     }
@@ -168,7 +175,7 @@ export function getDocuments(ids: number[]): DocumentRecord[] {
 
 export function getDocument(id: number): DocumentRecord {
   const row = getDb().prepare(`${DOC_SELECT} WHERE d.id = ?`).get(id) as DocRow | undefined
-  if (!row) throw new Error('Document not found in the library.')
+  if (!row) throw new Error(tx('Document not found in the library.'))
   return mapDoc(row)
 }
 
@@ -211,8 +218,13 @@ export function getDetails(id: number): DocumentDetails {
   const pages = db
     .prepare('SELECT source, COUNT(*) AS n FROM doc_pages WHERE doc_id = ? GROUP BY source')
     .all(id) as { source: string; n: number }[]
+  const meta = db
+    .prepare('SELECT title, author, publisher, language, user_title, user_author, user_publisher, user_language FROM documents WHERE id = ?')
+    .get(id) as Record<string, string | null>
   return {
     document,
+    fileMetadata: { title: meta.title, author: meta.author, publisher: meta.publisher, language: meta.language },
+    userMetadata: { title: meta.user_title, author: meta.user_author, publisher: meta.user_publisher, language: meta.user_language },
     tags,
     collections,
     progress: getProgress(id),
@@ -221,6 +233,31 @@ export function getDetails(id: number): DocumentDetails {
     ocrPages: pages.find((p) => p.source === 'ocr')?.n ?? 0,
     ocr: getOcrJob(id)
   }
+}
+
+const USER_COLUMN: Record<keyof DocumentMetadata, string> = {
+  title: 'user_title',
+  author: 'user_author',
+  publisher: 'user_publisher',
+  language: 'user_language'
+}
+
+/**
+ * Stores the user's own values for descriptive fields. Blank values clear the edit so the file's own value shows
+ * again. Only Shelf's database changes; the document file is never written.
+ */
+export function setMetadata(id: number, patch: Partial<DocumentMetadata>): void {
+  getDocument(id) // throws when the document does not exist
+  const sets: string[] = []
+  const params: (string | null)[] = []
+  for (const [key, column] of Object.entries(USER_COLUMN) as [keyof DocumentMetadata, string][]) {
+    if (!(key in patch)) continue
+    const v = patch[key]?.replace(/\s+/g, ' ').trim()
+    sets.push(`${column} = ?`)
+    params.push(v ? v : null)
+  }
+  if (!sets.length) return
+  getDb().prepare(`UPDATE documents SET ${sets.join(', ')} WHERE id = ?`).run(...params, id)
 }
 
 export function setFavorite(ids: number[], value: boolean): void {

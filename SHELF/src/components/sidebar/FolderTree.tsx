@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight, Folder, FolderOpen, FolderX } from 'lucide-react'
 import { api } from '@/lib/api'
-import { removeFolder } from '@/lib/actions'
+import { removeFolder, setFolderSidecar } from '@/lib/actions'
 import { cn } from '@/lib/utils'
 import type { Source } from '@/stores/library'
 import { toast } from '@/stores/ui'
 import { ContextContent, ContextItem, ContextMenu, ContextSeparator, ContextTrigger } from '@/components/ui/menu'
 import { SidebarItem } from './SidebarItem'
 import type { FolderRecord } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 interface Node {
   name: string
@@ -70,7 +71,7 @@ function FolderRoot({ folder, collapsed, isActive, goTo }: { folder: FolderRecor
   const chevron = (isOpen: boolean, onClick: () => void, visible = true) => (
     <span
       role="button"
-      aria-label={isOpen ? 'Collapse' : 'Expand'}
+      aria-label={isOpen ? tx('Collapse') : tx('Expand')}
       onClick={(e) => {
         e.stopPropagation()
         onClick()
@@ -129,22 +130,25 @@ function FolderRoot({ folder, collapsed, isActive, goTo }: { folder: FolderRecor
           </div>
         </ContextTrigger>
         <ContextContent>
-          <ContextItem onSelect={() => goTo({ kind: 'folder', id: folder.id, dir: null })}>Show documents</ContextItem>
+          <ContextItem onSelect={() => goTo({ kind: 'folder', id: folder.id, dir: null })}>{tx('Show documents')}</ContextItem>
           <ContextItem
             onSelect={() =>
               void api('folders:refresh', folder.id)
-                .then(() => toast.info(`Refreshing "${folder.name}"…`))
+                .then(() => toast.info(tx('Refreshing “{name}”…', { name: folder.name })))
                 .catch((e: Error) => toast.error(e.message))
             }
           >
-            Refresh folder
+            {tx('Refresh folder')}
           </ContextItem>
           <ContextItem onSelect={() => void api('folders:open', folder.id).catch((e: Error) => toast.error(e.message))}>
-            Open in Explorer
+            {tx('Open in Explorer')}
+          </ContextItem>
+          <ContextItem disabled={folder.missing} onSelect={() => void setFolderSidecar(folder, !folder.sidecar)}>
+            {folder.sidecar ? tx('Stop saving tags next to files') : tx('Save tags next to files…')}
           </ContextItem>
           <ContextSeparator />
           <ContextItem danger onSelect={() => removeFolder(folder.id, folder.name)}>
-            Remove from Shelf…
+            {tx('Remove from Shelf…')}
           </ContextItem>
         </ContextContent>
       </ContextMenu>

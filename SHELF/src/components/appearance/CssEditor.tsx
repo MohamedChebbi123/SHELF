@@ -7,6 +7,7 @@ import { toast, useUi } from '@/stores/ui'
 import { validateCss } from '@/themes/engine/css-guard'
 import { Button } from '@/components/ui/button'
 import { Kbd, Switch } from '@/components/ui/misc'
+import { t as tx } from '@shared/i18n'
 
 const EXAMPLE = `/* Shelf custom CSS — tokens and data-shelf hooks are documented on the right. */
 :root {
@@ -103,11 +104,11 @@ export function CssEditor() {
 
   const save = (): void => {
     if (!report.ok) {
-      toast.error('Fix the errors before saving.')
+      toast.error(tx('Fix the errors before saving.'))
       return
     }
     useAppearance.getState().setCustomCss({ css: draft, enabled: true })
-    toast.success('Custom CSS saved and enabled.')
+    toast.success(tx('Custom CSS saved and enabled.'))
   }
 
   const jumpTo = (line: number): void => {
@@ -129,11 +130,11 @@ export function CssEditor() {
           </label>
           <label className="flex items-center gap-2 text-xs text-muted">
             <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} className="accent-[var(--shelf-accent)]" />
-            Live preview
+            {tx('Live preview')}
           </label>
           <div className="flex-1" />
           <Button size="sm" variant="ghost" onClick={() => setDraft(draft.trim() ? `${draft}\n\n${EXAMPLE}` : EXAMPLE)}>
-            <Wand2 size={13} /> Example
+            <Wand2 size={13} /> {tx('Example')}
           </Button>
           <Button
             size="sm"
@@ -144,30 +145,30 @@ export function CssEditor() {
                 .catch((e) => toast.error(errorMessage(e)))
             }
           >
-            <FileUp size={13} /> Import
+            <FileUp size={13} /> {tx('Import')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
             onClick={() =>
               void api('appearance:exportFile', 'css', 'shelf-custom.css', draft)
-                .then((ok) => ok && toast.success('CSS exported.'))
+                .then((ok) => ok && toast.success(tx('CSS exported.')))
                 .catch((e) => toast.error(errorMessage(e)))
             }
           >
-            <Download size={13} /> Export
+            <Download size={13} /> {tx('Export')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={!css.lastGood || css.lastGood === draft} onClick={() => setDraft(css.lastGood)} title="Restore the last stylesheet that worked">
-            <History size={13} /> Last working
+          <Button size="sm" variant="ghost" disabled={!css.lastGood || css.lastGood === draft} onClick={() => setDraft(css.lastGood)} title={tx('Restore the last stylesheet that worked')}>
+            <History size={13} /> {tx('Last working')}
           </Button>
           <Button
             size="sm"
             variant="ghost"
             onClick={() =>
               useUi.getState().askConfirm({
-                title: 'Clear custom CSS?',
-                message: 'Your stylesheet is removed and custom CSS is disabled.',
-                confirmLabel: 'Clear',
+                title: tx('Clear custom CSS?'),
+                message: tx('Your stylesheet is removed and custom CSS is disabled.'),
+                confirmLabel: tx('Clear'),
                 danger: true,
                 onConfirm: () => {
                   setDraft('')
@@ -176,13 +177,13 @@ export function CssEditor() {
               })
             }
           >
-            Reset
+            {tx('Reset')}
           </Button>
           <Button size="sm" variant="primary" disabled={!dirty && css.enabled} onClick={save}>
-            Save
+            {tx('Save')}
           </Button>
         </div>
-        {safeMode && <p className="mb-2 rounded-md bg-warning/15 px-3 py-2 text-xs text-fg">Safe mode is on: custom CSS is not applied until Shelf restarts normally.</p>}
+        {safeMode && <p className="mb-2 rounded-md bg-warning/15 px-3 py-2 text-xs text-fg">{tx('Safe mode is on: custom CSS is not applied until Shelf restarts normally.')}</p>}
         <div className="relative flex h-[420px] overflow-hidden rounded-lg border border-line bg-[#14161a] font-mono text-[12.5px] leading-[19px] text-[#d7dae0]">
           <div ref={gutterRef} className="w-10 shrink-0 select-none overflow-hidden border-r border-white/5 py-2.5 pr-2 text-right text-[#5c6370]" aria-hidden>
             {Array.from({ length: lines }, (_, i) => (
@@ -228,8 +229,8 @@ export function CssEditor() {
               }}
               spellCheck={false}
               wrap="off"
-              aria-label="Custom CSS"
-              placeholder="/* Write CSS to customize Shelf. Click “Example” to start. */"
+              aria-label={tx('Custom CSS')}
+              placeholder={tx('/* Write CSS to customize Shelf. Click “Example” to start. */')}
               className="absolute inset-0 resize-none overflow-auto whitespace-pre bg-transparent px-3 py-2.5 text-transparent caret-[#e5c07b] outline-none placeholder:text-[#5c6370] selection:bg-[#3e4451] selection:text-transparent"
             />
           </div>
@@ -238,19 +239,19 @@ export function CssEditor() {
           {report.ok ? (
             <span className="flex items-center gap-1.5 text-success">
               <CheckCircle2 size={14} /> Valid · {report.rules} rule{report.rules === 1 ? '' : 's'}
-              {dirty ? (live ? ' · previewing live' : ' · unsaved') : css.enabled ? ' · applied' : ''}
+              {dirty ? (live ? tx(' · previewing live') : tx(' · unsaved')) : css.enabled ? tx(' · applied') : ''}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 text-danger">
-              <AlertTriangle size={14} /> {report.errors.length} error{report.errors.length === 1 ? '' : 's'} — not applied
+              <AlertTriangle size={14} /> {tx('{count} error(s) — not applied', { count: report.errors.length })}
             </span>
           )}
           <span className="ml-auto text-subtle">
-            Interface broken? Press <Kbd>Ctrl Alt Shift R</Kbd> to disable custom CSS.
+            {tx('Interface broken? Press')} <Kbd>{tx('Ctrl Alt Shift R')}</Kbd> {tx('to disable custom CSS.')}
           </span>
         </div>
         {(report.errors.length > 0 || report.warnings.length > 0) && (
-          <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-line bg-surface p-1.5 text-xs" aria-label="Problems">
+          <ul className="mt-2 max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-line bg-surface p-1.5 text-xs" aria-label={tx('Problems')}>
             {report.errors.map((p, i) => (
               <Problem key={`e${i}`} kind="error" line={p.line} onClick={() => jumpTo(p.line)}>
                 {p.message}
@@ -265,20 +266,21 @@ export function CssEditor() {
         )}
       </div>
       <aside className="text-xs leading-relaxed text-muted">
-        <h3 className="mb-1 text-[13px] font-semibold text-fg">Tokens</h3>
-        <p className="mb-2">Override any design token on <code className="text-fg">:root</code>, for example:</p>
+        <h3 className="mb-1 text-[13px] font-semibold text-fg">{tx('Tokens')}</h3>
+        <p className="mb-2">{tx('Override any design token on {selector}, for example:', { selector: ':root' })}</p>
         <code className="mb-3 block rounded bg-surface-2 p-2 font-mono text-[11px] text-fg">
           --shelf-accent, --shelf-background, --shelf-surface, --shelf-card, --shelf-text, --shelf-radius, --shelf-font-interface, --shelf-shadow
         </code>
-        <h3 className="mb-1 text-[13px] font-semibold text-fg">Hooks</h3>
-        <p className="mb-1">Target components with stable attributes:</p>
+        <h3 className="mb-1 text-[13px] font-semibold text-fg">{tx('Hooks')}</h3>
+        <p className="mb-1">{tx('Target components with stable attributes:')}</p>
         <code className="mb-3 block rounded bg-surface-2 p-2 font-mono text-[11px] leading-5 text-fg">
           [data-shelf="sidebar"] · "nav-item" · "titlebar" · "tab" · "page-title" · "document-card" · "cover" · "button" · "input" · "menu" · "panel" · "reader-toolbar"
         </code>
-        <h3 className="mb-1 text-[13px] font-semibold text-fg">Safety</h3>
+        <h3 className="mb-1 text-[13px] font-semibold text-fg">{tx('Safety')}</h3>
         <p>
-          No <code>@import</code>, <code>url()</code>, external fonts, scripts or escapes. Dialogs and recovery controls can’t be hidden. If a stylesheet makes the
-          interface unusable, Shelf restores the last working one automatically. Start Shelf with <code>--safe-mode</code> to skip custom styling entirely.
+          {tx(
+            'No @import, url(), external fonts, scripts or escapes. Dialogs and recovery controls can’t be hidden. If a stylesheet makes the interface unusable, Shelf restores the last working one automatically. Start Shelf with --safe-mode to skip custom styling entirely.'
+          )}
         </p>
       </aside>
     </div>

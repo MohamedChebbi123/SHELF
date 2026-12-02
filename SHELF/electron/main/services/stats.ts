@@ -68,7 +68,7 @@ export function getStats(): ReadingStats {
   const topDocuments = (
     db
       .prepare(
-        `SELECT d.id, d.name, d.title, d.type, SUM(s.active_ms) AS ms, rp.percent
+        `SELECT d.id, d.name, COALESCE(d.user_title, d.title) AS title, d.type, SUM(s.active_ms) AS ms, rp.percent
          FROM reading_sessions s JOIN documents d ON d.id = s.document_id
          LEFT JOIN reading_progress rp ON rp.document_id = d.id
          GROUP BY d.id ORDER BY ms DESC LIMIT 8`

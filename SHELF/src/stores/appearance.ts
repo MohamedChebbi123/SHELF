@@ -14,6 +14,7 @@ import {
   type TokenOverrides,
   type TokenValue
 } from '@shared/appearance'
+import { t as tx } from '@shared/i18n'
 
 interface AppearanceStore {
   loaded: boolean
@@ -57,7 +58,7 @@ export const useAppearance = create<AppearanceStore>((set, get) => {
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
       saveTimer = null
-      void api('appearance:set', get().state).catch((e) => toast.error(`Could not save appearance: ${errorMessage(e)}`))
+      void api('appearance:set', get().state).catch((e) => toast.error(tx('Could not save appearance: {error}', { error: errorMessage(e) })))
     }, 350)
   }
 
@@ -141,7 +142,7 @@ export const useAppearance = create<AppearanceStore>((set, get) => {
       const s = get().state
       const base = from ?? get().basePreset()
       const overrides = from ? (s.presetOverrides[from] ?? {}) : get().overrides()
-      const profile: ThemeProfile = { id: newId(), name: name.trim().slice(0, 80) || 'My theme', base, overrides: { ...overrides }, createdAt: Date.now(), updatedAt: Date.now() }
+      const profile: ThemeProfile = { id: newId(), name: name.trim().slice(0, 80) || tx('My theme'), base, overrides: { ...overrides }, createdAt: Date.now(), updatedAt: Date.now() }
       if (s.profiles.length >= 50) throw new Error('You can keep up to 50 custom profiles.')
       set({ preview: null })
       commit({ ...s, profiles: [...s.profiles, profile], active: { kind: 'profile', id: profile.id } })
@@ -184,7 +185,7 @@ export const useAppearance = create<AppearanceStore>((set, get) => {
       const s = get().state
       set({ preview: null })
       commit({ ...s, active: { kind: 'preset', id: 'classic' }, customCss: { ...s.customCss, enabled: false } })
-      toast.info('Appearance reset: Classic theme, custom CSS disabled. Your CSS and profiles are kept.')
+      toast.info(tx('Appearance reset: Classic theme, custom CSS disabled. Your CSS and profiles are kept.'))
     }
   }
 })

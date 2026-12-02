@@ -1,7 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
   "main": "out/main/index.js",
@@ -141,6 +141,9 @@
       ],
       "icon": "build/icon.png",
       "files": [
+        "out/**",
+        "build/icon.png",
+        "package.json",
         "!node_modules/better-sqlite3/prebuilds/linux-x64*"
       ]
     },
@@ -166,6 +169,9 @@
       "maintainer": "Mohamed Chebbi",
       "synopsis": "A private, local-first library and reader for your documents",
       "files": [
+        "out/**",
+        "build/icon.png",
+        "package.json",
         "!node_modules/better-sqlite3/prebuilds/win32-x64*"
       ]
     },
@@ -188,7 +194,10 @@
     "asar": false,
     "electronLanguages": [
       "en-US",
-      "fr"
+      "fr",
+      "es",
+      "it",
+      "de"
     ],
     "extraFiles": [
       {

@@ -10,6 +10,7 @@ import {
   type Settings,
   type Tag
 } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 interface AppState {
   ready: boolean
@@ -72,7 +73,7 @@ export const useApp = create<AppState>((set, get) => ({
       set({ settings: await api('settings:set', patch) })
     } catch (e) {
       set({ settings: prev })
-      toast.error(`Could not save settings: ${errorMessage(e)}`)
+      toast.error(tx('Could not save settings: {error}', { error: errorMessage(e) }))
     }
   },
 

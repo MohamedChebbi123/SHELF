@@ -62,8 +62,14 @@ export function search(query: SearchQuery): SearchResponse {
   const db = getDb()
 
   // 1. Filename / title matches (every word must appear).
-  const nameWhere = terms.map(() => "(d.name LIKE ? ESCAPE '\\' OR d.title LIKE ? ESCAPE '\\')").join(' AND ')
-  const nameParams = terms.flatMap((t) => [`%${likeEscape(t.text)}%`, `%${likeEscape(t.text)}%`])
+  // Titles and authors include the user's own edits (user_* columns), which take precedence over the file's values.
+  const nameWhere = terms
+    .map(
+      () =>
+        "(d.name LIKE ? ESCAPE '\\' OR COALESCE(d.user_title, d.title) LIKE ? ESCAPE '\\' OR COALESCE(d.user_author, d.author) LIKE ? ESCAPE '\\')"
+    )
+    .join(' AND ')
+  const nameParams = terms.flatMap((t) => Array(3).fill(`%${likeEscape(t.text)}%`) as string[])
   const nameIds = (
     db.prepare(`SELECT d.id FROM documents d WHERE ${nameWhere} ORDER BY length(d.name) LIMIT 300`).all(...nameParams) as {
       id: number

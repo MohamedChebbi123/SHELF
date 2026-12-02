@@ -2,6 +2,7 @@
 // rejected or handed to the system browser / mail client — after a confirmation that shows the exact address.
 import { BrowserWindow, dialog, shell } from 'electron'
 import { getSettings, setSettings } from './settings'
+import { t as tx } from '../../../shared/i18n'
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 const MAX_URL_LENGTH = 2048
@@ -29,11 +30,11 @@ export function parseExternalUrl(raw: unknown): URL | null {
 
 /** What the confirmation shows: the full normalized address (internationalized host names in punycode). */
 export function describeUrl(url: URL): { title: string; detail: string } {
-  if (url.protocol === 'mailto:') return { title: 'Write an email?', detail: `Shelf will open your mail app for:\n${url.href}` }
-  const userinfo = url.username || url.password ? '\n\nWarning: this address contains a user name or password.' : ''
+  if (url.protocol === 'mailto:') return { title: tx('Write an email?'), detail: `${tx('Shelf will open your mail app for:')}\n${url.href}` }
+  const userinfo = url.username || url.password ? `\n\n${tx('Warning: this address contains a user name or password.')}` : ''
   return {
-    title: `Open this link in your browser?`,
-    detail: `${url.href}\n\nSite: ${url.hostname}${userinfo}`
+    title: tx('Open this link in your browser?'),
+    detail: `${url.href}\n\n${tx('Site: {host}', { host: url.hostname })}${userinfo}`
   }
 }
 
@@ -53,14 +54,14 @@ export async function openExternalLink(raw: unknown, win: BrowserWindow | null):
       const { title, detail } = describeUrl(url)
       const opts: Electron.MessageBoxOptions = {
         type: 'question',
-        title: 'Shelf',
+        title: tx('Shelf'),
         message: title,
         detail,
-        buttons: [url.protocol === 'mailto:' ? 'Open mail app' : 'Open in browser', 'Cancel'],
+        buttons: [url.protocol === 'mailto:' ? tx('Open mail app') : tx('Open in browser'), tx('Cancel')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
-        checkboxLabel: 'Do not ask again (can be changed in Settings → Reader)',
+        checkboxLabel: tx('Do not ask again (can be changed in Settings → Reader)'),
         checkboxChecked: false
       }
       const res = win && !win.isDestroyed() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)

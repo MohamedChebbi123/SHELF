@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { getLocale } from '@shared/i18n'
 import { Tip } from '@/components/ui/misc'
 
 export const DOC_DRAG_MIME = 'application/x-shelf-docs'
@@ -79,7 +80,7 @@ export function SidebarItem({
       {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {!collapsed && trailing}
       {!collapsed && count !== undefined && count > 0 && (
-        <span className="text-2xs tabular-nums text-subtle">{count.toLocaleString()}</span>
+        <span className="text-2xs tabular-nums text-subtle">{count.toLocaleString(getLocale())}</span>
       )}
     </button>
   )

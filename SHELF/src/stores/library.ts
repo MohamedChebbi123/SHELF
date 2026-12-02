@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api, errorMessage } from '@/lib/api'
 import { toast } from './ui'
 import type { DocType, DocumentQuery, DocumentRecord, NavKey, SortKey, ViewMode, SubfolderEntry } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 export type Source =
   | { kind: 'nav'; key: NavKey }
@@ -157,7 +158,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     } catch (e) {
       if (mine !== seq) return
       set({ loading: false, loaded: true })
-      toast.error(`Could not load documents: ${errorMessage(e)}`)
+      toast.error(tx('Could not load documents: {error}', { error: errorMessage(e) }))
     }
   },
 

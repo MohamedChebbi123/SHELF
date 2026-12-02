@@ -22,6 +22,7 @@ import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook, type ReaderLook } from './readerAppearance'
 import { HIGHLIGHT_HEX, type DocumentRecord, type Highlight, type HighlightColor } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 /* epub.js ships incomplete typings; these are the parts Shelf relies on. */
 interface EpubLocation {
@@ -86,14 +87,14 @@ function themeCss(look: ReaderLook, lineHeight: number, paragraph: number, align
     ${look.font ? 'p, li, blockquote, div, span, td, h1, h2, h3, h4 { font-family: inherit !important; }' : ''}
     ${force ? `body *:not(a):not(img):not(svg):not(image) { color: inherit !important; background-color: transparent !important; border-color: ${t.border} !important; }` : ''}
     a, a * { color: ${t.link} !important; }
-    img, svg, image { max-width: 100% !important; ${force ? 'opacity: 0.92;' : ''} }
+    img, svg, image { max-width: 100% !important; ${force ? tx('opacity: 0.92;') : ''} }
     ::selection { background: color-mix(in srgb, ${t.link} 30%, transparent); }
   `
 }
 
 const flatToc = (items: NavEntry[], depth = 0, out: OutlineEntry[] = []): OutlineEntry[] => {
   for (const it of items) {
-    out.push({ title: it.label.trim() || 'Untitled', depth, target: it.href })
+    out.push({ title: it.label.trim() || tx('Untitled'), depth, target: it.href })
     if (it.subitems?.length) flatToc(it.subitems, depth + 1, out)
   }
   return out
@@ -157,14 +158,14 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         if (doc.indexStatus === 'failed' && doc.indexError && /EPUB/.test(doc.indexError)) throw new Error(doc.indexError)
         const [data, progress] = await Promise.all([api('docs:epubData', doc.id), api('progress:get', doc.id)])
         if (cancelled || !hostRef.current) return
-        if (data.byteLength < 4 || data[0] !== 0x50 || data[1] !== 0x4b) throw new Error('This EPUB file is damaged or is not a valid EPUB archive.')
+        if (data.byteLength < 4 || data[0] !== 0x50 || data[1] !== 0x4b) throw new Error(tx('This EPUB file is damaged or is not a valid EPUB archive.'))
         const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
         book = ePub(buffer as unknown as string) as unknown as EpubBook
         try {
           await Promise.race([
             book.ready,
             new Promise((_, reject) => {
-              readyTimer = setTimeout(() => reject(new Error('This EPUB could not be read — it may be malformed.')), 12_000)
+              readyTimer = setTimeout(() => reject(new Error(tx('This EPUB could not be read — it may be malformed.'))), 12_000)
             })
           ])
         } finally {
@@ -172,7 +173,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           if (readyTimer) clearTimeout(readyTimer)
         }
         if (cancelled) return
-        if (!book.spine.spineItems.length) throw new Error('This EPUB has no readable chapters.')
+        if (!book.spine.spineItems.length) throw new Error(tx('This EPUB has no readable chapters.'))
         const rendition = book.renderTo(hostRef.current, {
           width: '100%',
           height: '100%',
@@ -198,7 +199,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
               e.preventDefault()
               e.stopPropagation()
               if (/^(https?:|mailto:)/i.test(href)) window.open(href, '_blank', 'noopener')
-              else toast.info('Shelf only opens web (http, https) and email links from documents.')
+              else toast.info(tx('Shelf only opens web (http, https) and email links from documents.'))
             },
             true
           )
@@ -273,7 +274,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       } catch (e) {
         if (!cancelled) {
           const msg = errorMessage(e)
-          setError(/zip|end of central|corrupt|container/i.test(msg) ? 'This EPUB file is damaged or is not a valid EPUB book.' : msg)
+          setError(/zip|end of central|corrupt|container/i.test(msg) ? tx('This EPUB file is damaged or is not a valid EPUB book.') : msg)
         }
       }
     })()
@@ -382,7 +383,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     try {
       await rendRef.current?.display(target)
     } catch {
-      toast.error('That location could not be opened.')
+      toast.error(tx('That location could not be opened.'))
     }
   }, [])
   const chapterStep = useCallback(
@@ -444,7 +445,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const title = toc?.find((t) => stripHash(String(t.target)).endsWith(stripHash(l.start.href)) || stripHash(l.start.href).endsWith(stripHash(String(t.target))))?.title ?? ''
       await api('bookmarks:add', { documentId: doc.id, page: chapter, position: Math.round(percentRef.current * 1000) / 1000, location: l.start.cfi, label: title })
       setBmNonce((n) => n + 1)
-      toast.success('Bookmark added', { label: 'Show', run: () => setPanel('bookmarks') })
+      toast.success(tx('Bookmark added'), { label: tx('Show'), run: () => setPanel('bookmarks') })
     } catch (e) {
       toast.error(errorMessage(e))
     }
@@ -574,14 +575,14 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ReaderToolbar doc={doc} percent={0} panelOpen={false} onTogglePanel={() => undefined} onFind={() => undefined} onBookmark={() => undefined} />
         <EmptyState
           icon={<BookX />}
-          title="This book could not be opened"
+          title={tx('This book could not be opened')}
           action={
             <>
               <Button onClick={() => setReload((n) => n + 1)}>
-                <RotateCw size={14} /> Try again
+                <RotateCw size={14} /> {tx('Try again')}
               </Button>
               <Button onClick={() => void openExternal(doc.id)}>
-                <ExternalLink size={14} /> Open with default app
+                <ExternalLink size={14} /> {tx('Open with default app')}
               </Button>
             </>
           }
@@ -595,23 +596,23 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const bg = look.palette.bg
   const center = (
     <>
-      <ToolButton label="Previous chapter" onClick={() => chapterStep(-1)} disabled={!loc || loc.chapter <= 1}>
+      <ToolButton label={tx('Previous chapter')} onClick={() => chapterStep(-1)} disabled={!loc || loc.chapter <= 1}>
         <ChevronLeft size={16} />
       </ToolButton>
       <span className="min-w-[110px] max-w-[220px] truncate px-1 text-center text-xs text-muted" title={chapterTitle ?? undefined}>
-        {loc ? chapterTitle ?? `Chapter ${loc.chapter} of ${loc.total}` : '–'}
+        {loc ? chapterTitle ?? tx('Chapter {n} of {total}', { n: loc.chapter, total: loc.total }) : '–'}
       </span>
-      <ToolButton label="Next chapter" onClick={() => chapterStep(1)} disabled={!loc || loc.chapter >= loc.total}>
+      <ToolButton label={tx('Next chapter')} onClick={() => chapterStep(1)} disabled={!loc || loc.chapter >= loc.total}>
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label="Smaller text" shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton label={tx('Smaller text')} shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
         <Minus size={15} />
       </ToolButton>
-      <button onClick={() => setZoom(1)} title="Reset text size (Ctrl+0)" className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
+      <button onClick={() => setZoom(1)} title={tx('Reset text size (Ctrl+0)')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
         {Math.round(scale * 100)}%
       </button>
-      <ToolButton label="Larger text" shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
+      <ToolButton label={tx('Larger text')} shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
         <Plus size={15} />
       </ToolButton>
     </>
@@ -619,30 +620,30 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const right = (
     <Dropdown>
       <DropdownTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Reading appearance" title="Reading appearance">
+        <Button variant="ghost" size="icon-sm" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
           <Type size={15} />
         </Button>
       </DropdownTrigger>
       <DropdownContent align="end" className="w-72 p-2">
-        <DropdownLabel>Theme</DropdownLabel>
+        <DropdownLabel>{tx('Theme')}</DropdownLabel>
         <div className="px-1 pb-2">
-          <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS} />
+          <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
         </div>
-        <DropdownLabel>Layout</DropdownLabel>
+        <DropdownLabel>{tx('Layout')}</DropdownLabel>
         <div className="px-1 pb-2">
           <Segmented
             size="sm"
             value={settings.epubFlow}
             onChange={(v) => void update({ epubFlow: v })}
             options={[
-              { value: 'paginated', label: 'Pages' },
-              { value: 'scrolled', label: 'Scroll' }
+              { value: 'paginated', label: tx('Pages') },
+              { value: 'scrolled', label: tx('Scroll') }
             ]}
           />
         </div>
-        <DropdownLabel>Font</DropdownLabel>
+        <DropdownLabel>{tx('Font')}</DropdownLabel>
         <div className="px-1 pb-2">
-          <Segmented size="sm" value={settings.readerFont} onChange={(v) => void update({ readerFont: v })} options={READER_FONT_OPTIONS} />
+          <Segmented size="sm" value={settings.readerFont} onChange={(v) => void update({ readerFont: v })} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
         </div>
         <label className="block px-1 pb-1">
           <span className="flex justify-between text-xs text-muted">
@@ -703,7 +704,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           <div className="absolute inset-0 mx-auto flex" style={{ maxWidth: settings.readerWidth + 220 }}>
             {settings.epubFlow === 'paginated' && (
               <button
-                aria-label="Previous page"
+                aria-label={tx('Previous page')}
                 onClick={() => pageStep(-1)}
                 className="group flex w-12 shrink-0 items-center justify-center text-transparent hover:text-muted"
               >
@@ -712,7 +713,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             )}
             <div ref={hostRef} className={cn('min-w-0 flex-1', settings.epubFlow === 'paginated' ? 'my-6' : '')} />
             {settings.epubFlow === 'paginated' && (
-              <button aria-label="Next page" onClick={() => pageStep(1)} className="flex w-12 shrink-0 items-center justify-center text-transparent hover:text-muted">
+              <button aria-label={tx('Next page')} onClick={() => pageStep(1)} className="flex w-12 shrink-0 items-center justify-center text-transparent hover:text-muted">
                 <ChevronRight size={22} />
               </button>
             )}
@@ -735,12 +736,12 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             bookmarksNonce={bmNonce}
             onAddBookmark={() => void addBookmark()}
             onOpenBookmark={(b) => void go(b.location ?? b.page! - 1)}
-            describeBookmark={(b) => `Chapter ${b.page ?? '?'} · ${Math.round((b.position ?? 0) * 100)}%`}
+            describeBookmark={(b) => `${tx('Chapter {n}', { n: b.page ?? '?' })} · ${Math.round((b.position ?? 0) * 100)}%`}
             highlights={highlights}
             onOpenHighlight={(h) => void go(h.location)}
             onUpdateHighlight={(id, patch) => void updateHl(id, patch)}
             onRemoveHighlight={(id) => void remove(id)}
-            describeHighlight={(h) => `Chapter ${h.page ?? '?'}`}
+            describeHighlight={(h) => tx('Chapter {n}', { n: h.page ?? '?' })}
           />
         )}
       </div>

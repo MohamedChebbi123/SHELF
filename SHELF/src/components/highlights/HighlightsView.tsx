@@ -10,6 +10,7 @@ import { EmptyState, Spinner } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import { NoteEditor } from '@/components/reader/SidePanel'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, type HighlightColor, type HighlightWithDoc } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 const DATE_RANGES: Array<{ key: string; label: string; days: number | null }> = [
   { key: 'any', label: 'Any time', days: null },
@@ -57,7 +58,7 @@ export function HighlightsView() {
     setExporting(true)
     try {
       const file = await api('highlights:export', currentQuery(), { includeNotes: true })
-      if (file) toast.success(`Exported to ${file.split(/[\\/]/).pop()}`)
+      if (file) toast.success(tx('Exported to {file}', { file: file.split(/[\\/]/).pop() ?? file }))
     } catch (e) {
       toast.error(errorMessage(e))
     } finally {
@@ -91,8 +92,8 @@ export function HighlightsView() {
     try {
       await api('highlights:remove', h.id)
       setItems((list) => list?.filter((x) => x.id !== h.id) ?? null)
-      toast.info('Highlight deleted', {
-        label: 'Undo',
+      toast.info(tx('Highlight deleted'), {
+        label: tx('Undo'),
         run: () =>
           void api('highlights:add', { documentId: h.documentId, page: h.page, location: h.location, text: h.text, color: h.color, note: h.note })
             .then(load)
@@ -118,9 +119,9 @@ export function HighlightsView() {
   return (
     <div className="flex h-full flex-col bg-bg">
       <div data-shelf="page-header" className="shrink-0 px-6 pb-3 pt-5">
-        <h1 data-shelf="page-title" className="font-display text-[22px] font-semibold tracking-tight text-fg">Highlights</h1>
+        <h1 data-shelf="page-title" className="font-display text-[22px] font-semibold tracking-tight text-fg">{tx('Highlights')}</h1>
         <p className="mt-0.5 text-[12.5px] text-muted">
-          {items === null ? 'Loading…' : `${plural(items.length, 'highlight')}${filtered ? ' matching' : ''} · across PDFs and EPUB books`}
+          {items === null ? tx('Loading…') : filtered ? tx('{count} matching · across PDFs and EPUB books', { count: plural(items.length, 'highlight') }) : tx('{count} · across PDFs and EPUB books', { count: plural(items.length, 'highlight') })}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <div className="relative w-80 max-w-[45%]">
@@ -128,22 +129,22 @@ export function HighlightsView() {
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Search highlights and notes…"
-              aria-label="Search highlights"
+              placeholder={tx('Search highlights and notes…')}
+              aria-label={tx('Search highlights')}
               spellCheck={false}
               className="h-8 w-full rounded-md border border-line bg-surface pl-8 pr-8 text-[13px] text-fg outline-none placeholder:text-subtle focus:border-accent/60 focus:ring-2 focus:ring-accent/20"
             />
             {text && (
-              <button onClick={() => setText('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" aria-label="Clear search">
+              <button onClick={() => setText('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-subtle hover:text-fg" aria-label={tx('Clear search')}>
                 <X size={14} />
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1" role="group" aria-label="Filter by color">
+          <div className="flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1" role="group" aria-label={tx('Filter by color')}>
             {HIGHLIGHT_COLORS.map((c) => (
               <button
                 key={c}
-                aria-label={`Only ${c}`}
+                aria-label={tx('Only {color}', { color: tx(c) })}
                 aria-pressed={colors.includes(c)}
                 onClick={() => setColors(colors.includes(c) ? colors.filter((x) => x !== c) : [...colors, c])}
                 className={cn('size-5 rounded-full transition-transform hover:scale-110', colors.includes(c) && 'ring-2 ring-fg/60 ring-offset-2 ring-offset-[var(--surface)]')}
@@ -154,13 +155,13 @@ export function HighlightsView() {
           <Dropdown>
             <DropdownTrigger asChild>
               <Button variant="ghost" active={docId !== null}>
-                {docId ? docs.find((d) => d.id === docId)?.label ?? 'Document' : 'All documents'}
+                {docId ? docs.find((d) => d.id === docId)?.label ?? tx('Document') : tx('All documents')}
               </Button>
             </DropdownTrigger>
             <DropdownContent className="max-w-[360px]">
-              <DropdownLabel>Source document</DropdownLabel>
+              <DropdownLabel>{tx('Source document')}</DropdownLabel>
               <DropdownCheck checked={docId === null} onCheckedChange={() => setDocId(null)}>
-                All documents
+                {tx('All documents')}
               </DropdownCheck>
               {docs.map((d) => (
                 <DropdownCheck key={d.id} checked={docId === d.id} onCheckedChange={(v) => setDocId(v ? d.id : null)}>
@@ -172,14 +173,14 @@ export function HighlightsView() {
           <Dropdown>
             <DropdownTrigger asChild>
               <Button variant="ghost" active={range !== 'any'}>
-                {DATE_RANGES.find((r) => r.key === range)?.label}
+                {tx(DATE_RANGES.find((r) => r.key === range)?.label ?? '')}
               </Button>
             </DropdownTrigger>
             <DropdownContent>
-              <DropdownLabel>Created</DropdownLabel>
+              <DropdownLabel>{tx('Created')}</DropdownLabel>
               {DATE_RANGES.map((r) => (
                 <DropdownCheck key={r.key} checked={range === r.key} onCheckedChange={() => setRange(r.key)}>
-                  {r.label}
+                  {tx(r.label)}
                 </DropdownCheck>
               ))}
             </DropdownContent>
@@ -194,16 +195,16 @@ export function HighlightsView() {
                 setRange('any')
               }}
             >
-              Clear filters
+              {tx('Clear filters')}
             </button>
           )}
           <Button
             className="ml-auto"
             disabled={exporting || items === null || items.length === 0}
-            title="Save the highlights shown here, with their notes and the notes of their documents, as a Markdown file"
+            title={tx('Save the highlights shown here, with their notes and the notes of their documents, as a Markdown file')}
             onClick={() => void exportShown()}
           >
-            <Download size={13} /> {exporting ? 'Exporting…' : 'Export…'}
+            <Download size={13} /> {exporting ? tx('Exporting…') : tx('Export…')}
           </Button>
         </div>
       </div>
@@ -214,10 +215,10 @@ export function HighlightsView() {
             <Spinner className="size-5" />
           </div>
         ) : grouped.length === 0 ? (
-          <EmptyState icon={<Highlighter />} title={filtered ? 'No highlights match' : 'No highlights yet'}>
+          <EmptyState icon={<Highlighter />} title={filtered ? tx('No highlights match') : tx('No highlights yet')}>
             {filtered
-              ? 'Try a different search or clear the filters.'
-              : 'Select text while reading a PDF or EPUB book and pick a color. Your highlights and their notes will be collected here.'}
+              ? tx('Try a different search or clear the filters.')
+              : tx('Select text while reading a PDF or EPUB book and pick a color. Your highlights and their notes will be collected here.')}
           </EmptyState>
         ) : (
           <div className="mx-auto max-w-[860px] space-y-2.5 pt-1">
@@ -230,7 +231,7 @@ export function HighlightsView() {
                     {editing === h.id ? (
                       <NoteEditor
                         initial={h.note}
-                        placeholder="Annotation for this highlight…"
+                        placeholder={tx('Annotation for this highlight…')}
                         onSave={(v) => {
                           setEditing(null)
                           if (v !== h.note) void update(h, { note: v })
@@ -251,23 +252,23 @@ export function HighlightsView() {
                         {HIGHLIGHT_COLORS.map((c) => (
                           <button
                             key={c}
-                            aria-label={`Change color to ${c}`}
+                            aria-label={tx('Change color to {color}', { color: tx(c) })}
                             onClick={() => void update(h, { color: c })}
                             className={cn('size-3.5 rounded-full', h.color === c && 'ring-2 ring-fg/40 ring-offset-1 ring-offset-[var(--surface)]')}
                             style={{ background: HIGHLIGHT_HEX[c] }}
                           />
                         ))}
                         <Button size="sm" variant="ghost" onClick={() => setEditing(h.id)}>
-                          {h.note ? 'Edit note' : 'Add note'}
+                          {h.note ? tx('Edit note') : tx('Add note')}
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => openDoc({ id: h.documentId, missing: h.docMissing, name: h.docName }, { highlightId: h.id, page: h.page ?? undefined })}
                         >
-                          <ExternalLink size={13} /> Open
+                          <ExternalLink size={13} /> {tx('Open')}
                         </Button>
-                        <Button size="icon-sm" variant="ghost" className="hover:text-danger" onClick={() => void remove(h)} aria-label="Delete highlight">
+                        <Button size="icon-sm" variant="ghost" className="hover:text-danger" onClick={() => void remove(h)} aria-label={tx('Delete highlight')}>
                           <Trash2 size={13} />
                         </Button>
                       </div>

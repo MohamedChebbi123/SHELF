@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/misc'
 import { ColorInput, FieldRow, Section, TokenField, useCurrentAppearance } from './fields'
 import { TOKEN_DEFS, DEFAULT_BACKGROUND, type TokenCategory } from '@shared/appearance'
+import { t as tx } from '@shared/i18n'
 
 const CATEGORY_COPY: Record<TokenCategory, { title: string; description: string }> = {
   colors: { title: 'Colors', description: 'Base colors. Hover, selection and border shades are derived automatically.' },
@@ -27,24 +28,24 @@ export function TokenEditor({ category }: { category: TokenCategory }) {
   const copy = CATEGORY_COPY[category]
   return (
     <Section
-      title={copy.title}
-      description={copy.description}
+      title={tx(copy.title)}
+      description={tx(copy.description)}
       action={
         <Button size="sm" variant="ghost" disabled={!changed || Boolean(preview)} onClick={() => useAppearance.getState().resetCategory(category)}>
-          Reset {copy.title.toLowerCase()}
+          {tx('Reset {category}', { category: tx(copy.title).toLowerCase() })}
         </Button>
       }
     >
-      {preview && <p className="border-b border-line py-2.5 text-xs text-warning">Apply or cancel the theme preview to customize it.</p>}
+      {preview && <p className="border-b border-line py-2.5 text-xs text-warning">{tx('Apply or cancel the theme preview to customize it.')}</p>}
       <fieldset disabled={Boolean(preview)} className="contents">
         {defs.map((d) => (
           <TokenField key={d.key} def={d} tokens={tokens} overrides={overrides} />
         ))}
         {category === 'layout' && (
-          <FieldRow label="Sidebar width" changed={sidebarWidth !== 248} onReset={() => void useApp.getState().updateSettings({ sidebarWidth: 248 })}>
+          <FieldRow label={tx('Sidebar width')} changed={sidebarWidth !== 248} onReset={() => void useApp.getState().updateSettings({ sidebarWidth: 248 })}>
             <input
               type="range"
-              aria-label="Sidebar width"
+              aria-label={tx('Sidebar width')}
               min={208}
               max={380}
               step={4}
@@ -73,7 +74,7 @@ export function BackgroundEditor() {
       // A background is only visible through translucent panels.
       if (Number(tokens.surfaceOpacity) > 0.85) {
         useAppearance.getState().setToken('surfaceOpacity', 0.8)
-        toast.info('Panels were made slightly translucent so the background shows through. Adjust "Panel opacity" below.')
+        toast.info(tx('Panels were made slightly translucent so the background shows through. Adjust “Panel opacity” below.'))
       }
     } catch (e) {
       toast.error(errorMessage(e))
@@ -81,30 +82,30 @@ export function BackgroundEditor() {
   }
   return (
     <Section
-      title="Background"
-      description="Local images only — Shelf copies the file into its own folder and never loads backgrounds from the internet."
+      title={tx('Background')}
+      description={tx('Local images only — Shelf copies the file into its own folder and never loads backgrounds from the internet.')}
       action={
         <Button size="sm" variant="ghost" onClick={() => set(DEFAULT_BACKGROUND)}>
-          Reset background
+          {tx('Reset background')}
         </Button>
       }
     >
-      <FieldRow label="Source">
+      <FieldRow label={tx('Source')}>
         <Segmented
           size="sm"
           value={bg.kind}
           onChange={(kind) => set({ kind })}
           options={[
-            { value: 'theme', label: 'Theme art' },
-            { value: 'solid', label: 'Solid' },
-            { value: 'gradient', label: 'Gradient' },
-            { value: 'image', label: 'Image' }
+            { value: 'theme', label: tx('Theme art') },
+            { value: 'solid', label: tx('Solid') },
+            { value: 'gradient', label: tx('Gradient') },
+            { value: 'image', label: tx('Image') }
           ]}
         />
       </FieldRow>
       {bg.kind === 'solid' && (
-        <FieldRow label="Color">
-          <ColorInput label="Background color" value={bg.color} onChange={(color) => set({ color })} />
+        <FieldRow label={tx('Color')}>
+          <ColorInput label={tx('Background color')} value={bg.color} onChange={(color) => set({ color })} />
         </FieldRow>
       )}
       {bg.kind === 'gradient' && (
@@ -116,49 +117,49 @@ export function BackgroundEditor() {
               className={cn('h-14 rounded-lg border text-left text-2xs font-medium text-white', bg.gradient === g.key ? 'border-accent ring-2 ring-accent/50' : 'border-line')}
               style={{ background: g.css }}
             >
-              <span className="m-1.5 inline-block rounded bg-black/40 px-1.5 py-0.5">{g.label}</span>
+              <span className="m-1.5 inline-block rounded bg-black/40 px-1.5 py-0.5">{tx(g.label)}</span>
             </button>
           ))}
         </div>
       )}
       {bg.kind === 'image' && (
-        <FieldRow label="Image" hint={bg.image ? 'Stored in Shelf’s data folder.' : 'PNG, JPEG or WebP, up to 12 MB.'}>
+        <FieldRow label={tx('Image')} hint={bg.image ? tx('Stored in Shelf’s data folder.') : tx('PNG, JPEG or WebP, up to 12 MB.')}>
           {bg.image && <img src={`shelf://bg/${bg.image}`} alt="" className="h-10 w-16 rounded border border-line object-cover" />}
           <Button size="sm" onClick={() => void pick()}>
-            <ImagePlus size={13} /> {bg.image ? 'Change…' : 'Choose image…'}
+            <ImagePlus size={13} /> {bg.image ? tx('Change…') : tx('Choose image…')}
           </Button>
           {bg.image && (
-            <Button size="icon-sm" variant="ghost" aria-label="Remove image" onClick={() => set({ image: null, kind: 'theme' })}>
+            <Button size="icon-sm" variant="ghost" aria-label={tx('Remove image')} onClick={() => set({ image: null, kind: 'theme' })}>
               <Trash2 size={13} />
             </Button>
           )}
         </FieldRow>
       )}
       {bg.kind === 'image' && (
-        <FieldRow label="Fit">
+        <FieldRow label={tx('Fit')}>
           <Segmented
             size="sm"
             value={bg.fit}
             onChange={(fit) => set({ fit })}
             options={[
-              { value: 'cover', label: 'Cover' },
-              { value: 'contain', label: 'Contain' },
-              { value: 'center', label: 'Center' },
-              { value: 'tile', label: 'Tile' }
+              { value: 'cover', label: tx('Cover') },
+              { value: 'contain', label: tx('Contain') },
+              { value: 'center', label: tx('Center') },
+              { value: 'tile', label: tx('Tile') }
             ]}
           />
         </FieldRow>
       )}
       {bg.kind !== 'theme' && (
         <>
-          <Slider label="Opacity" value={bg.opacity} min={0} max={1} step={0.05} onChange={(opacity) => set({ opacity })} />
-          <Slider label="Overlay" hint="Tints the background with the theme color for readability." value={bg.overlay} min={0} max={0.9} step={0.05} onChange={(overlay) => set({ overlay })} />
-          <Slider label="Blur" value={bg.blur} min={0} max={30} step={1} unit="px" onChange={(blur) => set({ blur })} />
+          <Slider label={tx('Opacity')} value={bg.opacity} min={0} max={1} step={0.05} onChange={(opacity) => set({ opacity })} />
+          <Slider label={tx('Overlay')} hint={tx('Tints the background with the theme color for readability.')} value={bg.overlay} min={0} max={0.9} step={0.05} onChange={(overlay) => set({ overlay })} />
+          <Slider label={tx('Blur')} value={bg.blur} min={0} max={30} step={1} unit="px" onChange={(blur) => set({ blur })} />
         </>
       )}
       <Slider
-        label="Panel opacity"
-        hint="How much of the background shows through the main panels."
+        label={tx('Panel opacity')}
+        hint={tx('How much of the background shows through the main panels.')}
         value={Number(tokens.surfaceOpacity)}
         min={0.4}
         max={1}
@@ -194,46 +195,46 @@ export function ReaderEditor() {
   const font = { theme: 'var(--shelf-font-reading)', book: 'var(--shelf-font-reading)', sans: 'var(--shelf-font-interface)', serif: 'var(--shelf-font-serif)', mono: 'var(--shelf-font-mono)' }[s.readerFont]
   return (
     <>
-      <Section title="Documents and books" description="Independent of the application theme. Applies to EPUB, Word, Markdown and text documents.">
-        <FieldRow label="Reading theme">
+      <Section title={tx('Documents and books')} description={tx('Independent of the application theme. Applies to EPUB, Word, Markdown and text documents.')}>
+        <FieldRow label={tx('Reading theme')}>
           <Segmented
             size="sm"
             value={s.readerTheme}
             onChange={(readerTheme) => void set({ readerTheme })}
             options={[
-              { value: 'follow', label: 'Follow app' },
-              { value: 'light', label: 'Light' },
-              { value: 'sepia', label: 'Sepia' },
-              { value: 'dark', label: 'Dark' }
+              { value: 'follow', label: tx('Follow app') },
+              { value: 'light', label: tx('Light') },
+              { value: 'sepia', label: tx('Sepia') },
+              { value: 'dark', label: tx('Dark') }
             ]}
           />
         </FieldRow>
-        <FieldRow label="Font family" hint="“Book” keeps an EPUB’s own fonts.">
+        <FieldRow label={tx('Font family')} hint={tx('“Book” keeps an EPUB’s own fonts.')}>
           <select
-            aria-label="Reader font"
+            aria-label={tx('Reader font')}
             value={s.readerFont}
             onChange={(e) => void set({ readerFont: e.target.value as typeof s.readerFont })}
             className="h-8 rounded-md border border-line bg-surface px-2 text-[12.5px] text-fg outline-none"
           >
-            <option value="theme">Theme reading font</option>
-            <option value="book">Book / document default</option>
-            <option value="sans">Sans-serif</option>
-            <option value="serif">Serif</option>
-            <option value="mono">Monospace</option>
+            <option value="theme">{tx('Theme reading font')}</option>
+            <option value="book">{tx('Book / document default')}</option>
+            <option value="sans">{tx('Sans-serif')}</option>
+            <option value="serif">{tx('Serif')}</option>
+            <option value="mono">{tx('Monospace')}</option>
           </select>
         </FieldRow>
-        <Slider label="Font size" value={s.readerFontSize} min={12} max={26} step={1} unit="px" onChange={(readerFontSize) => void set({ readerFontSize })} />
-        <Slider label="Line height" value={s.readerLineHeight} min={1.2} max={2.2} step={0.05} onChange={(readerLineHeight) => void set({ readerLineHeight })} />
-        <Slider label="Reading width" value={s.readerWidth} min={480} max={1200} step={20} unit="px" onChange={(readerWidth) => void set({ readerWidth })} />
-        <Slider label="Paragraph spacing" value={s.readerParagraphSpacing} min={0} max={2.5} step={0.1} unit="em" onChange={(readerParagraphSpacing) => void set({ readerParagraphSpacing })} />
-        <FieldRow label="Text alignment">
+        <Slider label={tx('Font size')} value={s.readerFontSize} min={12} max={26} step={1} unit="px" onChange={(readerFontSize) => void set({ readerFontSize })} />
+        <Slider label={tx('Line height')} value={s.readerLineHeight} min={1.2} max={2.2} step={0.05} onChange={(readerLineHeight) => void set({ readerLineHeight })} />
+        <Slider label={tx('Reading width')} value={s.readerWidth} min={480} max={1200} step={20} unit="px" onChange={(readerWidth) => void set({ readerWidth })} />
+        <Slider label={tx('Paragraph spacing')} value={s.readerParagraphSpacing} min={0} max={2.5} step={0.1} unit="em" onChange={(readerParagraphSpacing) => void set({ readerParagraphSpacing })} />
+        <FieldRow label={tx('Text alignment')}>
           <Segmented
             size="sm"
             value={s.readerAlign}
             onChange={(readerAlign) => void set({ readerAlign })}
             options={[
-              { value: 'left', label: 'Left' },
-              { value: 'justify', label: 'Justified' }
+              { value: 'left', label: tx('Left') },
+              { value: 'justify', label: tx('Justified') }
             ]}
           />
         </FieldRow>
@@ -243,58 +244,58 @@ export function ReaderEditor() {
             style={{ background: sample.bg, color: sample.fg, fontFamily: font, fontSize: s.readerFontSize, lineHeight: s.readerLineHeight, textAlign: s.readerAlign }}
           >
             <p style={{ marginBottom: `${s.readerParagraphSpacing}em` }}>
-              Database normalization reduces redundancy and improves integrity. Each normal form removes a specific kind of dependency.
+              {tx('Database normalization reduces redundancy and improves integrity. Each normal form removes a specific kind of dependency.')}
             </p>
-            <p>Les étudiants révisent la théorie des probabilités avant l’examen.</p>
+            <p>{tx('Les étudiants révisent la théorie des probabilités avant l’examen.')}</p>
           </div>
         </div>
       </Section>
-      <Section title="PDF" description="The page itself is never covered by translucent app surfaces.">
-        <FieldRow label="Page tone" hint="Warm softens white pages; Dark inverts them for night reading.">
+      <Section title={tx('PDF')} description={tx('The page itself is never covered by translucent app surfaces.')}>
+        <FieldRow label={tx('Page tone')} hint={tx('Warm softens white pages; Dark inverts them for night reading.')}>
           <Segmented
             size="sm"
             value={s.pdfPageTone}
             onChange={(pdfPageTone) => void set({ pdfPageTone })}
             options={[
-              { value: 'original', label: 'Original' },
-              { value: 'warm', label: 'Warm' },
-              { value: 'dark', label: 'Dark' }
+              { value: 'original', label: tx('Original') },
+              { value: 'warm', label: tx('Warm') },
+              { value: 'dark', label: tx('Dark') }
             ]}
           />
         </FieldRow>
-        <FieldRow label="Canvas around pages">
+        <FieldRow label={tx('Canvas around pages')}>
           <Segmented
             size="sm"
             value={s.pdfCanvas}
             onChange={(pdfCanvas) => void set({ pdfCanvas })}
             options={[
-              { value: 'theme', label: 'Theme' },
-              { value: 'light', label: 'Light' },
-              { value: 'gray', label: 'Gray' },
-              { value: 'dark', label: 'Dark' }
+              { value: 'theme', label: tx('Theme') },
+              { value: 'light', label: tx('Light') },
+              { value: 'gray', label: tx('Gray') },
+              { value: 'dark', label: tx('Dark') }
             ]}
           />
         </FieldRow>
-        <FieldRow label="Default zoom">
+        <FieldRow label={tx('Default zoom')}>
           <Segmented
             size="sm"
             value={s.readerZoom}
             onChange={(readerZoom) => void set({ readerZoom })}
             options={[
-              { value: 'fit-width', label: 'Fit width' },
-              { value: 'fit-page', label: 'Fit page' },
-              { value: 'actual', label: 'Actual size' }
+              { value: 'fit-width', label: tx('Fit width') },
+              { value: 'fit-page', label: tx('Fit page') },
+              { value: 'actual', label: tx('Actual size') }
             ]}
           />
         </FieldRow>
-        <FieldRow label="Default reading mode">
+        <FieldRow label={tx('Default reading mode')}>
           <Segmented
             size="sm"
             value={s.pdfMode}
             onChange={(pdfMode) => void set({ pdfMode })}
             options={[
-              { value: 'continuous', label: 'Continuous' },
-              { value: 'single', label: 'Single page' }
+              { value: 'continuous', label: tx('Continuous') },
+              { value: 'single', label: tx('Single page') }
             ]}
           />
         </FieldRow>

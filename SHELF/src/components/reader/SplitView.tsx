@@ -10,6 +10,7 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { ReaderHost } from './ReaderHost'
 import { PaneContext, TAB_MIME } from './pane'
 import type { DocumentRecord } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 
 /** Two documents side by side with a draggable divider; the focused pane receives keyboard shortcuts. */
@@ -78,7 +79,7 @@ export function SplitView() {
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize split view"
+        aria-label={tx('Resize split view')}
         tabIndex={0}
         onPointerDown={startResize}
         onDoubleClick={() => useTabs.getState().setSplitRatio(0.5)}
@@ -86,7 +87,7 @@ export function SplitView() {
           if (e.key === 'ArrowLeft') useTabs.getState().setSplitRatio(split.ratio - 0.05)
           if (e.key === 'ArrowRight') useTabs.getState().setSplitRatio(split.ratio + 0.05)
         }}
-        title="Drag to resize · double-click to make both sides equal"
+        title={tx('Drag to resize · double-click to make both sides equal')}
         className="group relative z-30 w-[5px] shrink-0 cursor-col-resize bg-line outline-none hover:bg-accent/60 focus-visible:bg-accent"
       >
         <div className="absolute inset-y-0 -left-1 -right-1" />
@@ -130,7 +131,7 @@ function SplitPicker({ side }: { side: SplitSide }) {
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Columns2 size={16} className="text-accent" />
         <p className="flex-1 text-[13px] font-medium text-fg">Choose a document for the {side} side</p>
-        <Button size="icon-sm" variant="ghost" aria-label="Close this side" title="Close this side" onClick={() => useTabs.getState().closePane(side)}>
+        <Button size="icon-sm" variant="ghost" aria-label={tx('Close this side')} title={tx('Close this side')} onClick={() => useTabs.getState().closePane(side)}>
           <X size={15} />
         </Button>
       </div>
@@ -141,8 +142,8 @@ function SplitPicker({ side }: { side: SplitSide }) {
             autoFocus
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search your library by name…"
-            aria-label="Search documents for the split view"
+            placeholder={tx('Search your library by name…')}
+            aria-label={tx('Search documents for the split view')}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-subtle"
           />
         </div>
@@ -150,21 +151,21 @@ function SplitPicker({ side }: { side: SplitSide }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-2">
         {!q && openTabs.length > 0 && (
           <>
-            <p className="px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-subtle">Open tabs</p>
+            <p className="px-2 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wider text-subtle">{tx('Open tabs')}</p>
             {openTabs.map((d) => (
               <PickerRow key={`t${d.id}`} doc={d} onChoose={choose} />
             ))}
           </>
         )}
-        <p className="px-2 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-subtle">{q ? 'Matching documents' : 'Recently opened'}</p>
+        <p className="px-2 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-subtle">{q ? tx('Matching documents') : tx('Recently opened')}</p>
         {results.filter((d) => d.id !== otherDocId && (q || !openTabs.some((o) => o.id === d.id))).length === 0 ? (
-          <p className="px-2 py-3 text-xs text-subtle">{q ? 'No documents match.' : 'Nothing else opened recently — search above.'}</p>
+          <p className="px-2 py-3 text-xs text-subtle">{q ? tx('No documents match.') : tx('Nothing else opened recently — search above.')}</p>
         ) : (
           results
             .filter((d) => d.id !== otherDocId && (q || !openTabs.some((o) => o.id === d.id)))
             .map((d) => <PickerRow key={`r${d.id}`} doc={d} onChoose={choose} />)
         )}
-        <p className="px-2 pt-4 text-2xs text-subtle">Tip: drag any tab onto this side, or right-click a document → “Open in split view”.</p>
+        <p className="px-2 pt-4 text-2xs text-subtle">{tx('Tip: drag any tab onto this side, or right-click a document → “Open in split view”.')}</p>
       </div>
     </div>
   )

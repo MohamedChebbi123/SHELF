@@ -6,11 +6,13 @@ import { broadcast, toast } from './events'
 import { registerIpc, setTrustedOrigin } from './ipc/register'
 import { thumbPath } from './paths'
 import { applyWatchSetting, scanner, stopAllWatchers } from './services/library'
-import { getSettings } from './services/settings'
+import { applyLanguage, getSettings, systemLocale } from './services/settings'
+import { flushSidecars } from './services/sidecar'
 import { resumeOcrJobs, shutdownOcr } from './services/ocr'
 import { backgroundFile } from './services/appearance'
 import { openExternalLink } from './services/links'
 import { applyPendingRestore } from './services/backup'
+import { resolveLanguage, setLanguage, t as tx } from '../../shared/i18n'
 import { openFromOperatingSystem } from './openFiles'
 
 protocol.registerSchemesAsPrivileged([
@@ -252,19 +254,22 @@ function registerShelfProtocol(): void {
 
 app.whenReady().then(() => {
   app.setAppUserModelId('app.shelf.desktop')
+  // Until the settings can be read (database not open yet), dialogs follow the system language.
+  setLanguage(resolveLanguage('auto', systemLocale()))
   // A backup chosen in Settings → Storage is applied here, before the database is opened.
   let restored = false
   try {
     restored = applyPendingRestore(app.getPath('userData'))
   } catch (e) {
-    dialog.showErrorBox('Backup not restored', `The backup could not be applied: ${(e as Error).message}\n\nYour current library was kept.`)
+    dialog.showErrorBox(tx('Backup not restored'), tx('The backup could not be applied: {error}', { error: (e as Error).message }) + '\n\n' + tx('Your current library was kept.'))
   }
   try {
     openDatabase()
+    applyLanguage()
   } catch (e) {
     dialog.showErrorBox(
-      'Shelf could not start',
-      `The local database could not be opened.\n\n${(e as Error).message}\n\nIf this persists, reinstall Shelf. Your documents are not affected.`
+      tx('Shelf could not start'),
+      `${tx('The local database could not be opened.')}\n\n${(e as Error).message}\n\n${tx('If this persists, reinstall Shelf. Your documents are not affected.')}`
     )
     app.quit()
     return
@@ -284,7 +289,7 @@ app.whenReady().then(() => {
     else scanner.kickIndexing()
     applyWatchSetting()
     resumeOcrJobs()
-    if (restored) toast('success', 'Backup restored.')
+    if (restored) toast('success', tx('Backup restored.'))
   }, 1500)
 
   app.on('activate', () => {
@@ -297,6 +302,11 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  try {
+    flushSidecars()
+  } catch {
+    /* best effort: the next change rewrites them */
+  }
   shutdownOcr()
   scanner.shutdown()
   stopAllWatchers()

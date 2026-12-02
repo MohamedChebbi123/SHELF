@@ -10,6 +10,7 @@ import { Dropdown, DropdownCheck, DropdownContent, DropdownLabel, DropdownTrigge
 import { Kbd, Spinner } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import { DOC_TYPES, DOC_TYPE_LABEL, type DocType, type SearchHit } from '@shared/types'
+import { t as tx } from '@shared/i18n'
 
 /** Renders an FTS snippet, turning \u0002…\u0003 markers into highlighted spans (no HTML injection). */
 export function Snippet({ text }: { text: string }) {
@@ -30,7 +31,7 @@ export function Snippet({ text }: { text: string }) {
 }
 
 export function SearchOverlay() {
-  const { open, query: initial } = useUi((s) => s.search)
+  const { open, query: initial, restore } = useUi((s) => s.search)
   const close = useUi((s) => s.closeSearch)
   return (
     <D.Root open={open} onOpenChange={(o) => !o && close()}>
@@ -41,22 +42,25 @@ export function SearchOverlay() {
           aria-describedby={undefined}
           className="fixed left-1/2 top-[9%] z-50 flex max-h-[78vh] w-[720px] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong bg-elevated shadow-pop animate-pop-in outline-none"
         >
-          <D.Title className="sr-only">Search documents</D.Title>
-          {open && <SearchBody initial={initial} onClose={close} />}
+          <D.Title className="sr-only">{tx('Search documents')}</D.Title>
+          {open && <SearchBody initial={initial} restore={restore} onClose={close} />}
         </D.Content>
       </D.Portal>
     </D.Root>
   )
 }
 
-function SearchBody({ initial, onClose }: { initial: string; onClose: () => void }) {
+function SearchBody({ initial, restore, onClose }: { initial: string; restore: boolean; onClose: () => void }) {
   const folders = useApp((s) => s.folders)
   const tags = useApp((s) => s.tags)
   const recent = useApp((s) => s.settings.recentSearches)
+  // Reopening after a result was opened brings back the same query, filters and selected result.
+  const last = restore ? useUi.getState().lastSearch : null
   const [q, setQ] = useState(initial)
-  const [types, setTypes] = useState<DocType[]>([])
-  const [folderId, setFolderId] = useState<number | null>(null)
-  const [tagIds, setTagIds] = useState<number[]>([])
+  const [types, setTypes] = useState<DocType[]>(last?.types ?? [])
+  const [folderId, setFolderId] = useState<number | null>(last?.folderId ?? null)
+  const [tagIds, setTagIds] = useState<number[]>(last?.tagIds ?? [])
+  const restoreActive = useRef<number | null>(last?.active ?? null)
   const [hits, setHits] = useState<SearchHit[]>([])
   const [took, setTook] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -78,9 +82,11 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
         if (!alive) return
         setHits(res.hits)
         setTook(res.tookMs)
-        setActive(0)
+        // First results after reopening: select the result that was opened last time.
+        setActive(restoreActive.current !== null ? Math.min(restoreActive.current, Math.max(0, res.hits.length - 1)) : 0)
+        restoreActive.current = null
       } catch (e) {
-        if (alive) useUi.getState().toast('error', `Search failed: ${errorMessage(e)}`)
+        if (alive) useUi.getState().toast('error', tx('Search failed: {error}', { error: errorMessage(e) }))
       } finally {
         if (alive) setBusy(false)
       }
@@ -99,6 +105,16 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
     const query = q.trim()
     const next = [query, ...recent.filter((r) => r.toLowerCase() !== query.toLowerCase())].slice(0, 8)
     void useApp.getState().updateSettings({ recentSearches: next })
+    const prev = useUi.getState().lastSearch
+    const sameSearch = prev?.q === query
+    useUi.getState().setLastSearch({
+      q: query,
+      types,
+      folderId,
+      tagIds,
+      active: Math.max(0, hits.indexOf(hit)),
+      docIds: [...new Set([...(sameSearch ? prev.docIds : []), hit.document.id])]
+    })
     onClose()
     // In the reader, look for the exact phrase, or else the first term the index actually matched.
     const run = hit.snippet ? /\u0002[^\u0003]+\u0003(?:\s+\u0002[^\u0003]+\u0003)*/.exec(hit.snippet)?.[0] : undefined
@@ -129,12 +145,12 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
               choose(hits[active], e.ctrlKey)
             }
           }}
-          placeholder="Search names and contents of all documents…"
+          placeholder={tx('Search names and contents of all documents…')}
           spellCheck={false}
           className="h-full flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-subtle"
         />
         {q && (
-          <button onClick={() => setQ('')} className="text-subtle hover:text-fg" aria-label="Clear">
+          <button onClick={() => setQ('')} className="text-subtle hover:text-fg" aria-label={tx('Clear')}>
             <X size={16} />
           </button>
         )}
@@ -150,19 +166,19 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
               types.includes(t) ? 'border-accent/60 bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg'
             )}
           >
-            <DocIcon type={t} size={12} /> {DOC_TYPE_LABEL[t]}
+            <DocIcon type={t} size={12} /> {tx(DOC_TYPE_LABEL[t])}
           </button>
         ))}
         <div className="mx-1 h-4 w-px bg-line-strong" />
         <Dropdown>
           <DropdownTrigger asChild>
             <button className={cn('inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs', folderId ? 'border-accent/60 bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg')}>
-              <Folder size={12} /> {folderId ? folders.find((f) => f.id === folderId)?.name : 'All folders'}
+              <Folder size={12} /> {folderId ? folders.find((f) => f.id === folderId)?.name : tx('All folders')}
             </button>
           </DropdownTrigger>
           <DropdownContent>
             <DropdownCheck checked={folderId === null} onCheckedChange={() => setFolderId(null)}>
-              All folders
+              {tx('All folders')}
             </DropdownCheck>
             {folders.map((f) => (
               <DropdownCheck key={f.id} checked={folderId === f.id} onCheckedChange={(v) => setFolderId(v ? f.id : null)}>
@@ -175,11 +191,11 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
           <Dropdown>
             <DropdownTrigger asChild>
               <button className={cn('inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-xs', tagIds.length ? 'border-accent/60 bg-accent-soft text-fg' : 'border-line text-muted hover:text-fg')}>
-                <TagIcon size={12} /> {tagIds.length ? plural(tagIds.length, 'tag') : 'Any tag'}
+                <TagIcon size={12} /> {tagIds.length ? plural(tagIds.length, 'tag') : tx('Any tag')}
               </button>
             </DropdownTrigger>
             <DropdownContent>
-              <DropdownLabel>Documents with all of</DropdownLabel>
+              <DropdownLabel>{tx('Documents with all of')}</DropdownLabel>
               {tags.map((t) => (
                 <DropdownCheck key={t.id} checked={tagIds.includes(t.id)} onCheckedChange={(v) => setTagIds(v ? [...tagIds, t.id] : tagIds.filter((x) => x !== t.id))}>
                   {t.name}
@@ -201,7 +217,7 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
           <div className="p-3">
             {recent.length > 0 && (
               <>
-                <p className="mb-1.5 px-1 text-2xs font-semibold uppercase tracking-wider text-subtle">Recent searches</p>
+                <p className="mb-1.5 px-1 text-2xs font-semibold uppercase tracking-wider text-subtle">{tx('Recent searches')}</p>
                 {recent.map((r) => (
                   <button key={r} onClick={() => setQ(r)} className="flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-muted hover:bg-hover hover:text-fg">
                     <Clock size={14} className="text-subtle" /> {r}
@@ -210,15 +226,15 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
               </>
             )}
             <p className={cn('px-1 text-[12.5px] leading-relaxed text-subtle', recent.length > 0 && 'mt-4')}>
-              Search looks inside PDFs, Word, text and Markdown files — not just file names. Use quotes for an exact phrase, e.g.{' '}
-              <span className="text-muted">"container networking"</span>. Accents and capitalization are ignored.
+              {tx('Search looks inside PDFs, Word, text and Markdown files — not just file names. Use quotes for an exact phrase, e.g.')}{' '}
+              <span className="text-muted">{tx('"container networking"')}</span>. {tx('Accents and capitalization are ignored.')}
             </p>
           </div>
         ) : hits.length === 0 && !busy ? (
           <div className="flex flex-col items-center py-14 text-center">
             <FileSearch size={22} className="text-subtle" />
-            <p className="mt-3 text-[13px] text-fg">No documents found for “{q.trim()}”</p>
-            <p className="mt-1 text-xs text-subtle">Scanned PDFs without a text layer can’t be searched.</p>
+            <p className="mt-3 text-[13px] text-fg">{tx('No documents found for “{query}”', { query: q.trim() })}</p>
+            <p className="mt-1 text-xs text-subtle">{tx('Scanned PDFs without a text layer can’t be searched.')}</p>
           </div>
         ) : (
           hits.map((h, i) => (
@@ -233,14 +249,14 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   <span className={cn('truncate text-[13.5px] font-medium', h.document.missing ? 'text-subtle line-through' : 'text-fg')}>{displayName(h.document)}</span>
-                  {h.nameMatch && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] font-medium text-muted">name</span>}
+                  {h.nameMatch && <span className="shrink-0 rounded bg-surface-3 px-1 text-[10px] font-medium text-muted">{tx('name')}</span>}
                   {h.ocr && (
-                    <span className="shrink-0 rounded bg-accent-soft px-1 text-[10px] font-medium text-accent" title="Found in text recognized with OCR">
-                      OCR
+                    <span className="shrink-0 rounded bg-accent-soft px-1 text-[10px] font-medium text-accent" title={tx('Found in text recognized with OCR')}>
+                      {tx('OCR')}
                     </span>
                   )}
                   <span className="ml-auto shrink-0 text-2xs text-subtle">
-                    {h.page ? (h.document.type === 'epub' ? `ch. ${h.page}` : `p. ${h.page}`) : ''}
+                    {h.page ? (h.document.type === 'epub' ? tx('ch. {n}', { n: h.page }) : tx('p. {n}', { n: h.page })) : ''}
                     {h.matchCount > 1 ? ` · ${plural(h.matchCount, h.document.type === 'pdf' ? 'page' : 'match', h.document.type === 'pdf' ? 'pages' : 'matches')}` : ''}
                   </span>
                 </div>
@@ -256,20 +272,23 @@ function SearchBody({ initial, onClose }: { initial: string; onClose: () => void
           ))
         )}
       </div>
-      <div className="flex h-9 shrink-0 items-center gap-4 border-t border-line px-4 text-2xs text-subtle">
+      <div className="flex h-9 shrink-0 items-center gap-4 overflow-hidden whitespace-nowrap border-t border-line px-4 text-2xs text-subtle">
         <span>
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> navigate
+          <Kbd>↑</Kbd> <Kbd>↓</Kbd> {tx('navigate')}
         </span>
         <span>
-          <Kbd>Enter</Kbd> open
+          <Kbd>{tx('Enter')}</Kbd> {tx('open')}
         </span>
         <span>
-          <Kbd>Ctrl Enter</Kbd> new tab
+          <Kbd>{tx('Ctrl Enter')}</Kbd> {tx('new tab')}
         </span>
         <span>
-          <Kbd>Esc</Kbd> close
+          <Kbd>{tx('Esc')}</Kbd> {tx('close')}
         </span>
-        <span className="ml-auto">All searching happens on this computer.</span>
+        <span>
+          <Kbd>{tx('Ctrl Shift F')}</Kbd> {tx('back to these results')}
+        </span>
+        <span className="ml-auto min-w-0 truncate">{tx('On this computer only.')}</span>
       </div>
     </>
   )

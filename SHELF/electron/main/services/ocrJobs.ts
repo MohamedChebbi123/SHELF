@@ -1,5 +1,6 @@
 // Persistence for OCR jobs (one per document). The pipeline itself lives in ocr.ts.
 import { getDb } from '../db/database'
+import { t as tx } from '../../../shared/i18n'
 import type { OcrJob, OcrStatus } from '../../../shared/types'
 
 interface OcrRow {
@@ -19,7 +20,8 @@ const map = (r: OcrRow): OcrJob => ({
   language: r.language,
   pagesTotal: r.pages_total,
   pagesDone: r.pages_done,
-  error: r.error,
+  // Stored in English by the OCR worker; known messages are shown in the interface language.
+  error: r.error ? tx(r.error) : null,
   updatedAt: r.updated_at
 })
 

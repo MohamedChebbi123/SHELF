@@ -6,6 +6,7 @@ import { useAppearance } from '@/stores/appearance'
 import { useLibrary } from '@/stores/library'
 import { startSessionPersistence, useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
+import { t as tx } from '@shared/i18n'
 
 /** Loads initial state, restores the previous session and keeps stores in sync with main-process events. */
 export function useBootstrap(): void {
@@ -29,13 +30,13 @@ export function useBootstrap(): void {
           }
         }
       } catch (e) {
-        toast.error(`Shelf failed to load its library: ${errorMessage(e)}`)
+        toast.error(tx('Shelf failed to load its library: {error}', { error: errorMessage(e) }))
       }
       // Documents Shelf was launched with ("Open with → Shelf") open after the restored tabs.
       try {
         openDocIds(await api('app:takeLaunchDocuments'))
       } catch (e) {
-        toast.error(`Could not open the document: ${errorMessage(e)}`)
+        toast.error(tx('Could not open the document: {error}', { error: errorMessage(e) }))
       }
       if (!disposed) offs.push(startSessionPersistence())
     })()

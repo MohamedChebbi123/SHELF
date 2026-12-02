@@ -2,6 +2,42 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.5.0
+
+### Added
+
+- **Edit metadata**: title, author, publisher and language can be edited from a document's Details. Edits are
+  stored in Shelf's database only (the file is never modified), survive re-indexing, and clearing a field restores
+  the value read from the file. Library filtering and search also match edited titles and authors.
+- **Back to search results**: a document opened from a search result shows a "← Results" button in its toolbar;
+  it (or `Ctrl+Shift+F`) reopens the search with the same query, filters and the opened result selected.
+- **Open with…** (Windows): document context menu and Details open the system application chooser, for editing
+  or converting a file in another program.
+- **Interface languages**: English, French, Spanish, Italian and German, in Settings → Language. The default,
+  "System language", uses the system language when Shelf has it, and English otherwise. Dates, numbers, file
+  sizes and keyboard key names follow the chosen language. Documents are never translated.
+- **Tag file next to your documents** (opt-in, per library folder): in Settings → Library or the folder's
+  context menu, "Save tags next to files" keeps a `.shelf.json` file in each folder. It holds the tags, favorite
+  flag, edited metadata and notes of the documents in that folder, so they travel with the files (another
+  computer, a reinstall). Shelf's database stays the reference. A tag file is only read for documents that have
+  no Shelf data yet, and it is rewritten whenever that data changes. Turning the option off leaves existing
+  files in place. A `.shelf.json` file written by another program is never overwritten or deleted.
+
+### Changed
+
+- The sidebar keeps the folder, collection or view you came from highlighted while a document is open.
+- New installs default the OCR language to the system language when it is bundled (French, Arabic), otherwise
+  English. Settings → OCR now states that English, French and Arabic are built in and need no download.
+
+### Fixed
+
+- The Windows and Linux packages no longer include the source code, tests and build files (`electron/`, `src/`,
+  `tests/`, `scripts/`, `docs/`…) next to the app; only the built app is installed. The installer is smaller.
+- Error messages for damaged, protected or unreadable files (EPUB, PDF, Word) and OCR failures are shown in the
+  interface language instead of always in English.
+- Dates in the reading statistics chart and counts in the sidebar, statistics and Details follow the interface
+  language.
+
 ## 0.4.0
 
 ### Added
