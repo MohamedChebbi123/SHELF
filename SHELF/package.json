@@ -1,6 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
+  "desktopName": "shelf.desktop",
   "version": "0.5.0",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
@@ -90,46 +91,6 @@
     ],
     "npmRebuild": false,
     "nodeGypRebuild": false,
-    "fileAssociations": [
-      {
-        "ext": "pdf",
-        "name": "Shelf.PDF",
-        "description": "PDF document",
-        "mimeType": "application/pdf",
-        "role": "Viewer"
-      },
-      {
-        "ext": "epub",
-        "name": "Shelf.EPUB",
-        "description": "EPUB book",
-        "mimeType": "application/epub+zip",
-        "role": "Viewer"
-      },
-      {
-        "ext": "docx",
-        "name": "Shelf.DOCX",
-        "description": "Word document",
-        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "role": "Viewer"
-      },
-      {
-        "ext": [
-          "md",
-          "markdown"
-        ],
-        "name": "Shelf.Markdown",
-        "description": "Markdown document",
-        "mimeType": "text/markdown",
-        "role": "Viewer"
-      },
-      {
-        "ext": "txt",
-        "name": "Shelf.Text",
-        "description": "Text document",
-        "mimeType": "text/plain",
-        "role": "Viewer"
-      }
-    ],
     "win": {
       "target": [
         {
@@ -137,6 +98,46 @@
           "arch": [
             "x64"
           ]
+        }
+      ],
+      "fileAssociations": [
+        {
+          "ext": "pdf",
+          "name": "Shelf.PDF",
+          "description": "PDF document",
+          "mimeType": "application/pdf",
+          "role": "Viewer"
+        },
+        {
+          "ext": "epub",
+          "name": "Shelf.EPUB",
+          "description": "EPUB book",
+          "mimeType": "application/epub+zip",
+          "role": "Viewer"
+        },
+        {
+          "ext": "docx",
+          "name": "Shelf.DOCX",
+          "description": "Word document",
+          "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "role": "Viewer"
+        },
+        {
+          "ext": [
+            "md",
+            "markdown"
+          ],
+          "name": "Shelf.Markdown",
+          "description": "Markdown document",
+          "mimeType": "text/markdown",
+          "role": "Viewer"
+        },
+        {
+          "ext": "txt",
+          "name": "Shelf.Text",
+          "description": "Text document",
+          "mimeType": "text/plain",
+          "role": "Viewer"
         }
       ],
       "icon": "build/icon.png",
@@ -166,6 +167,13 @@
       ],
       "icon": "build/icon.png",
       "category": "Office",
+      "mimeTypes": [
+        "application/pdf",
+        "application/epub+zip",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "text/markdown",
+        "text/plain"
+      ],
       "maintainer": "Mohamed Chebbi",
       "synopsis": "A private, local-first library and reader for your documents",
       "files": [

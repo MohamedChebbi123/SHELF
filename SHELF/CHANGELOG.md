@@ -40,6 +40,9 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - Windows file associations are registered under Shelf's own names (`Shelf.PDF`, `Shelf.EPUB`…) instead of
   generic ones (`PDF document`…), so installing or uninstalling Shelf can no longer overwrite or remove another
   program's registration that happens to use the same generic name.
+- Linux: the package no longer installs its own definitions of the PDF, text, Markdown, EPUB and Word file types,
+  which replaced their system-wide icons and named Markdown files with an invalid pattern. Shelf is still offered in
+  “Open with” for these files.
 
 ## 0.4.0
 
