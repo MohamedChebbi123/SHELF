@@ -85,38 +85,7 @@ jobs:
 
       - name: Write release notes
         run: |
-          tag="$GITHUB_REF_NAME"
-          version="${tag#v}"
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}"
-          exe="Shelf-${version}-Windows-x64.exe"
-          deb="Shelf-${version}-Linux-x64.deb"
-          {
-            echo "## Download"
-            echo
-            echo "### Windows"
-            echo "**[Download for Windows ($exe)]($base/$exe)**"
-            echo
-            echo "Windows 10 or 11, 64-bit. The installer is not code-signed yet: if SmartScreen shows"
-            echo "\"Windows protected your PC\", click **More info → Run anyway**."
-            echo
-            echo "### Linux (Debian, Ubuntu, Mint…)"
-            echo "**[Download for Linux ($deb)]($base/$deb)**"
-            echo
-            echo '```'
-            echo "sudo apt install ./$deb"
-            echo '```'
-            echo
-            echo "## What's new"
-            echo
-            # The section of SHELF/CHANGELOG.md for this version, if there is one.
-            notes=$(tr -d '\r' < SHELF/CHANGELOG.md | awk -v v="## $version" '$0==v {on=1; next} /^## / {if (on) exit} on')
-            if [ -n "$notes" ]; then echo "$notes"; else echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/SHELF/CHANGELOG.md)."; fi
-            echo
-            echo "## Checksums (SHA-256)"
-            echo '```'
-            (cd dist && sha256sum *)
-            echo '```'
-          } > notes.md
+          bash .github/scripts/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist > notes.md
           cat notes.md
 
       - name: Create or update the release

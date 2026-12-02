@@ -1,0 +1,31 @@
+name: Update release notes
+
+# Regenerates the description of an existing release (download table, install steps, changelog, checksums)
+# without rebuilding anything. Run it from the Actions tab: "Update release notes" → "Run workflow".
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.3.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release files
+        run: gh release download "$TAG" --dir dist --pattern 'Shelf-*'
+
+      - name: Write and apply the release notes
+        run: |
+          bash .github/scripts/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" dist > notes.md
+          cat notes.md
+          gh release edit "$TAG" --notes-file notes.md

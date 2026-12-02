@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Writes the GitHub release description to stdout.
+# Usage: release-notes.sh <tag> <repo owner/name> <folder with the built files>
+set -euo pipefail
+
+tag="$1"
+repo="$2"
+dist="$3"
+version="${tag#v}"
+base="https://github.com/${repo}/releases/download/${tag}"
+exe="Shelf-${version}-Windows-x64.exe"
+deb="Shelf-${version}-Linux-x64.deb"
+
+size() { # human-readable size of a built file, e.g. "142 MB"
+  if [ -f "$dist/$1" ]; then echo "$(( $(stat -c %s "$dist/$1") / 1048576 )) MB"; else echo "—"; fi
+}
+
+# The section of SHELF/CHANGELOG.md for this version (without leading/trailing blank lines).
+notes=$(tr -d '\r' < SHELF/CHANGELOG.md \
+  | awk -v v="## $version" '$0==v {on=1; next} /^## / {if (on) exit} on' \
+  | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}')
+
+cat <<EOF
+<p align="center"><b>A private, local-first library and reader for your documents.</b><br/>No account · No cloud · No telemetry</p>
+
+## Downloads
+
+| Platform | File | Size |
+| --- | --- | --- |
+| **Windows** 10 / 11 (64-bit) | **[${exe}](${base}/${exe})** | $(size "$exe") |
+| **Linux** Debian / Ubuntu / Mint (64-bit) | **[${deb}](${base}/${deb})** | $(size "$deb") |
+
+<details>
+<summary><b>How to install on Windows</b></summary>
+
+1. Download **${exe}** and run it.
+2. The installer is not code-signed yet. If Windows shows **"Windows protected your PC"**, click
+   **More info → Run anyway**.
+
+</details>
+
+<details>
+<summary><b>How to install on Linux</b></summary>
+
+Download **${deb}**, then in a terminal in the same folder:
+
+\`\`\`bash
+sudo apt install ./${deb}
+\`\`\`
+
+Start Shelf from your applications menu, or run \`shelf\`.
+
+</details>
+
+## What's new in ${version}
+
+EOF
+
+if [ -n "$notes" ]; then
+  echo "<details>"
+  echo "<summary><b>Show all changes</b></summary>"
+  echo
+  echo "$notes"
+  echo
+  echo "</details>"
+else
+  echo "See the [changelog](https://github.com/${repo}/blob/main/SHELF/CHANGELOG.md)."
+fi
+
+echo
+echo "<details>"
+echo "<summary>SHA-256 checksums</summary>"
+echo
+echo '```'
+(cd "$dist" && sha256sum -- *)
+echo '```'
+echo
+echo "</details>"
