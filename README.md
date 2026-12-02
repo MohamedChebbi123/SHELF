@@ -1,52 +1,111 @@
+<div align="center">
+
+<img src="SHELF/build/icon.png" alt="Shelf logo" width="120" />
+
 # Shelf
 
-**A private, local-first library and reader for your documents on Windows.**
+### Your documents. One beautiful library. 100% on your computer.
 
-Point Shelf at the folders where your PDFs, e-books, Word documents and notes already live. It indexes them —
-without moving, renaming or modifying anything — so you can search inside every file, read in tabs or side by
-side, highlight and annotate, and organize everything with tags, collections and favorites.
+A private, local-first library and reader for PDFs, e-books, Word documents and notes on Windows.<br/>
+Search inside every file, read side by side, highlight, annotate, and make it look exactly the way you like.
 
-Everything stays on your computer: no account, no cloud, no telemetry, and no internet connection required.
+[![Latest release](https://img.shields.io/github/v/release/MohamedChebbi123/SHELF?style=for-the-badge&label=Release&color=6c5ce7)](https://github.com/MohamedChebbi123/SHELF/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MohamedChebbi123/SHELF/total?style=for-the-badge&color=00b894)](https://github.com/MohamedChebbi123/SHELF/releases)
+[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#installation)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f39c12?style=for-the-badge)](LICENSE)
 
-![Shelf library view](SHELF/docs/screenshots/library.png)
+<a href="https://github.com/MohamedChebbi123/SHELF/releases/latest">
+  <img src="https://img.shields.io/badge/Download%20for%20Windows-Free-2ea44f?style=for-the-badge&logoColor=white" alt="Download Shelf for Windows" height="44" />
+</a>
+
+<br/><br/>
+
+**No account · No cloud · No telemetry · No internet required**
+
+[Features](#features) · [Screenshots](#screenshots) · [Formats](#supported-formats) · [Privacy](#privacy) · [Install](#installation) · [Development](#development)
+
+<br/>
+
+<img src="SHELF/docs/screenshots/library.png" alt="Shelf library view" width="90%" />
+
+</div>
+
+---
+
+## Why Shelf?
+
+Your files are scattered across folders: course notes, books, reports, scanned papers. Shelf turns them into
+**one searchable library** without moving, renaming or touching a single file. Point it at your folders and
+start reading.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### Find anything
+Full-text search inside **every** document, including scanned PDFs (offline OCR). Results open at the right page.
+
+</td>
+<td width="33%" valign="top">
+
+### Read comfortably
+Tabs, side-by-side split view, highlights in four colors, notes, bookmarks, and reading progress that picks up where you left off.
+
+</td>
+<td width="33%" valign="top">
+
+### Make it yours
+Eleven built-in themes, live color, font and density controls, custom backgrounds, shareable themes and custom CSS.
+
+</td>
+</tr>
+</table>
 
 ## Features
 
-- **One library for everything** — add any number of folders (subfolders included), browse them as folders or
-  as one collection, grid and list views, sorting and filters, multi-select, drag and drop from Explorer.
+- **One library for everything.** Add any number of folders (subfolders included) and browse them as folders
+  or as one collection. Grid and list views, sorting, filters, multi-select, and drag and drop from Explorer.
   Shelf notices files that are added, changed, moved or deleted, and lets you relink a moved file.
-- **Full-text search** across names and contents of every document, accent- and case-insensitive, with phrase
-  and prefix matching, Arabic support, and results that open at the right page.
-- **Readers for each format** — PDF (continuous or single page, zoom, outline, text selection), EPUB (paginated
-  or scrolled, table of contents, fonts and spacing, right-to-left books), DOCX, Markdown (with local images)
-  and plain text (UTF-8, UTF-16 and legacy Windows-1252).
-- **Tabs and split view** — browser-style tabs restored on restart and reorderable by dragging; read two
-  documents side by side (an exam and its correction, a book and your notes).
-- **Highlights and notes** — highlight PDFs and EPUBs in four colors, annotate highlights, keep notes per
+- **Full-text search** across the names and contents of every document. Accent- and case-insensitive, with
+  phrase and prefix matching and Arabic support.
+- **A reader for each format.**
+  - **PDF:** continuous or single page, zoom, outline, text selection
+  - **EPUB:** paginated or scrolled, table of contents, fonts and spacing, right-to-left books
+  - **DOCX, Markdown** (with local images) and **plain text** (UTF-8, UTF-16, Windows-1252)
+- **Tabs and split view.** Browser-style tabs, restored on restart and reorderable by dragging. Read two
+  documents side by side: an exam and its correction, a book and your notes.
+- **Highlights and notes.** Highlight PDFs and EPUBs in four colors, annotate highlights, keep notes per
   document, and find everything again on the Highlights page.
-- **OCR for scanned PDFs** — optional and fully offline (Tesseract). Recognized text becomes searchable.
-  English, French and Arabic are included; other languages can be installed from a `.traineddata` file.
-- **Bookmarks, reading progress and statistics** — resume where you left off; reading time counts only active
-  reading (idle or background time is excluded).
-- **Appearance Studio** — eleven built-in themes, live customization of colors, fonts, density and effects,
-  local background images, shareable theme files and a validated custom-CSS editor. The reading view has its
-  own themes (light, sepia, dark), independent of the app theme.
+- **OCR for scanned PDFs.** Optional and fully offline (Tesseract). English, French and Arabic are included;
+  other languages can be added from a `.traineddata` file.
+- **Bookmarks, progress and statistics.** Resume where you left off. Reading time counts only active reading.
+- **Appearance Studio.** Eleven themes, live customization, local background images, shareable theme files
+  and a validated custom-CSS editor. The reading view has its own light, sepia and dark themes.
 
-| Split view | Search |
-| --- | --- |
-| ![Two documents side by side](SHELF/docs/screenshots/split-view.png) | ![Search across all documents](SHELF/docs/screenshots/search.png) |
-| **EPUB reader** | **Appearance Studio** |
-| ![EPUB reader](SHELF/docs/screenshots/epub-reader.png) | ![Appearance Studio](SHELF/docs/screenshots/appearance-studio.png) |
-| **Sakura theme** | **Retro Terminal theme** |
-| ![Sakura theme](SHELF/docs/screenshots/theme-sakura.png) | ![Retro Terminal theme](SHELF/docs/screenshots/theme-retro-terminal.png) |
+## Screenshots
 
-*Screenshots show the synthetic sample library generated by `scripts/make-sample-library.mjs`.*
+<table>
+<tr>
+<td align="center"><b>Split view</b><br/><img src="SHELF/docs/screenshots/split-view.png" alt="Two documents side by side" /></td>
+<td align="center"><b>Search everything</b><br/><img src="SHELF/docs/screenshots/search.png" alt="Search across all documents" /></td>
+</tr>
+<tr>
+<td align="center"><b>EPUB reader</b><br/><img src="SHELF/docs/screenshots/epub-reader.png" alt="EPUB reader" /></td>
+<td align="center"><b>Appearance Studio</b><br/><img src="SHELF/docs/screenshots/appearance-studio.png" alt="Appearance Studio" /></td>
+</tr>
+<tr>
+<td align="center"><b>Sakura theme</b><br/><img src="SHELF/docs/screenshots/theme-sakura.png" alt="Sakura theme" /></td>
+<td align="center"><b>Retro Terminal theme</b><br/><img src="SHELF/docs/screenshots/theme-retro-terminal.png" alt="Retro Terminal theme" /></td>
+</tr>
+</table>
+
+<sub>Screenshots show the synthetic sample library generated by <code>scripts/make-sample-library.mjs</code>.</sub>
 
 ## Supported formats
 
 | Format | Read | Search | Highlights | Notes |
-| --- | --- | --- | --- | --- |
-| PDF (`.pdf`) | ✓ | ✓ (OCR for scanned pages) | ✓ | Password-protected PDFs are not supported |
+| --- | :---: | :---: | :---: | --- |
+| PDF (`.pdf`) | ✓ | ✓ + OCR | ✓ | Password-protected PDFs are not supported |
 | EPUB (`.epub`) | ✓ | ✓ | ✓ | DRM-protected books cannot be opened |
 | Word (`.docx`) | ✓ | ✓ | — | Legacy `.doc` is not supported |
 | Markdown (`.md`, `.markdown`) | ✓ | ✓ | — | Remote images are never loaded |
@@ -54,46 +113,69 @@ Everything stays on your computer: no account, no cloud, no telemetry, and no in
 
 ## Privacy
 
-Shelf is local-first by design:
+> **Your files never leave your computer.** Shelf makes no network requests: no telemetry, no update checks,
+> no remote fonts or images.
 
-- Your documents are only ever **read**. Shelf never moves, renames, edits or deletes them — removing a folder
-  or document from Shelf leaves the original file untouched.
-- The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf` on your computer.
-- Shelf makes **no network requests**: no telemetry, no update checks, no remote fonts or images. Every
-  non-local request is blocked by the application itself. OCR language data is bundled or installed from a file
+- Your documents are only ever **read**. Shelf never moves, renames, edits or deletes them. Removing a folder or
+  document from Shelf leaves the original file untouched.
+- The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf`.
+- Every non-local request is blocked by the app itself. OCR language data is bundled or installed from a file
   you choose.
 - Web and email links inside documents are never opened inside Shelf. Clicking one shows the full address and
-  asks before handing it to your browser or mail app (this can be turned off in Settings → Reader). Other kinds
-  of links — `javascript:`, `file:`, app protocols — are refused.
+  asks before handing it to your browser or mail app (can be turned off in Settings → Reader). `javascript:`,
+  `file:` and app-protocol links are refused.
 
 ## Installation
 
-1. Download `Shelf Setup <version>.exe` from the [Releases](../../releases) page.
+1. **[Download the latest `Shelf Setup <version>.exe`](https://github.com/MohamedChebbi123/SHELF/releases/latest)**
 2. Run it. The installer is per-user (no administrator rights needed) and lets you choose the install folder.
 
-> **Note:** the installer is not code-signed yet, so Windows SmartScreen may show "Windows protected your PC".
-> Choose **More info → Run anyway** if you trust the download. You can verify the file against the checksum
-> published with the release.
+> [!NOTE]
+> The installer is not code-signed yet, so Windows SmartScreen may show **"Windows protected your PC"**.
+> Click **More info → Run anyway** if you trust the download.
 
-Uninstalling Shelf (Settings → Apps) removes the application but keeps your library data in `%APPDATA%\Shelf`;
-delete that folder to remove it too.
+- **Requirements:** Windows 10 or 11, 64-bit.
+- **Updating:** installing a newer version over an older one keeps your library, highlights and settings.
+- **Uninstalling** (Settings → Apps) keeps your library data in `%APPDATA%\Shelf`; delete that folder to remove
+  it too.
 
-Requirements: Windows 10 or 11, 64-bit.
+<details>
+<summary><b>Troubleshooting</b></summary>
 
-Installing a newer version over an older one keeps your library, highlights and settings.
-
-### Troubleshooting
+<br/>
 
 If a library scan seems stuck, Shelf records what it was waiting on in
-`%APPDATA%\Shelf\logs\diagnostics.log` (local only — nothing is sent anywhere). Attaching that file to a bug
-report helps a lot; it contains file paths from your library, so review it first.
+`%APPDATA%\Shelf\logs\diagnostics.log` (local only; nothing is sent anywhere). Attaching that file to a bug
+report helps a lot. It contains file paths from your library, so review it first.
+
+</details>
+
+## Known limitations
+
+- Windows only (built and tested on Windows 10/11 x64).
+- The installer is unsigned (SmartScreen warning on first run).
+- Highlights work in PDF and EPUB only, and a PDF highlight must stay within one page. Scanned pages are
+  searchable after OCR but cannot be highlighted.
+- Links inside PDF files are not clickable (the outline panel handles table-of-contents navigation).
+- Password-protected PDFs, DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
+- Files with identical content at different paths are imported as separate documents.
+- Arabic search matches attached articles and prepositions, but there is no full morphological stemming.
+- Reading statistics do not count "pages read" for EPUB books (pagination depends on the window size).
 
 ## Development
 
+<details>
+<summary><b>Build from source</b></summary>
+
+<br/>
+
 Requirements: Windows, [Node.js](https://nodejs.org) 22 or newer (CI uses Node 24) and npm. No C++ toolchain
-is needed — the native modules (`better-sqlite3`, `@napi-rs/canvas`) ship prebuilt binaries.
+is needed: the native modules (`better-sqlite3`, `@napi-rs/canvas`) ship prebuilt binaries.
+
+The app lives in the [`SHELF/`](SHELF) folder:
 
 ```bash
+cd SHELF
 npm ci               # install dependencies
 npm run dev          # start Shelf with hot reload (F12 opens DevTools in development builds)
 npm run typecheck    # TypeScript checks (main process + renderer)
@@ -116,7 +198,12 @@ node scripts/make-test-epubs.mjs test-epubs                       # valid, malfo
 node scripts/make-test-pdfs.mjs test-pdfs                         # scanned, mixed, empty and corrupted PDFs
 ```
 
-### Tests
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
+
+<br/>
 
 - `npm test` runs the unit tests in `tests/` with Node's built-in test runner: database migrations and
   integrity, search parsing (including Arabic), text decoding, theme import sanitization and the custom-CSS
@@ -134,7 +221,12 @@ node scripts/make-test-pdfs.mjs test-pdfs                         # scanned, mix
   command-line flags (e.g. `--safe-mode`), and `SHELF_TEST_STALL_ONCE=<file>` makes the indexer stall once to
   exercise its watchdog.
 
-### Project structure
+</details>
+
+<details>
+<summary><b>Project structure</b></summary>
+
+<br/>
 
 ```
 electron/
@@ -155,7 +247,12 @@ tests/                  unit tests (node --test)
 scripts/                sample-data generators, the Playwright driver, icon and license-notice generators
 ```
 
-### Architecture notes
+</details>
+
+<details>
+<summary><b>Architecture notes</b></summary>
+
+<br/>
 
 - **Data.** One SQLite database (WAL mode) with an FTS5 index over page text. Schema changes are numbered
   migrations; before upgrading, the database is copied to `shelf.db.v<N>.bak` and each migration commits only
@@ -166,25 +263,21 @@ scripts/                sample-data generators, the Playwright driver, icon and 
   `data-shelf="…"` hooks for themes and custom CSS.
 - **Security.** See [SECURITY.md](SECURITY.md) for the security model and how to report vulnerabilities.
 
-## Known limitations
-
-- Windows only (the app is built and tested on Windows 10/11 x64).
-- The installer is unsigned (SmartScreen warning on first run).
-- Highlights are available in PDF and EPUB only, and a PDF highlight must stay within one page. Scanned pages
-  are searchable after OCR but cannot be highlighted.
-- Links inside PDF files are not clickable (PDF table-of-contents navigation works through the outline panel).
-- Password-protected PDFs, DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
-- Files with identical content at different paths are imported as separate documents (duplicates are detected
-  by path, not by content).
-- Arabic search matches attached articles and prepositions, but there is no full morphological stemming.
-- Reading statistics do not count "pages read" for EPUB books (pagination depends on the window size).
+</details>
 
 ## Contributing
 
-Contributions are welcome — please read [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: see
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. For security issues, see
 [SECURITY.md](SECURITY.md).
+
+If you find Shelf useful, **star the repo**. It helps other people discover it.
 
 ## License
 
 Shelf is released under the [MIT License](LICENSE). Third-party components and their licenses are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+<div align="center">
+<br/>
+<sub>Made for people with too many PDFs.</sub>
+</div>
