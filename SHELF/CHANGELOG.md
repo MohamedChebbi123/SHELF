@@ -37,6 +37,9 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
   interface language instead of always in English.
 - Dates in the reading statistics chart and counts in the sidebar, statistics and Details follow the interface
   language.
+- Windows file associations are registered under Shelf's own names (`Shelf.PDF`, `Shelf.EPUB`…) instead of
+  generic ones (`PDF document`…), so installing or uninstalling Shelf can no longer overwrite or remove another
+  program's registration that happens to use the same generic name.
 
 ## 0.4.0
 

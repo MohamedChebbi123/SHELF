@@ -93,21 +93,21 @@
     "fileAssociations": [
       {
         "ext": "pdf",
-        "name": "PDF document",
+        "name": "Shelf.PDF",
         "description": "PDF document",
         "mimeType": "application/pdf",
         "role": "Viewer"
       },
       {
         "ext": "epub",
-        "name": "EPUB book",
+        "name": "Shelf.EPUB",
         "description": "EPUB book",
         "mimeType": "application/epub+zip",
         "role": "Viewer"
       },
       {
         "ext": "docx",
-        "name": "Word document",
+        "name": "Shelf.DOCX",
         "description": "Word document",
         "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "role": "Viewer"
@@ -117,14 +117,14 @@
           "md",
           "markdown"
         ],
-        "name": "Markdown document",
+        "name": "Shelf.Markdown",
         "description": "Markdown document",
         "mimeType": "text/markdown",
         "role": "Viewer"
       },
       {
         "ext": "txt",
-        "name": "Text document",
+        "name": "Shelf.Text",
         "description": "Text document",
         "mimeType": "text/plain",
         "role": "Viewer"
