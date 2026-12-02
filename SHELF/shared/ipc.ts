@@ -1,0 +1,178 @@
+// The complete, explicit IPC contract. The preload script only forwards channels listed here.
+import type { AppearanceState } from './appearance'
+import type {
+  AppInfo,
+  Bookmark,
+  Collection,
+  DocContent,
+  DocumentNote,
+  Highlight,
+  HighlightColor,
+  HighlightQuery,
+  HighlightWithDoc,
+  OcrJob,
+  OcrLanguage,
+  ReadingSessionInput,
+  ReadingStats,
+  DocumentDetails,
+  DocumentQuery,
+  DocumentRecord,
+  FolderRecord,
+  LibraryChange,
+  ReadingProgress,
+  ScanProgress,
+  SearchQuery,
+  SearchResponse,
+  SessionState,
+  Settings,
+  StorageStats,
+  SubfolderEntry,
+  Tag
+} from './types'
+
+export interface InvokeMap {
+  'app:info': () => AppInfo
+  'app:stats': () => StorageStats
+  'app:titlebar': (colors: { color: string; symbolColor: string }) => void
+  'app:fullscreen': (value?: boolean) => boolean
+  'app:zoom': (factor: number) => void
+
+  'appearance:get': () => AppearanceState
+  'appearance:set': (state: AppearanceState) => AppearanceState
+  'appearance:pickBackground': () => string | null
+  'appearance:exportFile': (kind: 'css' | 'theme', name: string, content: string) => boolean
+  'appearance:importFile': (kind: 'css' | 'theme') => string | null
+
+  'settings:get': () => Settings
+  'settings:set': (patch: Partial<Settings>) => Settings
+  'session:get': () => SessionState | null
+  'session:set': (session: SessionState) => void
+
+  'folders:list': () => FolderRecord[]
+  'folders:pick': () => FolderRecord | null
+  'folders:add': (path: string) => FolderRecord
+  'folders:remove': (id: number) => void
+  'folders:refresh': (id: number) => void
+  'folders:refreshAll': () => void
+  'folders:tree': (id: number) => string[]
+  'folders:children': (id: number, dir: string) => SubfolderEntry[]
+  'folders:open': (id: number) => void
+
+  'scan:cancel': () => void
+  'scan:status': () => ScanProgress
+
+  'docs:query': (query: DocumentQuery) => DocumentRecord[]
+  'docs:get': (ids: number[]) => DocumentRecord[]
+  'docs:details': (id: number) => DocumentDetails
+  'docs:favorite': (ids: number[], value: boolean) => void
+  'docs:remove': (ids: number[]) => void
+  'docs:reindex': (ids: number[]) => void
+  'docs:reindexAll': () => void
+  'docs:opened': (id: number) => void
+  'docs:relink': (id: number) => DocumentRecord | null
+  'docs:openExternal': (id: number) => void
+  'docs:showInFolder': (id: number) => void
+  'docs:copyPath': (ids: number[]) => void
+  'docs:pickFiles': () => DocumentRecord[]
+  'docs:addFiles': (paths: string[]) => DocumentRecord[]
+  'docs:pdfData': (id: number) => Uint8Array
+  'docs:content': (id: number) => DocContent
+  'docs:epubData': (id: number) => Uint8Array
+
+  'progress:get': (id: number) => ReadingProgress | null
+  'progress:clearAll': () => void
+  'history:clearRecent': () => void
+
+  'bookmarks:list': (docId: number) => Bookmark[]
+  'bookmarks:add': (b: { documentId: number; page: number | null; position: number | null; location?: string | null; label: string }) => Bookmark
+  'bookmarks:rename': (id: number, label: string) => void
+  'bookmarks:remove': (id: number) => void
+
+  'tags:list': () => Tag[]
+  'tags:create': (name: string, color: string | null) => Tag
+  'tags:update': (id: number, patch: { name?: string; color?: string | null }) => void
+  'tags:delete': (id: number) => void
+  'tags:assign': (docIds: number[], tagId: number, value: boolean) => void
+
+  'collections:list': () => Collection[]
+  'collections:create': (name: string) => Collection
+  'collections:rename': (id: number, name: string) => void
+  'collections:delete': (id: number) => void
+  'collections:add': (id: number, docIds: number[]) => void
+  'collections:removeDocs': (id: number, docIds: number[]) => void
+  'collections:ofDocs': (docIds: number[]) => number[]
+
+  'highlights:list': (docId: number) => Highlight[]
+  'highlights:query': (q: HighlightQuery) => HighlightWithDoc[]
+  'highlights:add': (h: { documentId: number; page: number | null; location: string; text: string; color: HighlightColor; note?: string }) => Highlight
+  'highlights:update': (id: number, patch: { color?: HighlightColor; note?: string }) => Highlight
+  'highlights:remove': (id: number) => void
+
+  'notes:list': (docId: number) => DocumentNote[]
+  'notes:add': (docId: number, body: string) => DocumentNote
+  'notes:update': (id: number, body: string) => DocumentNote
+  'notes:remove': (id: number) => void
+
+  'ocr:languages': () => OcrLanguage[]
+  'ocr:installLanguage': () => OcrLanguage | null
+  'ocr:start': (docId: number, language: string) => OcrJob
+  'ocr:cancel': (docId: number) => void
+  'ocr:status': (docId: number) => OcrJob | null
+  'ocr:pageTexts': (docId: number) => Array<{ page: number; text: string }>
+
+  'stats:get': () => ReadingStats
+  'stats:clear': () => void
+
+  'search:query': (q: SearchQuery) => SearchResponse
+  'search:rebuild': () => void
+}
+
+/** Fire-and-forget messages (renderer → main), used where a reply is unnecessary. */
+export interface SendMap {
+  'progress:save': (p: { documentId: number; page: number | null; scroll: number; percent: number; location?: string | null }) => void
+  'stats:session': (s: ReadingSessionInput) => void
+}
+
+/** Events pushed from main → renderer. */
+export interface EventMap {
+  'scan:progress': ScanProgress
+  'library:changed': LibraryChange
+  'app:fullscreen': boolean
+  'app:toast': { kind: 'info' | 'error' | 'success'; message: string }
+  'ocr:progress': OcrJob
+}
+
+export type InvokeChannel = keyof InvokeMap
+export type SendChannel = keyof SendMap
+export type EventChannel = keyof EventMap
+
+export const INVOKE_CHANNELS: InvokeChannel[] = [
+  'app:info', 'app:stats', 'app:titlebar', 'app:fullscreen', 'app:zoom',
+  'appearance:get', 'appearance:set', 'appearance:pickBackground', 'appearance:exportFile', 'appearance:importFile',
+  'settings:get', 'settings:set', 'session:get', 'session:set',
+  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open',
+  'scan:cancel', 'scan:status',
+  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
+  'docs:relink', 'docs:openExternal', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
+  'docs:pdfData', 'docs:content', 'docs:epubData',
+  'progress:get', 'progress:clearAll', 'history:clearRecent',
+  'bookmarks:list', 'bookmarks:add', 'bookmarks:rename', 'bookmarks:remove',
+  'tags:list', 'tags:create', 'tags:update', 'tags:delete', 'tags:assign',
+  'collections:list', 'collections:create', 'collections:rename', 'collections:delete', 'collections:add', 'collections:removeDocs', 'collections:ofDocs',
+  'highlights:list', 'highlights:query', 'highlights:add', 'highlights:update', 'highlights:remove',
+  'notes:list', 'notes:add', 'notes:update', 'notes:remove',
+  'ocr:languages', 'ocr:installLanguage', 'ocr:start', 'ocr:cancel', 'ocr:status', 'ocr:pageTexts',
+  'stats:get', 'stats:clear',
+  'search:query', 'search:rebuild'
+]
+export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
+export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress']
+
+export interface ShelfBridge {
+  invoke<K extends InvokeChannel>(channel: K, ...args: Parameters<InvokeMap[K]>): Promise<ReturnType<InvokeMap[K]>>
+  send<K extends SendChannel>(channel: K, ...args: Parameters<SendMap[K]>): void
+  on<K extends EventChannel>(channel: K, listener: (payload: EventMap[K]) => void): () => void
+  /** Resolves the absolute path of a dropped File (Electron webUtils). */
+  pathForFile(file: File): string
+  platform: string
+}

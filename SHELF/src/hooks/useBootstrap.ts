@@ -1,0 +1,60 @@
+import { useEffect } from 'react'
+import { api, errorMessage } from '@/lib/api'
+import { useApp } from '@/stores/app'
+import { useAppearance } from '@/stores/appearance'
+import { useLibrary } from '@/stores/library'
+import { startSessionPersistence, useTabs } from '@/stores/tabs'
+import { toast, useUi } from '@/stores/ui'
+
+/** Loads initial state, restores the previous session and keeps stores in sync with main-process events. */
+export function useBootstrap(): void {
+  useEffect(() => {
+    let disposed = false
+    const offs: Array<() => void> = []
+
+    void (async () => {
+      try {
+        await Promise.all([useApp.getState().init(), useAppearance.getState().load()])
+        const { settings } = useApp.getState()
+        useLibrary.getState().initPrefs(settings.defaultView, settings.defaultSort)
+        await useLibrary.getState().refresh()
+        if (settings.restoreTabs) {
+          const session = await api('session:get')
+          if (session && session.tabs.length) {
+            const docs = await api('docs:get', session.tabs.map((t) => t.docId))
+            useLibrary.getState().remember(docs)
+            const alive = new Set(docs.map((d) => d.id))
+            useTabs.getState().restore({ ...session, tabs: session.tabs.filter((t) => alive.has(t.docId)) })
+          }
+        }
+      } catch (e) {
+        toast.error(`Shelf failed to load its library: ${errorMessage(e)}`)
+      }
+      if (!disposed) offs.push(startSessionPersistence())
+    })()
+
+    offs.push(
+      window.shelf.on('scan:progress', (p) => useApp.getState().setScan(p)),
+      window.shelf.on('app:fullscreen', (v) => {
+        useApp.getState().setFullscreen(v)
+        if (!v) useUi.getState().setFocusMode(false)
+      }),
+      window.shelf.on('app:toast', (t) => useUi.getState().toast(t.kind, t.message)),
+      window.shelf.on('library:changed', ({ scope }) => {
+        const app = useApp.getState()
+        if (scope.includes('documents')) {
+          void useLibrary.getState().refresh()
+          const open = useTabs.getState().tabs.map((t) => t.docId)
+          if (open.length) void useLibrary.getState().ensureDocs(open)
+        }
+        if (scope.includes('folders') || scope.includes('documents')) void app.loadFolders()
+        if (scope.includes('tags')) void app.loadTags()
+        if (scope.includes('collections')) void app.loadCollections()
+      })
+    )
+    return () => {
+      disposed = true
+      offs.forEach((f) => f())
+    }
+  }, [])
+}

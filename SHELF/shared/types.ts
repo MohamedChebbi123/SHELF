@@ -1,0 +1,408 @@
+// Types shared between the Electron main process and the React renderer.
+
+export type DocType = 'pdf' | 'docx' | 'txt' | 'md' | 'epub'
+export const DOC_TYPES: DocType[] = ['pdf', 'epub', 'docx', 'txt', 'md']
+export const DOC_TYPE_LABEL: Record<DocType, string> = {
+  pdf: 'PDF',
+  epub: 'EPUB',
+  docx: 'Word',
+  txt: 'Text',
+  md: 'Markdown'
+}
+
+export type IndexStatus = 'pending' | 'indexed' | 'empty' | 'failed' | 'skipped'
+
+export interface DocumentRecord {
+  id: number
+  folderId: number | null
+  folderName: string | null
+  path: string
+  /** Directory of the file relative to its library folder ('' when at the root). */
+  relDir: string
+  name: string
+  title: string | null
+  /** EPUB metadata (null for other formats or when absent). */
+  author: string | null
+  language: string | null
+  publisher: string | null
+  type: DocType
+  size: number
+  createdAt: number | null
+  modifiedAt: number
+  addedAt: number
+  lastOpenedAt: number | null
+  /** Set when the reader reached the end during an active reading session. */
+  completedAt: number | null
+  /** PDF pages or EPUB chapters. */
+  pageCount: number | null
+  favorite: boolean
+  missing: boolean
+  indexStatus: IndexStatus
+  indexError: string | null
+  /** Cache-busting token for the thumbnail, null when none exists. */
+  thumb: number | null
+  /** Reading progress 0..1, null when never opened. */
+  progress: number | null
+  tagIds: number[]
+}
+
+export interface FolderRecord {
+  id: number
+  path: string
+  name: string
+  addedAt: number
+  lastScannedAt: number | null
+  missing: boolean
+  docCount: number
+}
+
+/** An immediate subfolder while browsing a library folder. */
+export interface SubfolderEntry {
+  name: string
+  /** Path relative to the library folder, '/'-separated. */
+  path: string
+  /** Documents in this subfolder and everything below it. */
+  docCount: number
+}
+
+export interface Tag {
+  id: number
+  name: string
+  color: string | null
+  count: number
+}
+
+export interface Collection {
+  id: number
+  name: string
+  createdAt: number
+  count: number
+}
+
+export interface Bookmark {
+  id: number
+  documentId: number
+  page: number | null
+  position: number | null
+  /** EPUB CFI. */
+  location: string | null
+  label: string
+  createdAt: number
+}
+
+export type HighlightColor = 'yellow' | 'blue' | 'green' | 'pink'
+export const HIGHLIGHT_COLORS: HighlightColor[] = ['yellow', 'blue', 'green', 'pink']
+export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
+  yellow: '#f5d547',
+  blue: '#6aa8f7',
+  green: '#6cc78a',
+  pink: '#f28bb3'
+}
+
+/** PDF text anchor: character offsets in the page text (zoom-independent) plus the quoted text for fallback matching. */
+export interface PdfAnchor {
+  start: number
+  end: number
+  prefix: string
+  suffix: string
+}
+
+export interface Highlight {
+  id: number
+  documentId: number
+  /** PDF page or EPUB chapter (1-based). */
+  page: number | null
+  /** PDF: JSON-encoded PdfAnchor · EPUB: CFI range. */
+  location: string
+  text: string
+  color: HighlightColor
+  note: string
+  createdAt: number
+  updatedAt: number
+}
+
+export interface HighlightWithDoc extends Highlight {
+  docName: string
+  docTitle: string | null
+  docType: DocType
+  docMissing: boolean
+}
+
+export interface HighlightQuery {
+  text?: string
+  documentId?: number | null
+  colors?: HighlightColor[]
+  since?: number | null
+}
+
+export interface DocumentNote {
+  id: number
+  documentId: number
+  body: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type OcrStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface OcrJob {
+  documentId: number
+  status: OcrStatus
+  language: string
+  pagesTotal: number
+  pagesDone: number
+  error: string | null
+  updatedAt: number
+}
+
+export interface OcrLanguage {
+  code: string
+  name: string
+  bundled: boolean
+}
+
+export interface ReadingSessionInput {
+  sessionKey: string
+  documentId: number
+  startedAt: number
+  endedAt: number
+  activeMs: number
+  pagesRead: number
+  startPercent: number | null
+  endPercent: number | null
+}
+
+export interface ReadingStats {
+  totalActiveMs: number
+  sessions: number
+  documentsRead: number
+  documentsOpened: number
+  pagesRead: number
+  completed: number
+  /** Last 30 days, oldest first: active minutes per local day. */
+  daily: Array<{ day: string; minutes: number }>
+  topDocuments: Array<{ id: number; name: string; title: string | null; type: DocType; activeMs: number; percent: number | null }>
+  recent: Array<{ documentId: number | null; name: string; type: DocType; startedAt: number; activeMs: number; pagesRead: number }>
+  streakDays: number
+}
+
+export interface ReadingProgress {
+  documentId: number
+  page: number | null
+  /** PDF: offset inside the current page (0..1). Flow documents: scroll fraction (0..1). */
+  scroll: number
+  percent: number
+  /** EPUB CFI of the last position. */
+  location: string | null
+  updatedAt: number
+}
+
+export type SortKey = 'name-asc' | 'name-desc' | 'added' | 'opened' | 'modified' | 'size'
+export type NavKey = 'all' | 'recent' | 'favorites' | 'reading' | 'missing'
+
+export interface DocumentQuery {
+  nav: NavKey
+  types?: DocType[]
+  folderId?: number | null
+  /** Relative subdirectory inside folderId (prefix match, or exact match with dirExact). */
+  dir?: string | null
+  /** Only documents directly inside `dir` (folder browsing), not in its subfolders. */
+  dirExact?: boolean
+  tagIds?: number[]
+  collectionId?: number | null
+  favoritesOnly?: boolean
+  text?: string
+  sort: SortKey
+}
+
+export interface DocumentDetails {
+  document: DocumentRecord
+  tags: Tag[]
+  collections: Collection[]
+  progress: ReadingProgress | null
+  textLength: number
+  /** Pages with natively extracted text / with OCR text (PDF only). */
+  textPages: number
+  ocrPages: number
+  ocr: OcrJob | null
+}
+
+export interface SearchQuery {
+  q: string
+  types?: DocType[]
+  folderId?: number | null
+  tagIds?: number[]
+  limit?: number
+}
+
+export interface SearchHit {
+  document: DocumentRecord
+  nameMatch: boolean
+  /** Snippet with matched ranges delimited by \u0002 ... \u0003. */
+  snippet: string | null
+  /** 1-based PDF page or EPUB chapter of the best content match. */
+  page: number | null
+  matchCount: number
+  /** True when the best match comes from OCR-recognized text. */
+  ocr: boolean
+}
+
+export interface SearchResponse {
+  hits: SearchHit[]
+  tookMs: number
+  error?: string
+}
+
+export type ScanPhase = 'idle' | 'scanning' | 'indexing' | 'cancelling'
+
+export interface ScanProgress {
+  phase: ScanPhase
+  currentFolder: string | null
+  currentFile: string | null
+  operation: string
+  discovered: number
+  processed: number
+  skipped: number
+  failed: number
+  /** Indexing queue progress. */
+  indexTotal: number
+  indexDone: number
+}
+
+export type ThemeMode = 'dark' | 'light' | 'system'
+export type AccentColor = 'amber' | 'blue' | 'green' | 'rose' | 'violet' | 'slate'
+export type ViewMode = 'grid' | 'list'
+export type PdfMode = 'continuous' | 'single'
+export type TextTheme = 'default' | 'sepia' | 'paper'
+export type ReaderFont = 'theme' | 'book' | 'sans' | 'serif' | 'mono'
+export type ReaderTheme = 'follow' | 'light' | 'sepia' | 'dark'
+export type PdfPageTone = 'original' | 'warm' | 'dark'
+export type PdfCanvas = 'theme' | 'light' | 'gray' | 'dark'
+export type EpubTheme = 'auto' | 'light' | 'dark' | 'sepia'
+export type EpubFlow = 'paginated' | 'scrolled'
+export type ZoomPreset = 'fit-width' | 'fit-page' | 'actual'
+
+export interface Settings {
+  theme: ThemeMode
+  accent: AccentColor
+  defaultView: ViewMode
+  defaultSort: SortKey
+  autoRefresh: boolean
+  restoreTabs: boolean
+  rememberPosition: boolean
+  /** Ask before opening a web link from a document in the browser. */
+  confirmExternalLinks: boolean
+  readerZoom: ZoomPreset
+  readerFontSize: number
+  readerWidth: number
+  readerLineHeight: number
+  readerTextTheme: TextTheme
+  readerFont: ReaderFont
+  /** Reader appearance, independent of the application theme. */
+  readerTheme: ReaderTheme
+  readerParagraphSpacing: number
+  readerAlign: 'left' | 'justify'
+  pdfPageTone: PdfPageTone
+  pdfCanvas: PdfCanvas
+  pdfMode: PdfMode
+  epubTheme: EpubTheme
+  epubFlow: EpubFlow
+  ocrLanguage: string
+  sidebarCollapsed: boolean
+  sidebarWidth: number
+  recentSearches: string[]
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'dark',
+  accent: 'amber',
+  defaultView: 'grid',
+  defaultSort: 'added',
+  autoRefresh: true,
+  restoreTabs: true,
+  rememberPosition: true,
+  confirmExternalLinks: true,
+  readerZoom: 'fit-width',
+  readerFontSize: 17,
+  readerWidth: 720,
+  readerLineHeight: 1.7,
+  readerTextTheme: 'default',
+  readerFont: 'theme',
+  readerTheme: 'follow',
+  readerParagraphSpacing: 1,
+  readerAlign: 'left',
+  pdfPageTone: 'original',
+  pdfCanvas: 'theme',
+  pdfMode: 'continuous',
+  epubTheme: 'auto',
+  epubFlow: 'paginated',
+  ocrLanguage: 'eng',
+  sidebarCollapsed: false,
+  sidebarWidth: 248,
+  recentSearches: []
+}
+
+export interface TabState {
+  page?: number
+  scroll?: number
+  zoom?: number | ZoomPreset
+  mode?: PdfMode
+  /** EPUB CFI. */
+  location?: string
+}
+
+export interface PersistedTab {
+  id: string
+  docId: number
+  state: TabState
+}
+
+export type SplitSide = 'left' | 'right'
+
+/** Two tabs shown side by side; a null side shows a document picker. */
+export interface SplitState {
+  left: string | null
+  right: string | null
+  /** Width of the left pane as a fraction of the reading area (0.2–0.8). */
+  ratio: number
+}
+
+export interface SessionState {
+  tabs: PersistedTab[]
+  activeTabId: string | null
+  split?: SplitState | null
+}
+
+export interface AppInfo {
+  name: string
+  version: string
+  electron: string
+  chrome: string
+  node: string
+  dbPath: string
+  userData: string
+  /** Started with --safe-mode: custom CSS and customizations are not applied. */
+  safeMode: boolean
+}
+
+export interface StorageStats {
+  documents: number
+  folders: number
+  textBytes: number
+  dbBytes: number
+  thumbBytes: number
+  missing: number
+  failed: number
+}
+
+export type DocContent =
+  | { kind: 'html'; html: string; warnings: string[] }
+  | { kind: 'text'; text: string; encoding: string }
+  | { kind: 'markdown'; text: string }
+
+export interface LibraryChange {
+  /** What changed — renderer refetches the relevant data. */
+  scope: Array<'documents' | 'folders' | 'tags' | 'collections' | 'bookmarks' | 'highlights' | 'notes'>
+}
+
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string }

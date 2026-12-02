@@ -1,0 +1,491 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ------------------------------------------------------------------ Design tokens
+   Base --shelf-* tokens are written to :root by the theme runtime (src/themes/engine/runtime.ts) from the
+   active preset + user customizations. The values below are the Classic (dark) defaults for the first paint.
+   Everything else is derived here, so customizing one token updates all of its shades. */
+:root {
+  --shelf-background: #141416;
+  --shelf-background-secondary: #141416;
+  --shelf-titlebar: #141416;
+  --shelf-titlebar-text: #a1a1aa;
+  --shelf-sidebar: #19191c;
+  --shelf-sidebar-text: #ececef;
+  --shelf-surface: #1c1c20;
+  --shelf-surface-elevated: #202024;
+  --shelf-card: #1c1c20;
+  --shelf-border: rgb(255 255 255 / 0.065);
+  --shelf-text: #ececef;
+  --shelf-text-secondary: #a1a1aa;
+  --shelf-muted: #6d6d75;
+  --shelf-accent: #d9a55a;
+  --shelf-accent-hover: #e3b46f;
+  --shelf-accent-foreground: #1a1206;
+  --shelf-accent-2: #8f7ae6;
+  --shelf-success: #6cbf86;
+  --shelf-warning: #e0a84f;
+  --shelf-danger: #e5675f;
+  --shelf-font-interface: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --shelf-font-heading: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --shelf-font-reading: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --shelf-font-serif: 'Iowan Old Style', Charter, Cambria, Georgia, serif;
+  --shelf-font-mono: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  --shelf-heading-scale: 1;
+  --shelf-weight: 400;
+  --shelf-reading-weight: 400;
+  --shelf-density: 1;
+  --shelf-radius: 6px;
+  --shelf-card-gap: 20px;
+  --shelf-spacing: 1;
+  --shelf-shadow: 1;
+  --shelf-shadow-color: 0 0 0;
+  --shelf-blur: 0px;
+  --shelf-surface-alpha: 1;
+  --shelf-gradient: 1;
+  --shelf-glow: 1;
+  --shelf-motion: 1;
+  --shelf-backdrop: none;
+  --shelf-reader-bg: #141416;
+  --shelf-reader-fg: #ececef;
+  --shelf-reader-muted: #a1a1aa;
+  --shelf-reader-border: rgb(255 255 255 / 0.12);
+  --shelf-reader-code: #232328;
+  --shelf-reader-link: #e3b46f;
+  --shelf-reader-canvas: #0f0f11;
+
+}
+/* Derived tokens are recomputed on every theme root (the app and each gallery preview). */
+:root,
+[data-theme] {
+  /* Derived — never set directly. */
+  --shelf-alpha-pct: calc(var(--shelf-surface-alpha) * 100%);
+  --shelf-panel: color-mix(in srgb, var(--shelf-background) var(--shelf-alpha-pct), transparent);
+  --shelf-sidebar-bg: color-mix(in srgb, var(--shelf-sidebar) var(--shelf-alpha-pct), transparent);
+  --shelf-titlebar-bg: color-mix(in srgb, var(--shelf-titlebar) var(--shelf-alpha-pct), transparent);
+  --shelf-surface-bg: color-mix(in srgb, var(--shelf-surface) calc(var(--shelf-surface-alpha) * 50% + 50%), transparent);
+  --shelf-card-bg: color-mix(in srgb, var(--shelf-card) calc(var(--shelf-surface-alpha) * 40% + 60%), transparent);
+  --shelf-surface-2: color-mix(in srgb, var(--shelf-text) 6%, var(--shelf-surface));
+  --shelf-surface-3: color-mix(in srgb, var(--shelf-text) 11%, var(--shelf-surface));
+  --shelf-hover: color-mix(in srgb, var(--shelf-text) 6%, transparent);
+  --shelf-active: color-mix(in srgb, var(--shelf-text) 10%, transparent);
+  --shelf-border-strong: color-mix(in srgb, var(--shelf-text) 12%, var(--shelf-border));
+  --shelf-accent-soft: color-mix(in srgb, var(--shelf-accent) 16%, transparent);
+  --shelf-sidebar-muted: color-mix(in srgb, var(--shelf-sidebar-text) 76%, var(--shelf-sidebar));
+  --shelf-sidebar-hover: color-mix(in srgb, var(--shelf-sidebar-text) 8%, transparent);
+  --shelf-sidebar-active: color-mix(in srgb, var(--shelf-sidebar-text) 13%, transparent);
+  --shelf-radius-xs: calc(var(--shelf-radius) * 0.4);
+  --shelf-radius-sm: calc(var(--shelf-radius) * 0.65);
+  --shelf-radius-md: var(--shelf-radius);
+  --shelf-radius-lg: calc(var(--shelf-radius) * 1.4);
+  --shelf-radius-xl: calc(var(--shelf-radius) * 1.9);
+  --shelf-shadow-sm: 0 1px 2px rgb(var(--shelf-shadow-color) / calc(0.12 * var(--shelf-shadow)));
+  --shelf-shadow-md: 0 1px 2px rgb(var(--shelf-shadow-color) / calc(0.1 * var(--shelf-shadow))),
+    0 6px 18px -6px rgb(var(--shelf-shadow-color) / calc(0.22 * var(--shelf-shadow)));
+  --shelf-shadow-lg: 0 1px 3px rgb(var(--shelf-shadow-color) / calc(0.18 * var(--shelf-shadow))),
+    0 14px 36px -10px rgb(var(--shelf-shadow-color) / calc(0.42 * var(--shelf-shadow)));
+  --shelf-scrollbar: color-mix(in srgb, var(--shelf-text) 18%, transparent);
+
+  /* Aliases kept for the rest of this stylesheet and older components. */
+  --bg: var(--shelf-panel);
+  --bg-elevated: var(--shelf-surface-elevated);
+  --surface: var(--shelf-surface);
+  --surface-2: var(--shelf-surface-2);
+  --surface-3: var(--shelf-surface-3);
+  --border: var(--shelf-border);
+  --fg: var(--shelf-text);
+  --fg-muted: var(--shelf-text-secondary);
+  --fg-subtle: var(--shelf-muted);
+  --accent: var(--shelf-accent);
+  --accent-strong: var(--shelf-accent-hover);
+  --scrollbar: var(--shelf-scrollbar);
+  --reader-canvas: var(--shelf-reader-canvas);
+  --page-shadow: 0 1px 3px rgb(0 0 0 / 0.25), 0 6px 20px -8px rgb(0 0 0 / 0.35);
+  --chart-bar: var(--shelf-accent);
+  color-scheme: dark;
+}
+:root[data-mode='light'] {
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --shelf-motion: 0 !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--shelf-panel);
+  --color-bg-solid: var(--shelf-background);
+  --color-bg-secondary: var(--shelf-background-secondary);
+  --color-sidebar: var(--shelf-sidebar-bg);
+  --color-sidebar-fg: var(--shelf-sidebar-text);
+  --color-titlebar: var(--shelf-titlebar-bg);
+  --color-titlebar-fg: var(--shelf-titlebar-text);
+  --color-elevated: var(--shelf-surface-elevated);
+  --color-surface: var(--shelf-surface-bg);
+  --color-card: var(--shelf-card-bg);
+  --color-surface-2: var(--shelf-surface-2);
+  --color-surface-3: var(--shelf-surface-3);
+  --color-hover: var(--shelf-hover);
+  --color-active: var(--shelf-active);
+  --color-line: var(--shelf-border);
+  --color-line-strong: var(--shelf-border-strong);
+  --color-fg: var(--shelf-text);
+  --color-muted: var(--shelf-text-secondary);
+  --color-subtle: var(--shelf-muted);
+  --color-accent: var(--shelf-accent);
+  --color-accent-strong: var(--shelf-accent-hover);
+  --color-accent-fg: var(--shelf-accent-foreground);
+  --color-accent-soft: var(--shelf-accent-soft);
+  --color-danger: var(--shelf-danger);
+  --color-success: var(--shelf-success);
+  --color-warning: var(--shelf-warning);
+  --shadow-pop: var(--shelf-shadow-lg);
+  --shadow-sm: var(--shelf-shadow-sm);
+  --shadow-md: var(--shelf-shadow-md);
+  --radius-xs: var(--shelf-radius-xs);
+  --radius-sm: var(--shelf-radius-sm);
+  --radius-md: var(--shelf-radius-md);
+  --radius-lg: var(--shelf-radius-lg);
+  --radius-xl: var(--shelf-radius-xl);
+  --radius-2xl: calc(var(--shelf-radius) * 2.4);
+  --font-sans: var(--shelf-font-interface);
+  --font-display: var(--shelf-font-heading);
+  --font-serif: var(--shelf-font-serif);
+  --font-mono: var(--shelf-font-mono);
+  --text-2xs: 0.6875rem;
+  --animate-fade-in: fade-in calc(140ms * var(--shelf-motion)) ease-out;
+  --animate-pop-in: pop-in calc(150ms * var(--shelf-motion)) cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  --animate-slide-up: slide-up calc(180ms * var(--shelf-motion)) cubic-bezier(0.2, 0.9, 0.3, 1);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+}
+
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes pop-in { from { opacity: 0; transform: translateY(4px) scale(0.98) } to { opacity: 1; transform: none } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+@keyframes shimmer { from { background-position: -200% 0 } to { background-position: 200% 0 } }
+
+/* ------------------------------------------------------------------ Base */
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--shelf-background);
+  color: var(--shelf-text);
+  font-family: var(--shelf-font-interface);
+  font-weight: var(--shelf-weight);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+/* Theme-wide structural hooks (unlayered, so they win over utility classes). */
+[data-shelf='page-title'] {
+  font-family: var(--shelf-font-heading);
+  font-size: calc(22px * var(--shelf-heading-scale));
+}
+[data-shelf='nav-item'] {
+  height: calc(30px * var(--shelf-density));
+}
+[data-shelf='sidebar'],
+[data-shelf='titlebar'] {
+  -webkit-backdrop-filter: blur(var(--shelf-blur));
+  backdrop-filter: blur(var(--shelf-blur));
+}
+[data-shelf='page-header'] {
+  padding-inline: calc(24px * var(--shelf-spacing));
+  padding-top: calc(20px * var(--shelf-spacing));
+}
+[data-shelf='sidebar'] {
+  color: var(--shelf-sidebar-text);
+}
+[data-shelf='sidebar'] [data-shelf='nav-item'] {
+  color: var(--shelf-sidebar-muted);
+}
+[data-shelf='sidebar'] [data-shelf='nav-item']:hover {
+  color: var(--shelf-sidebar-text);
+  background: var(--shelf-sidebar-hover);
+}
+[data-shelf='sidebar'] [data-shelf='nav-item'][data-active='true'] {
+  color: var(--shelf-sidebar-text);
+  background: var(--shelf-sidebar-active);
+}
+[data-shelf='sidebar'] [data-shelf='nav-section'] {
+  color: var(--shelf-sidebar-muted);
+}
+[data-shelf='sidebar'] .text-subtle,
+[data-shelf='sidebar'] .text-muted {
+  color: var(--shelf-sidebar-muted);
+}
+/* Secondary text inside the active item follows the item's own (skin-defined) color. */
+[data-shelf='sidebar'] [data-shelf='nav-item'][data-active='true'] :is(.text-subtle, .text-muted) {
+  color: inherit;
+  opacity: 0.72;
+}
+/* The sidebar search derives from the sidebar colors so it stays legible on tinted sidebars. */
+[data-shelf='sidebar'] [data-shelf='sidebar-search'] {
+  background: color-mix(in srgb, var(--shelf-sidebar-text) 9%, transparent);
+  border-color: color-mix(in srgb, var(--shelf-sidebar-text) 22%, transparent);
+  color: var(--shelf-sidebar-muted);
+}
+[data-shelf='sidebar'] [data-shelf='sidebar-search']:hover {
+  background: color-mix(in srgb, var(--shelf-sidebar-text) 14%, transparent);
+  color: var(--shelf-sidebar-text);
+}
+[data-shelf='sidebar'] [data-shelf='sidebar-search'] [data-shelf='kbd'] {
+  background: color-mix(in srgb, var(--shelf-sidebar-text) 10%, transparent);
+  border-color: color-mix(in srgb, var(--shelf-sidebar-text) 28%, transparent);
+  color: var(--shelf-sidebar-muted);
+}
+/* Gallery previews render a miniature app: keep its layers inside the preview frame. */
+[data-preview] [data-shelf='backdrop'],
+[data-preview] [data-shelf='app']::after {
+  position: absolute;
+}
+[data-shelf='titlebar'] [data-shelf='tab']:not([data-active='true']),
+[data-shelf='titlebar'] [data-shelf='tab-home']:not([data-active='true']) {
+  color: var(--shelf-titlebar-text);
+}
+[data-shelf='backdrop'] {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--shelf-background);
+}
+[data-shelf='backdrop']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--shelf-backdrop-layer, var(--shelf-backdrop));
+  background-size: var(--shelf-backdrop-size, cover);
+  background-position: center;
+  background-repeat: var(--shelf-backdrop-repeat, no-repeat);
+  opacity: var(--shelf-backdrop-opacity, 1);
+  filter: blur(var(--shelf-backdrop-blur, 0px));
+}
+[data-shelf='backdrop']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--shelf-background);
+  opacity: var(--shelf-backdrop-overlay, 0);
+}
+[data-decor='off'] [data-shelf='backdrop']::before {
+  display: none;
+}
+/* Optional CRT scanlines (any theme), drawn above everything but never intercepting input. */
+[data-scanlines='on'] [data-shelf='app']::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 3px);
+  mix-blend-mode: multiply;
+}
+/* Document content is never altered by app-theme effects: no scanlines over an open document,
+   no inherited glow on reader text (the PDF text layer is transparent, so a shadow would tint it). */
+[data-scanlines='on'] [data-shelf='app']:has([data-shelf='reader-toolbar'])::after {
+  display: none;
+}
+.reader-surface,
+[data-page-tone],
+.textLayer {
+  text-shadow: none;
+}
+
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+}
+button {
+  cursor: default;
+}
+@layer base {
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    outline-offset: 1px;
+  }
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Slim, quiet scrollbars */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 10px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 30%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+.drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* ------------------------------------------------------------------ Search highlights (CSS Custom Highlight API) */
+::highlight(shelf-match) {
+  background-color: rgb(250 204 21 / 0.42);
+  color: inherit;
+}
+::highlight(shelf-current) {
+  background-color: rgb(249 115 22 / 0.7);
+  color: inherit;
+}
+/* User highlights (PDF text layer) */
+::highlight(shelf-hl-yellow) { background-color: rgb(245 213 71 / 0.45); }
+::highlight(shelf-hl-blue) { background-color: rgb(106 168 247 / 0.4); }
+::highlight(shelf-hl-green) { background-color: rgb(108 199 138 / 0.42); }
+::highlight(shelf-hl-pink) { background-color: rgb(242 139 179 / 0.42); }
+.textLayer ::highlight(shelf-match),
+.textLayer ::highlight(shelf-current),
+.textLayer ::highlight(shelf-hl-yellow),
+.textLayer ::highlight(shelf-hl-blue),
+.textLayer ::highlight(shelf-hl-green),
+.textLayer ::highlight(shelf-hl-pink) {
+  color: transparent;
+}
+
+/* ------------------------------------------------------------------ PDF pages */
+.pdf-page {
+  position: absolute;
+  background: #fff;
+  box-shadow: var(--page-shadow);
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.pdf-page canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* PDF page tone (reader appearance; canvas only, so text selection and highlights are unaffected). */
+[data-page-tone='warm'] .pdf-page canvas {
+  filter: sepia(0.32) saturate(0.92) brightness(0.98);
+}
+[data-page-tone='dark'] .pdf-page canvas {
+  filter: invert(0.9) hue-rotate(180deg) brightness(0.95);
+}
+
+/* Minimal pdf.js text layer (from pdf_viewer.css) */
+.textLayer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  user-select: text;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer span[role='img'] { user-select: none; cursor: default; }
+.textLayer ::selection { background: rgb(0 100 255 / 0.28); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent { top: 0; }
+
+/* ------------------------------------------------------------------ Flow reader (DOCX / Markdown / Text) */
+.reader-surface { background: var(--r-bg); color: var(--r-fg); }
+
+.prose-shelf {
+  color: var(--r-fg);
+  font-weight: var(--shelf-reading-weight);
+  user-select: text;
+  cursor: auto;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.prose-shelf > :first-child { margin-top: 0; }
+.prose-shelf p { margin: 0 0 calc(1em * var(--r-para, 1)); text-align: var(--r-align, left); }
+.prose-shelf h1, .prose-shelf h2, .prose-shelf h3, .prose-shelf h4, .prose-shelf h5, .prose-shelf h6 {
+  font-family: inherit;
+  line-height: 1.25;
+  font-weight: 650;
+  margin: 1.8em 0 0.6em;
+  letter-spacing: -0.01em;
+}
+.prose-shelf h1 { font-size: 1.85em; margin-top: 0.4em; }
+.prose-shelf h2 { font-size: 1.45em; padding-bottom: 0.25em; border-bottom: 1px solid var(--r-border); }
+.prose-shelf h3 { font-size: 1.2em; }
+.prose-shelf h4 { font-size: 1.05em; }
+.prose-shelf a { color: var(--r-link, var(--accent-strong)); text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; cursor: pointer; }
+.prose-shelf ul, .prose-shelf ol { margin: 0 0 1em; padding-left: 1.6em; }
+.prose-shelf ul { list-style: disc; }
+.prose-shelf ol { list-style: decimal; }
+.prose-shelf li { margin: 0.25em 0; }
+.prose-shelf li > p { margin: 0.25em 0; }
+.prose-shelf blockquote { margin: 0 0 1em; padding: 0.2em 1em; border-left: 3px solid var(--accent); color: var(--r-muted); }
+.prose-shelf hr { border: 0; border-top: 1px solid var(--r-border); margin: 2em 0; }
+.prose-shelf img { max-width: 100%; height: auto; border-radius: 4px; margin: 0.5em 0; }
+.prose-shelf table { border-collapse: collapse; margin: 0 0 1.2em; font-size: 0.92em; display: block; overflow-x: auto; max-width: 100%; }
+.prose-shelf th, .prose-shelf td { border: 1px solid var(--r-border); padding: 0.4em 0.7em; text-align: left; vertical-align: top; }
+.prose-shelf td > p, .prose-shelf th > p { margin: 0.15em 0; }
+.prose-shelf th { background: var(--r-code); font-weight: 600; }
+.prose-shelf code { font-family: var(--font-mono); font-size: 0.86em; background: var(--r-code); padding: 0.12em 0.35em; border-radius: 4px; }
+.prose-shelf pre { font-family: var(--font-mono); font-size: 0.84em; line-height: 1.55; background: var(--r-code); padding: 0.9em 1.1em; border-radius: 6px; overflow-x: auto; margin: 0 0 1.2em; border: 1px solid var(--r-border); }
+.prose-shelf pre code { background: none; padding: 0; font-size: inherit; }
+.prose-shelf .plain-text { white-space: pre-wrap; font-family: var(--font-mono); font-size: 0.9em; line-height: 1.6; }

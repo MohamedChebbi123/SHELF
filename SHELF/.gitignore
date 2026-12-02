@@ -1,0 +1,43 @@
+# Dependencies and build output
+node_modules/
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# Generated at build time from node_modules/pdfjs-dist
+src/public/pdfjs/
+
+# Local test data and automation output
+.e2e-profile/
+.e2e-shots/
+sample-library/
+test-pdfs/
+test-epubs/
+coverage/
+
+# User data that must never be committed
+*.db
+*.db-wal
+*.db-shm
+*.db.*.bak
+*.traineddata
+*.traineddata.gz
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Logs and OS / editor files
+*.log
+npm-debug.log*
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

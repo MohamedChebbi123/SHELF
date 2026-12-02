@@ -1,0 +1,94 @@
+import { create } from 'zustand'
+
+export interface Toast {
+  id: number
+  kind: 'info' | 'error' | 'success'
+  message: string
+  action?: { label: string; run: () => void }
+}
+
+export interface PromptRequest {
+  title: string
+  label?: string
+  initial?: string
+  placeholder?: string
+  confirmLabel?: string
+  onSubmit: (value: string) => Promise<void> | void
+}
+
+export interface ConfirmRequest {
+  title: string
+  message: string
+  confirmLabel?: string
+  danger?: boolean
+  onConfirm: () => Promise<void> | void
+}
+
+interface UiState {
+  palette: boolean
+  search: { open: boolean; query: string }
+  detailsDocId: number | null
+  tagDocIds: number[] | null
+  collectionDocIds: number[] | null
+  prompt: PromptRequest | null
+  confirm: ConfirmRequest | null
+  focusMode: boolean
+  dragOver: boolean
+  /** Id of the document tab being dragged (to reorder tabs or drop it into a split side). */
+  dragTab: string | null
+  toasts: Toast[]
+
+  setPalette(open: boolean): void
+  openSearch(query?: string): void
+  closeSearch(): void
+  showDetails(id: number | null): void
+  showTags(ids: number[] | null): void
+  showCollections(ids: number[] | null): void
+  askPrompt(p: PromptRequest | null): void
+  askConfirm(c: ConfirmRequest | null): void
+  setFocusMode(v: boolean): void
+  setDragOver(v: boolean): void
+  setDragTab(id: string | null): void
+  toast(kind: Toast['kind'], message: string, action?: Toast['action']): void
+  dismiss(id: number): void
+}
+
+let toastId = 0
+
+export const useUi = create<UiState>((set, get) => ({
+  palette: false,
+  search: { open: false, query: '' },
+  detailsDocId: null,
+  tagDocIds: null,
+  collectionDocIds: null,
+  prompt: null,
+  confirm: null,
+  focusMode: false,
+  dragOver: false,
+  dragTab: null,
+  toasts: [],
+
+  setPalette: (palette) => set({ palette }),
+  openSearch: (query) => set({ search: { open: true, query: query ?? get().search.query }, palette: false }),
+  closeSearch: () => set((s) => ({ search: { ...s.search, open: false } })),
+  showDetails: (detailsDocId) => set({ detailsDocId }),
+  showTags: (tagDocIds) => set({ tagDocIds }),
+  showCollections: (collectionDocIds) => set({ collectionDocIds }),
+  askPrompt: (prompt) => set({ prompt }),
+  askConfirm: (confirm) => set({ confirm }),
+  setFocusMode: (focusMode) => set({ focusMode }),
+  setDragOver: (dragOver) => set({ dragOver }),
+  setDragTab: (dragTab) => set({ dragTab }),
+  toast: (kind, message, action) => {
+    const id = ++toastId
+    set((s) => ({ toasts: [...s.toasts.slice(-3), { id, kind, message, action }] }))
+    setTimeout(() => get().dismiss(id), kind === 'error' ? 7000 : 4000)
+  },
+  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }))
+}))
+
+export const toast = {
+  info: (m: string, action?: Toast['action']) => useUi.getState().toast('info', m, action),
+  success: (m: string, action?: Toast['action']) => useUi.getState().toast('success', m, action),
+  error: (m: string) => useUi.getState().toast('error', m)
+}

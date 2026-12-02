@@ -1,0 +1,456 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import DOMPurify from 'dompurify'
+import { marked } from 'marked'
+import { ExternalLink, FileWarning, Minus, Plus, RotateCw, Type } from 'lucide-react'
+import { api, errorMessage } from '@/lib/api'
+import { openExternal } from '@/lib/actions'
+import { registerReader } from '@/lib/readerBus'
+import { clearHighlights, setHighlights } from '@/lib/highlights'
+import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
+import { clamp } from '@/lib/utils'
+import { useApp } from '@/stores/app'
+import { useTabs, type Tab } from '@/stores/tabs'
+import { toast } from '@/stores/ui'
+import { Button } from '@/components/ui/button'
+import { Dropdown, DropdownContent, DropdownLabel, DropdownTrigger } from '@/components/ui/menu'
+import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
+import { FindBar } from './FindBar'
+import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
+import { SidePanel, type OutlineEntry, type PanelTab } from './SidePanel'
+import { useProgressSaver } from './useProgressSaver'
+import { useReadingSession } from './useReadingSession'
+import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook } from './readerAppearance'
+import type { DocContent, DocumentRecord } from '@shared/types'
+
+const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
+
+/** Sanitizes converted HTML; relative Markdown images are routed through the confined shelf://asset handler. */
+function sanitize(html: string, docId: number, rewriteImages: boolean): string {
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A') {
+      const href = node.getAttribute('href') ?? ''
+      if (/^(https?:|mailto:)/i.test(href)) node.setAttribute('rel', 'noopener noreferrer')
+    }
+    if (node.tagName === 'IMG') {
+      const src = node.getAttribute('src') ?? ''
+      if (/^https?:/i.test(src)) {
+        // Remote content is never loaded.
+        node.removeAttribute('src')
+        node.setAttribute('title', 'Remote image not loaded (offline mode)')
+      } else if (rewriteImages && src && !/^(data:|shelf:|#)/i.test(src) && !src.startsWith('/')) {
+        node.setAttribute('src', `shelf://asset/${docId}/${src.split('/').map(encodeURIComponent).join('/')}`)
+      }
+    }
+  })
+  try {
+    return DOMPurify.sanitize(html, {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ['style', 'form', 'input', 'button', 'select', 'textarea', 'iframe', 'object', 'embed', 'video', 'audio'],
+      FORBID_ATTR: ['style'],
+      ALLOWED_URI_REGEXP: URI_RE,
+      SANITIZE_NAMED_PROPS: true
+    })
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes')
+  }
+}
+
+
+export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
+  const settings = useApp((s) => s.settings)
+  const update = useApp((s) => s.updateSettings)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const articleRef = useRef<HTMLElement>(null)
+  const [content, setContent] = useState<DocContent | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [reload, setReload] = useState(0)
+  const [percent, setPercent] = useState(0)
+  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [outline, setOutline] = useState<OutlineEntry[] | null>(null)
+  const [bmNonce, setBmNonce] = useState(0)
+  const [scale, setScale] = useState(typeof tab.state.zoom === 'number' ? tab.state.zoom : 1)
+  const [find, setFind] = useState({ open: false, query: '', focus: 0 })
+  const [ranges, setRanges] = useState<Range[]>([])
+  const [cur, setCur] = useState(0)
+  const pendingScroll = useRef<number | null>(null)
+  const frac = useRef(0)
+  const tabTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const saveProgress = useProgressSaver(doc.id)
+  const owner = `flow:${tab.id}`
+  useReadingSession(doc.id, doc.type, tab.id, () => frac.current)
+
+  useEffect(() => {
+    let cancelled = false
+    setContent(null)
+    setError(null)
+    void (async () => {
+      try {
+        const [c, progress] = await Promise.all([api('docs:content', doc.id), api('progress:get', doc.id)])
+        if (cancelled) return
+        const remember = useApp.getState().settings.rememberPosition
+        pendingScroll.current = tab.state.scroll ?? (remember ? progress?.scroll ?? 0 : 0)
+        setContent(c)
+        if (c.kind === 'html' && c.warnings.length) console.info('[shelf] docx conversion notes', c.warnings)
+      } catch (e) {
+        if (!cancelled) setError(errorMessage(e))
+      }
+    })()
+    return () => {
+      cancelled = true
+      clearHighlights(owner)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc.id, reload])
+
+  const html = useMemo(() => {
+    if (!content) return null
+    if (content.kind === 'html') return sanitize(content.html, doc.id, false)
+    if (content.kind === 'markdown') return sanitize(marked.parse(content.text, { gfm: true, async: false }) as string, doc.id, true)
+    return null
+  }, [content, doc.id])
+
+  // Restore scroll after content renders; build the heading outline.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const article = articleRef.current
+    if (!el || !article || !content) return
+    if (pendingScroll.current !== null) {
+      const f = pendingScroll.current
+      pendingScroll.current = null
+      requestAnimationFrame(() => {
+        el.scrollTop = f * (el.scrollHeight - el.clientHeight)
+        sync()
+      })
+    }
+    const heads = [...article.querySelectorAll<HTMLElement>('h1,h2,h3,h4')]
+    const min = heads.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6)
+    setOutline(
+      heads
+        .filter((h) => h.textContent?.trim())
+        .slice(0, 500)
+        .map((h) => ({ title: h.textContent!.trim().slice(0, 140), depth: Number(h.tagName[1]) - min, target: h }))
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [html, content])
+
+  const sync = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const max = el.scrollHeight - el.clientHeight
+    const f = max > 0 ? clamp(el.scrollTop / max, 0, 1) : 1
+    frac.current = f
+    setPercent(f)
+    saveProgress({ page: null, scroll: f, percent: f })
+    if (tabTimer.current) clearTimeout(tabTimer.current)
+    tabTimer.current = setTimeout(() => useTabs.getState().updateState(tab.id, { scroll: f }), 400)
+  }, [saveProgress, tab.id])
+
+  // Keep the reading position when typography changes.
+  const keepPosition = useCallback((fn: () => void) => {
+    const f = frac.current
+    fn()
+    requestAnimationFrame(() => {
+      const el = scrollRef.current
+      if (el) el.scrollTop = f * (el.scrollHeight - el.clientHeight)
+    })
+  }, [])
+
+  const setZoom = useCallback(
+    (z: number) => {
+      const v = clamp(Math.round(z * 100) / 100, 0.6, 2.4)
+      keepPosition(() => setScale(v))
+      useTabs.getState().updateState(tab.id, { zoom: v })
+    },
+    [keepPosition, tab.id]
+  )
+
+  /* ---------------------------------------------------------------- search */
+  useEffect(() => {
+    if (tab.intent?.search) setFind((f) => ({ open: true, query: tab.intent!.search!, focus: f.focus + 1 }))
+  }, [tab.intent?.nonce, tab.intent])
+
+  useEffect(() => {
+    const article = articleRef.current
+    const q = normalizeQuery(find.query)
+    if (!find.open || !q || !article || !content) {
+      setRanges([])
+      setHighlights(owner, [])
+      return
+    }
+    const t = setTimeout(() => {
+      const map = collectText(article)
+      const r = rangesFor(map, findAll(map.text, q, 5000))
+      setRanges(r)
+      // Start from the first match below the current viewport top.
+      const el = scrollRef.current
+      const top = el?.getBoundingClientRect().top ?? 0
+      const k = r.findIndex((x) => x.getBoundingClientRect().top >= top + 40)
+      setCur(k === -1 ? 0 : k)
+    }, 150)
+    return () => clearTimeout(t)
+  }, [find.query, find.open, content, html, owner])
+
+  useEffect(() => {
+    if (!ranges.length) {
+      setHighlights(owner, [])
+      return
+    }
+    const current = ranges[cur] ?? null
+    setHighlights(owner, ranges, current)
+    const el = scrollRef.current
+    if (current && el) {
+      const rect = current.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      if (rect.top < box.top + 48 || rect.bottom > box.bottom - 32) el.scrollTop += rect.top - box.top - el.clientHeight / 3
+    }
+  }, [ranges, cur, owner])
+
+  const step = (d: number): void => {
+    if (ranges.length) setCur((c) => (c + d + ranges.length) % ranges.length)
+  }
+
+  const addBookmark = useCallback(async () => {
+    try {
+      const f = Math.round(frac.current * 1000) / 1000
+      // Label with the nearest heading above the viewport, if any.
+      let label = ''
+      const el = scrollRef.current
+      const heads = articleRef.current?.querySelectorAll<HTMLElement>('h1,h2,h3,h4')
+      if (el && heads) {
+        const top = el.getBoundingClientRect().top + 60
+        for (const h of heads) if (h.getBoundingClientRect().top <= top) label = h.textContent?.trim().slice(0, 120) ?? ''
+      }
+      await api('bookmarks:add', { documentId: doc.id, page: null, position: f, label })
+      setBmNonce((n) => n + 1)
+      toast.success(`Bookmarked at ${Math.round(f * 100)}%`, { label: 'Show', run: () => setPanel('bookmarks') })
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }, [doc.id])
+
+  const cmds = useRef({ setZoom, scale, addBookmark })
+  cmds.current = { setZoom, scale, addBookmark }
+  useEffect(
+    () =>
+      registerReader(tab.id, {
+        zoomIn: () => cmds.current.setZoom(cmds.current.scale + 0.1),
+        zoomOut: () => cmds.current.setZoom(cmds.current.scale - 0.1),
+        zoomReset: () => cmds.current.setZoom(1),
+        find: () => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 })),
+        addBookmark: () => void cmds.current.addBookmark()
+      }),
+    []
+  )
+
+  // Ctrl + wheel adjusts the font size.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      cmds.current.setZoom(cmds.current.scale + (e.deltaY < 0 ? 0.05 : -0.05))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [content])
+
+  const onArticleClick = (e: React.MouseEvent): void => {
+    const a = (e.target as HTMLElement).closest('a')
+    if (!a) return
+    e.preventDefault()
+    const href = a.getAttribute('href') ?? ''
+    if (href.startsWith('#')) {
+      let id = href.slice(1)
+      try {
+        id = decodeURIComponent(id)
+      } catch {
+        /* malformed escape: use the fragment as written */
+      }
+      const target = articleRef.current?.querySelector(`[id="${CSS.escape(id)}"],[id="user-content-${CSS.escape(id)}"],[name="${CSS.escape(id)}"]`)
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (/^(https?:|mailto:)/i.test(href)) {
+      // The main process validates the address and asks before opening it in the browser.
+      window.open(href, '_blank', 'noopener')
+    } else if (href) {
+      toast.info('Shelf only opens web (http, https) and email links from documents.')
+    }
+  }
+
+  const fontSize = settings.readerFontSize * scale
+  const look = useReaderLook()
+  const right = (
+    <>
+      <ToolButton label="Smaller text" shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
+        <Minus size={15} />
+      </ToolButton>
+      <button onClick={() => setZoom(1)} title="Reset text size (Ctrl+0)" className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
+        {Math.round(scale * 100)}%
+      </button>
+      <ToolButton label="Larger text" shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
+        <Plus size={15} />
+      </ToolButton>
+      <ToolbarDivider />
+      <Dropdown>
+        <DropdownTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Reading appearance" title="Reading appearance">
+            <Type size={15} />
+          </Button>
+        </DropdownTrigger>
+        <DropdownContent align="end" className="w-64 p-2">
+          <DropdownLabel>Reading theme</DropdownLabel>
+          <div className="px-1 pb-2">
+            <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS} />
+          </div>
+          <DropdownLabel>Font</DropdownLabel>
+          <div className="px-1 pb-2">
+            <Segmented size="sm" value={settings.readerFont} onChange={(v) => keepPosition(() => void update({ readerFont: v }))} options={READER_FONT_OPTIONS} />
+          </div>
+          <RangeRow label="Width" value={settings.readerWidth} min={480} max={1200} step={20} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerWidth: v }))} />
+          <RangeRow label="Line spacing" value={settings.readerLineHeight} min={1.2} max={2.2} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => keepPosition(() => void update({ readerLineHeight: v }))} />
+          <RangeRow label="Base size" value={settings.readerFontSize} min={12} max={26} step={1} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerFontSize: v }))} />
+          <RangeRow label="Paragraph spacing" value={settings.readerParagraphSpacing} min={0} max={2.5} step={0.1} format={(v) => `${v.toFixed(1)}em`} onChange={(v) => keepPosition(() => void update({ readerParagraphSpacing: v }))} />
+          <DropdownLabel>Alignment</DropdownLabel>
+          <div className="px-1 pb-1">
+            <Segmented
+              size="sm"
+              value={settings.readerAlign}
+              onChange={(v) => keepPosition(() => void update({ readerAlign: v }))}
+              options={[
+                { value: 'left', label: 'Left' },
+                { value: 'justify', label: 'Justified' }
+              ]}
+            />
+          </div>
+        </DropdownContent>
+      </Dropdown>
+    </>
+  )
+
+  if (error) {
+    return (
+      <div className="flex h-full flex-col">
+        <ReaderToolbar doc={doc} percent={0} panelOpen={false} onTogglePanel={() => undefined} onFind={() => undefined} onBookmark={() => undefined} />
+        <EmptyState
+          icon={<FileWarning />}
+          title="This document could not be opened"
+          action={
+            <>
+              <Button onClick={() => setReload((n) => n + 1)}>
+                <RotateCw size={14} /> Try again
+              </Button>
+              <Button onClick={() => void openExternal(doc.id)}>
+                <ExternalLink size={14} /> Open with default app
+              </Button>
+            </>
+          }
+        >
+          {error}
+        </EmptyState>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <ReaderToolbar
+        doc={doc}
+        percent={percent}
+        right={right}
+        panelOpen={panel !== null}
+        onTogglePanel={() => setPanel(panel ? null : outline && outline.length ? 'outline' : 'bookmarks')}
+        onFind={() => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 }))}
+        onBookmark={() => void addBookmark()}
+      />
+      <div className="relative flex min-h-0 flex-1">
+        <div
+          className="reader-surface relative min-w-0 flex-1"
+          data-reader-theme={settings.readerTheme}
+          style={
+            {
+              '--r-bg': look.palette.bg,
+              '--r-fg': look.palette.fg,
+              '--r-muted': look.palette.muted,
+              '--r-border': look.palette.border,
+              '--r-code': look.palette.code,
+              '--r-link': look.palette.link,
+              '--r-para': settings.readerParagraphSpacing,
+              '--r-align': settings.readerAlign,
+              colorScheme: look.isDark ? 'dark' : 'light'
+            } as React.CSSProperties
+          }
+        >
+          {find.open && (
+            <FindBar
+              query={find.query}
+              onQuery={(q) => setFind((f) => ({ ...f, query: q }))}
+              total={ranges.length}
+              current={cur}
+              searching={false}
+              onNext={() => step(1)}
+              onPrev={() => step(-1)}
+              onClose={() => {
+                setFind((f) => ({ ...f, open: false }))
+                scrollRef.current?.focus()
+              }}
+              focusNonce={find.focus}
+            />
+          )}
+          <div ref={scrollRef} tabIndex={-1} onScroll={() => requestAnimationFrame(sync)} className="absolute inset-0 overflow-y-auto outline-none">
+            {!content ? (
+              <div className="flex h-full items-center justify-center">
+                <Spinner className="size-5" />
+              </div>
+            ) : (
+              <article
+                ref={articleRef}
+                onClick={onArticleClick}
+                className="prose-shelf mx-auto px-10 pb-24 pt-12"
+                style={{ maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
+              >
+                {html !== null ? (
+                  <div dangerouslySetInnerHTML={{ __html: html }} />
+                ) : content.kind === 'text' ? (
+                  content.text.trim() ? (
+                    <div className="plain-text">{content.text}</div>
+                  ) : (
+                    <p className="text-[var(--r-muted)]">This file is empty.</p>
+                  )
+                ) : null}
+              </article>
+            )}
+          </div>
+        </div>
+        {panel && (
+          <SidePanel
+            docId={doc.id}
+            tab={panel}
+            onTab={setPanel}
+            onClose={() => setPanel(null)}
+            outline={outline}
+            onOutline={(e) => (e.target as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            bookmarksNonce={bmNonce}
+            onAddBookmark={() => void addBookmark()}
+            onOpenBookmark={(b) => {
+              const el = scrollRef.current
+              if (el && b.position !== null) el.scrollTop = b.position * (el.scrollHeight - el.clientHeight)
+            }}
+            describeBookmark={(b) => `${Math.round((b.position ?? 0) * 100)}% through`}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+function RangeRow({ label, value, min, max, step, format, onChange }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void }) {
+  return (
+    <label className="block px-1 pb-2">
+      <span className="flex justify-between text-xs text-muted">
+        {label}
+        <span className="tabular-nums text-subtle">{format(value)}</span>
+      </span>
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-[var(--accent)]" />
+    </label>
+  )
+}

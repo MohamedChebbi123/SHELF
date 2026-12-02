@@ -1,0 +1,476 @@
+// Every renderer request enters here: sender is verified, arguments are validated with zod.
+import { BrowserWindow, app, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { statSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { z } from 'zod'
+import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
+import type { AppInfo, StorageStats } from '../../../shared/types'
+import { dbPath, getDb } from '../db/database'
+import { notifyChanged } from '../events'
+import { thumbsDir } from '../paths'
+import * as docs from '../services/documents'
+import * as lib from '../services/library'
+import * as org from '../services/organize'
+import { readContent, readEpubData, readPdfData } from '../services/content'
+import * as ann from '../services/annotations'
+import { getOcrJob } from '../services/ocrJobs'
+import * as stats from '../services/stats'
+import * as ocr from '../services/ocr'
+import * as appearance from '../services/appearance'
+import { search } from '../services/search'
+import { getSession, getSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
+
+const id = z.number().int().positive()
+const ids = z.array(id).max(100_000)
+const name = z.string().trim().min(1, 'Name cannot be empty.').max(120)
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable()
+const docType = z.enum(['pdf', 'docx', 'txt', 'md', 'epub'])
+const hlColor = z.enum(['yellow', 'blue', 'green', 'pink'])
+const sortKey = z.enum(['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size'])
+const absPath = z.string().min(3).max(4096)
+
+const documentQuery = z.object({
+  nav: z.enum(['all', 'recent', 'favorites', 'reading', 'missing']),
+  types: z.array(docType).optional(),
+  folderId: z.number().int().min(0).nullable().optional(),
+  dir: z.string().max(4096).nullable().optional(),
+  dirExact: z.boolean().optional(),
+  tagIds: z.array(id).max(50).optional(),
+  collectionId: id.nullable().optional(),
+  favoritesOnly: z.boolean().optional(),
+  text: z.string().max(300).optional(),
+  sort: sortKey
+})
+
+let trustedOrigin: (url: string) => boolean = () => false
+export function setTrustedOrigin(check: (url: string) => boolean): void {
+  trustedOrigin = check
+}
+
+function verify(event: IpcMainInvokeEvent | Electron.IpcMainEvent): void {
+  const url = event.senderFrame?.url ?? ''
+  if (!trustedOrigin(url)) throw new Error('Untrusted IPC sender')
+}
+
+type Handler<K extends InvokeChannel> = (
+  event: IpcMainInvokeEvent,
+  ...args: Parameters<InvokeMap[K]>
+) => ReturnType<InvokeMap[K]> | Promise<ReturnType<InvokeMap[K]>>
+
+function handle<K extends InvokeChannel>(channel: K, schema: z.ZodTuple | null, fn: Handler<K>): void {
+  ipcMain.handle(channel, async (event, ...raw) => {
+    verify(event)
+    let args: unknown[] = []
+    if (schema) {
+      const parsed = schema.safeParse(raw)
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]
+        // Only surface Shelf's own human-written messages (they end with a period); never raw validator output.
+        throw new Error(issue?.message?.endsWith('.') ? issue.message : `Invalid request (${channel}).`)
+      }
+      args = parsed.data as unknown[]
+    }
+    return fn(event, ...(args as Parameters<InvokeMap[K]>))
+  })
+}
+
+function windowOf(event: IpcMainInvokeEvent): BrowserWindow | undefined {
+  return BrowserWindow.fromWebContents(event.sender) ?? undefined
+}
+
+function dirSize(dir: string): number {
+  try {
+    return readdirSync(dir).reduce((sum, f) => {
+      try {
+        return sum + statSync(join(dir, f)).size
+      } catch {
+        return sum
+      }
+    }, 0)
+  } catch {
+    return 0
+  }
+}
+
+export function registerIpc(): void {
+  /* App */
+  handle('app:info', null, (): AppInfo => ({
+    name: 'Shelf',
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    dbPath: dbPath(),
+    userData: app.getPath('userData'),
+    safeMode: process.argv.includes('--safe-mode')
+  }))
+  handle('app:stats', null, (): StorageStats => {
+    const db = getDb()
+    const one = (sql: string): number => (db.prepare(sql).get() as { n: number | null }).n ?? 0
+    let dbBytes = 0
+    for (const suffix of ['', '-wal', '-shm']) {
+      try {
+        dbBytes += statSync(dbPath() + suffix).size
+      } catch {
+        /* optional files */
+      }
+    }
+    return {
+      documents: one('SELECT COUNT(*) AS n FROM documents'),
+      folders: one('SELECT COUNT(*) AS n FROM folders'),
+      textBytes: one('SELECT SUM(text_length) AS n FROM documents'),
+      dbBytes,
+      thumbBytes: dirSize(thumbsDir()),
+      missing: one('SELECT COUNT(*) AS n FROM documents WHERE missing = 1'),
+      failed: one("SELECT COUNT(*) AS n FROM documents WHERE index_status = 'failed'")
+    }
+  })
+  handle('app:titlebar', z.tuple([z.object({ color: z.string().max(32), symbolColor: z.string().max(32) })]), (e, c) => {
+    const win = windowOf(e)
+    if (win && process.platform === 'win32') win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: 40 })
+  })
+  handle('app:zoom', z.tuple([z.number().min(0.7).max(1.4)]), (e, f) => {
+    windowOf(e)?.webContents.setZoomFactor(f)
+  })
+
+  /* Appearance Studio */
+  handle('appearance:get', null, () => appearance.getAppearance())
+  handle('appearance:set', z.tuple([appearance.appearanceSchema]), (_e, s) => appearance.setAppearance(s as never))
+  handle('appearance:pickBackground', null, async (e) => {
+    const win = windowOf(e)
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Choose a background image',
+      properties: ['openFile'],
+      filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths[0]) return null
+    return appearance.importBackground(res.filePaths[0])
+  })
+  const fileKind = z.enum(['css', 'theme'])
+  const FILTERS = { css: { name: 'CSS stylesheet', extensions: ['css'] }, theme: { name: 'Shelf theme', extensions: ['json'] } }
+  handle('appearance:exportFile', z.tuple([fileKind, z.string().max(120), z.string().max(600_000)]), async (e, kind, name, content) => {
+    const win = windowOf(e)
+    const opts: Electron.SaveDialogOptions = { title: kind === 'css' ? 'Export custom CSS' : 'Export theme', defaultPath: name, filters: [FILTERS[kind]] }
+    const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (res.canceled || !res.filePath) return false
+    appearance.writeTextFile(res.filePath, content)
+    return true
+  })
+  handle('appearance:importFile', z.tuple([fileKind]), async (e, kind) => {
+    const win = windowOf(e)
+    const opts: Electron.OpenDialogOptions = { title: kind === 'css' ? 'Import CSS' : 'Import theme', properties: ['openFile'], filters: [FILTERS[kind]] }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths[0]) return null
+    return appearance.readTextFile(res.filePaths[0])
+  })
+
+  handle('app:fullscreen', z.tuple([z.boolean().optional()]), (e, value) => {
+    const win = windowOf(e)
+    if (!win) return false
+    win.setFullScreen(value ?? !win.isFullScreen())
+    return win.isFullScreen()
+  })
+
+  /* Settings & session */
+  handle('settings:get', null, () => getSettings())
+  handle('settings:set', z.tuple([settingsPatchSchema]), (_e, patch) => {
+    const before = getSettings()
+    const next = setSettings(patch)
+    if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
+    return next
+  })
+  handle('session:get', null, () => getSession())
+  handle('session:set', z.tuple([sessionSchema]), (_e, s) => setSession(s))
+
+  /* Folders */
+  handle('folders:list', null, () => lib.listFolders())
+  handle('folders:pick', null, async (e) => {
+    const win = windowOf(e)
+    const res = win
+      ? await dialog.showOpenDialog(win, { title: 'Add a folder to Shelf', properties: ['openDirectory', 'multiSelections'] })
+      : await dialog.showOpenDialog({ properties: ['openDirectory'] })
+    if (res.canceled || res.filePaths.length === 0) return null
+    let last = null
+    for (const p of res.filePaths) last = lib.addFolder(p)
+    return last
+  })
+  handle('folders:add', z.tuple([absPath]), (_e, p) => lib.addFolder(p))
+  handle('folders:remove', z.tuple([id]), (_e, fid) => lib.removeFolder(fid))
+  handle('folders:refresh', z.tuple([id]), (_e, fid) => lib.scanner.enqueueScan(fid))
+  handle('folders:refreshAll', null, () => lib.scanner.enqueueAll())
+  handle('folders:tree', z.tuple([id]), (_e, fid) => lib.folderTree(fid))
+  handle('folders:children', z.tuple([id, z.string().max(4096)]), (_e, fid, dir) => lib.folderChildren(fid, dir))
+  handle('folders:open', z.tuple([id]), async (_e, fid) => {
+    const err = await shell.openPath(lib.folderPath(fid))
+    if (err) throw new Error(err)
+  })
+
+  /* Scanning */
+  handle('scan:cancel', null, () => lib.scanner.cancel())
+  handle('scan:status', null, () => lib.scanner.status())
+
+  /* Documents */
+  handle('docs:query', z.tuple([documentQuery]), (_e, q) => docs.queryDocuments(q))
+  handle('docs:get', z.tuple([ids]), (_e, list) => docs.getDocuments(list))
+  handle('docs:details', z.tuple([id]), (_e, d) => docs.getDetails(d))
+  handle('docs:favorite', z.tuple([ids, z.boolean()]), (_e, list, v) => {
+    docs.setFavorite(list, v)
+    notifyChanged(['documents'], true)
+  })
+  handle('docs:remove', z.tuple([ids]), (_e, list) => {
+    docs.removeDocuments(list)
+    notifyChanged(['documents', 'folders', 'tags', 'collections'], true)
+  })
+  handle('docs:reindex', z.tuple([ids]), (_e, list) => lib.requestReindex(list))
+  handle('docs:reindexAll', null, () => lib.requestReindex('all'))
+  handle('docs:opened', z.tuple([id]), (_e, d) => {
+    docs.markOpened(d)
+    notifyChanged(['documents'])
+  })
+  handle('docs:relink', z.tuple([id]), async (e, d) => {
+    const doc = docs.getDocument(d)
+    const win = windowOf(e)
+    const ext = doc.type === 'md' ? ['md', 'markdown'] : [doc.type]
+    const opts: Electron.OpenDialogOptions = {
+      title: `Locate "${doc.name}"`,
+      properties: ['openFile'],
+      filters: [{ name: 'Document', extensions: ext }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths[0]) return null
+    return lib.relinkDocument(d, res.filePaths[0])
+  })
+  handle('docs:openExternal', z.tuple([id]), async (_e, d) => {
+    const doc = docs.getDocument(d)
+    const err = await shell.openPath(doc.path)
+    if (err) throw new Error(err)
+  })
+  handle('docs:showInFolder', z.tuple([id]), (_e, d) => shell.showItemInFolder(docs.getDocument(d).path))
+  handle('docs:copyPath', z.tuple([ids]), (_e, list) => {
+    clipboard.writeText(docs.getDocuments(list).map((d) => d.path).join('\r\n'))
+  })
+  handle('docs:pickFiles', null, async (e) => {
+    const win = windowOf(e)
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Open documents',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Documents', extensions: ['pdf', 'epub', 'docx', 'txt', 'md', 'markdown'] }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled) return []
+    return lib.addFiles(res.filePaths)
+  })
+  handle('docs:addFiles', z.tuple([z.array(absPath).max(500)]), (_e, paths) => lib.addFiles(paths))
+  handle('docs:pdfData', z.tuple([id]), (_e, d) => readPdfData(d))
+  handle('docs:content', z.tuple([id]), (_e, d) => readContent(d))
+  handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
+
+  /* Progress & history */
+  handle('progress:get', z.tuple([id]), (_e, d) => docs.getProgress(d))
+  handle('progress:clearAll', null, () => {
+    docs.clearAllProgress()
+    notifyChanged(['documents'], true)
+  })
+  handle('history:clearRecent', null, () => {
+    docs.clearRecent()
+    notifyChanged(['documents'], true)
+  })
+  const progressSchema = z.object({
+    documentId: id,
+    page: z.number().int().min(1).nullable(),
+    scroll: z.number().min(0).max(1),
+    percent: z.number().min(0).max(1),
+    location: z.string().max(2000).nullable().optional()
+  })
+  ipcMain.on('progress:save', (event, raw) => {
+    try {
+      verify(event)
+      // No broadcast here: progress is saved continuously while reading; the library refreshes when shown.
+      docs.saveProgress(progressSchema.parse(raw))
+    } catch (e) {
+      console.warn('[shelf] progress save rejected', e)
+    }
+  })
+
+  /* OCR */
+  const lang = z.string().regex(/^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$/, 'Invalid OCR language.')
+  handle('ocr:languages', null, () => ocr.listLanguages())
+  handle('ocr:installLanguage', null, async (e) => {
+    const win = windowOf(e)
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Install an OCR language file',
+      properties: ['openFile'],
+      filters: [{ name: 'Tesseract language data', extensions: ['traineddata', 'gz'] }]
+    }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths[0]) return null
+    return ocr.installLanguage(res.filePaths[0])
+  })
+  handle('ocr:start', z.tuple([id, lang]), (_e, d, l) => ocr.startOcr(d, l))
+  handle('ocr:cancel', z.tuple([id]), (_e, d) => ocr.cancelOcr(d))
+  handle('ocr:status', z.tuple([id]), (_e, d) => getOcrJob(d))
+  handle('ocr:pageTexts', z.tuple([id]), (_e, d) => ocr.ocrPageTexts(d))
+
+  /* Reading statistics */
+  const readingSessionSchema = z.object({
+    sessionKey: z.string().min(4).max(64),
+    documentId: id,
+    startedAt: z.number().int().positive(),
+    endedAt: z.number().int().positive(),
+    activeMs: z.number().int().min(0).max(24 * 3600_000),
+    pagesRead: z.number().int().min(0).max(100_000),
+    startPercent: z.number().min(0).max(1).nullable(),
+    endPercent: z.number().min(0).max(1).nullable()
+  })
+  ipcMain.on('stats:session', (event, raw) => {
+    try {
+      verify(event)
+      stats.saveSession(readingSessionSchema.parse(raw))
+    } catch (e) {
+      console.warn('[shelf] reading session rejected', e)
+    }
+  })
+  handle('stats:get', null, () => stats.getStats())
+  handle('stats:clear', null, () => {
+    stats.clearStats()
+    notifyChanged(['documents'], true)
+  })
+
+  /* Bookmarks */
+  handle('bookmarks:list', z.tuple([id]), (_e, d) => org.listBookmarks(d))
+  handle(
+    'bookmarks:add',
+    z.tuple([
+      z.object({
+        documentId: id,
+        page: z.number().int().min(1).nullable(),
+        position: z.number().min(0).max(1).nullable(),
+        location: z.string().max(2000).nullable().optional(),
+        label: z.string().max(200)
+      })
+    ]),
+    (_e, b) => org.addBookmark(b)
+  )
+  handle('bookmarks:rename', z.tuple([id, z.string().max(200)]), (_e, b, label) => org.renameBookmark(b, label))
+  handle('bookmarks:remove', z.tuple([id]), (_e, b) => org.removeBookmark(b))
+
+  /* Highlights & notes */
+  handle('highlights:list', z.tuple([id]), (_e, d) => ann.listHighlights(d))
+  handle(
+    'highlights:query',
+    z.tuple([
+      z.object({
+        text: z.string().max(300).optional(),
+        documentId: id.nullable().optional(),
+        colors: z.array(hlColor).max(4).optional(),
+        since: z.number().int().min(0).nullable().optional()
+      })
+    ]),
+    (_e, q) => ann.queryHighlights(q)
+  )
+  handle(
+    'highlights:add',
+    z.tuple([
+      z.object({
+        documentId: id,
+        page: z.number().int().min(1).nullable(),
+        location: z.string().min(2).max(4000),
+        text: z.string().trim().min(1, 'Select some text to highlight.').max(20_000),
+        color: hlColor,
+        note: z.string().max(20_000).optional()
+      })
+    ]),
+    (_e, h) => {
+      const r = ann.addHighlight(h)
+      notifyChanged(['highlights'])
+      return r
+    }
+  )
+  handle('highlights:update', z.tuple([id, z.object({ color: hlColor.optional(), note: z.string().max(20_000).optional() })]), (_e, h, patch) => {
+    const r = ann.updateHighlight(h, patch)
+    notifyChanged(['highlights'])
+    return r
+  })
+  handle('highlights:remove', z.tuple([id]), (_e, h) => {
+    ann.removeHighlight(h)
+    notifyChanged(['highlights'])
+  })
+  const noteBody = z.string().trim().min(1, 'A note cannot be empty.').max(50_000)
+  handle('notes:list', z.tuple([id]), (_e, d) => ann.listNotes(d))
+  handle('notes:add', z.tuple([id, noteBody]), (_e, d, body) => {
+    const r = ann.addNote(d, body)
+    notifyChanged(['notes'])
+    return r
+  })
+  handle('notes:update', z.tuple([id, noteBody]), (_e, n, body) => {
+    const r = ann.updateNote(n, body)
+    notifyChanged(['notes'])
+    return r
+  })
+  handle('notes:remove', z.tuple([id]), (_e, n) => {
+    ann.removeNote(n)
+    notifyChanged(['notes'])
+  })
+
+  /* Tags */
+  handle('tags:list', null, () => org.listTags())
+  handle('tags:create', z.tuple([name, color]), (_e, n, c) => {
+    const t = org.createTag(n, c)
+    notifyChanged(['tags'], true)
+    return t
+  })
+  handle('tags:update', z.tuple([id, z.object({ name: name.optional(), color: color.optional() })]), (_e, t, patch) => {
+    org.updateTag(t, patch)
+    notifyChanged(['tags', 'documents'], true)
+  })
+  handle('tags:delete', z.tuple([id]), (_e, t) => {
+    org.deleteTag(t)
+    notifyChanged(['tags', 'documents'], true)
+  })
+  handle('tags:assign', z.tuple([ids, id, z.boolean()]), (_e, list, t, v) => {
+    org.assignTag(list, t, v)
+    notifyChanged(['tags', 'documents'], true)
+  })
+
+  /* Collections */
+  handle('collections:list', null, () => org.listCollections())
+  handle('collections:create', z.tuple([name]), (_e, n) => {
+    const c = org.createCollection(n)
+    notifyChanged(['collections'], true)
+    return c
+  })
+  handle('collections:rename', z.tuple([id, name]), (_e, c, n) => {
+    org.renameCollection(c, n)
+    notifyChanged(['collections'], true)
+  })
+  handle('collections:delete', z.tuple([id]), (_e, c) => {
+    org.deleteCollection(c)
+    notifyChanged(['collections', 'documents'], true)
+  })
+  handle('collections:add', z.tuple([id, ids]), (_e, c, list) => {
+    org.addToCollection(c, list)
+    notifyChanged(['collections', 'documents'], true)
+  })
+  handle('collections:removeDocs', z.tuple([id, ids]), (_e, c, list) => {
+    org.removeFromCollection(c, list)
+    notifyChanged(['collections', 'documents'], true)
+  })
+  handle('collections:ofDocs', z.tuple([ids]), (_e, list) => org.collectionsOfDocs(list))
+
+  /* Search */
+  handle(
+    'search:query',
+    z.tuple([
+      z.object({
+        q: z.string().max(500),
+        types: z.array(docType).optional(),
+        folderId: z.number().int().min(0).nullable().optional(),
+        tagIds: z.array(id).max(50).optional(),
+        limit: z.number().int().min(1).max(300).optional()
+      })
+    ]),
+    (_e, q) => search(q)
+  )
+  handle('search:rebuild', null, () => lib.rebuildFts())
+}

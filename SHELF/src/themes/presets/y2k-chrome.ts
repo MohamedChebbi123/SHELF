@@ -1,0 +1,50 @@
+// 05 — Y2K Chrome: brushed metal, reflective silver controls, iridescent violet-teal accents, Bahnschrift.
+import { BASE_TOKENS, FONTS } from './base'
+import type { ThemePreset } from '../engine/types'
+
+export const y2kChrome: ThemePreset = {
+  id: 'y2k-chrome',
+  name: 'Y2K Chrome',
+  description: 'Brushed metal and reflective silver with an iridescent shimmer — the future, circa 2000.',
+  identity: ['Metallic', 'Iridescent', 'Futuristic'],
+  mode: 'light',
+  tokens: {
+    ...BASE_TOKENS,
+    background: '#d6dce4',
+    backgroundSecondary: '#c8d0da',
+    titlebar: '#c3cbd6',
+    titlebarText: '#2a3240',
+    sidebar: '#b9c2ce',
+    sidebarText: '#161c26',
+    surface: '#eef1f5',
+    surfaceElevated: '#f6f8fa',
+    card: '#e9edf2',
+    border: '#9aa5b4',
+    text: '#121821',
+    textSecondary: '#475263',
+    muted: '#717b8a',
+    accent: '#5b4cf0',
+    accentHover: '#4434dc',
+    accentForeground: '#ffffff',
+    accent2: '#21c7bb',
+    success: '#2b9c76',
+    warning: '#c98a22',
+    danger: '#d0434f',
+    fontInterface: FONTS.bahnschrift,
+    fontHeading: FONTS.bahnschrift,
+    fontReading: FONTS.segoe,
+    radius: 14,
+    cardSpacing: 20,
+    shadow: 1.2,
+    gradient: 1.1,
+    glow: 0.8
+  },
+  backdrop: `repeating-linear-gradient(90deg, rgb(255 255 255 / 0.05) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 50% 35% at 75% 10%, rgb(255 255 255 / 0.7), transparent 70%),
+    conic-gradient(from 210deg at 85% 90%, rgb(91 76 240 / 0.14), rgb(33 199 187 / 0.14), rgb(255 120 200 / 0.1), rgb(91 76 240 / 0.14)),
+    linear-gradient(160deg, #e6eaf0 0%, #c4ccd7 55%, #dfe4ea 100%)`,
+  shadowColor: '30 40 60',
+  fontSerif: FONTS.georgia,
+  fontMono: FONTS.cascadia,
+  reader: { bg: '#f6f8fa', fg: '#121821', muted: '#475263', border: '#c3cbd6', code: '#e6eaf0', link: '#4434dc', canvas: '#bcc5d0' }
+}

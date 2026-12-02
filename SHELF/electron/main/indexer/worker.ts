@@ -1,0 +1,167 @@
+// Runs in a worker thread: extracts text (and a first-page thumbnail for PDFs) without blocking the main process.
+import { parentPort } from 'node:worker_threads'
+import { readFile, writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
+import { existsSync, writeFileSync } from 'node:fs'
+import { decodeText } from '../services/text'
+import { EpubError, indexEpub } from './epub'
+import type { IndexJob, IndexResult } from './protocol'
+
+const MAX_CHARS = 6_000_000
+
+/** Heartbeat so the main process can tell a busy worker from a stuck one. */
+export function beat(): void {
+  parentPort?.postMessage({ kind: 'beat' })
+}
+const MAX_FILE_BYTES = 300 * 1024 * 1024
+
+type PdfJs = typeof import('pdfjs-dist')
+type PdfDoc = Awaited<ReturnType<PdfJs['getDocument']>['promise']>
+
+let pdfjs: PdfJs | null = null
+async function loadPdfJs(): Promise<PdfJs> {
+  // The legacy build ships the Node-compatible code path.
+  pdfjs ??= (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs
+  return pdfjs
+}
+
+function cleanTitle(t: unknown): string | null {
+  if (typeof t !== 'string') return null
+  const s = t.replace(/^Microsoft (Word|PowerPoint) - /i, '').replace(/\s+/g, ' ').trim()
+  if (!s || s.length > 200 || /^(untitled( document)?|sans titre|document ?\d*|slide \d+|powerpoint presentation)$/i.test(s)) return null
+  return s
+}
+
+const normalizeSpace = (s: string): string =>
+  s.replace(/[ \t\f\v ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
+
+async function indexPdf(job: IndexJob, data: Uint8Array): Promise<IndexResult> {
+  const lib = await loadPdfJs()
+  const base = pathToFileURL(job.pdfjsDir + '/').href
+  const task = lib.getDocument({
+    data,
+    useSystemFonts: false,
+    disableFontFace: true,
+    standardFontDataUrl: base + 'standard_fonts/',
+    cMapUrl: base + 'cmaps/',
+    cMapPacked: true,
+    wasmUrl: base + 'wasm/',
+    verbosity: 0
+  })
+  try {
+    const doc = await task.promise
+    const pages: string[] = []
+    let chars = 0
+    let truncated = false
+    for (let i = 1; i <= doc.numPages; i++) {
+      if (chars > MAX_CHARS) {
+        truncated = true
+        break
+      }
+      if (i % 10 === 0) beat()
+      const page = await doc.getPage(i)
+      const tc = await page.getTextContent()
+      let text = ''
+      for (const item of tc.items) {
+        if ('str' in item) text += item.str + (item.hasEOL ? '\n' : '')
+      }
+      text = normalizeSpace(text)
+      chars += text.length
+      pages.push(text)
+      page.cleanup()
+    }
+    let title: string | null = null
+    try {
+      const meta = await doc.getMetadata()
+      title = cleanTitle((meta.info as Record<string, unknown> | undefined)?.Title)
+    } catch {
+      /* metadata is optional */
+    }
+    const thumb = await renderThumb(doc, job.thumbPath).catch(() => false)
+    return { id: job.id, ok: true, pages, pageCount: doc.numPages, title, thumb, truncated }
+  } finally {
+    await task.destroy()
+  }
+}
+
+async function renderThumb(doc: PdfDoc, out: string): Promise<boolean> {
+  let canvasLib: typeof import('@napi-rs/canvas')
+  try {
+    canvasLib = await import('@napi-rs/canvas')
+  } catch {
+    return false
+  }
+  const page = await doc.getPage(1)
+  const vp0 = page.getViewport({ scale: 1 })
+  const scale = Math.min(440 / vp0.width, 640 / vp0.height)
+  const vp = page.getViewport({ scale })
+  const canvas = canvasLib.createCanvas(Math.max(1, Math.ceil(vp.width)), Math.max(1, Math.ceil(vp.height)))
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  await page.render({ canvas: canvas as never, viewport: vp }).promise
+  const jpg = await canvas.encode('jpeg', 82)
+  await writeFile(out, jpg)
+  page.cleanup()
+  return true
+}
+
+async function indexDocx(job: IndexJob): Promise<IndexResult> {
+  const mammoth = await import('mammoth')
+  const res = await mammoth.extractRawText({ path: job.path })
+  let text = normalizeSpace(res.value)
+  const truncated = text.length > MAX_CHARS
+  if (truncated) text = text.slice(0, MAX_CHARS)
+  const first = text.split('\n').find((l) => l.trim().length > 0)
+  const title = first && first.length < 120 ? first.trim() : null
+  return { id: job.id, ok: true, pages: [text], pageCount: null, title, thumb: false, truncated }
+}
+
+function indexPlain(job: IndexJob, data: Uint8Array): IndexResult {
+  let { text } = decodeText(data)
+  const truncated = text.length > MAX_CHARS
+  if (truncated) text = text.slice(0, MAX_CHARS)
+  let title: string | null = null
+  if (job.type === 'md') {
+    const m = /^#\s+(.+)$/m.exec(text)
+    title = m ? m[1].replace(/[*_`]/g, '').trim().slice(0, 200) : null
+  }
+  return { id: job.id, ok: true, pages: [normalizeSpace(text)], pageCount: null, title, thumb: false, truncated }
+}
+
+function describe(e: unknown): string {
+  if (e instanceof EpubError) return e.message
+  const err = e as { name?: string; message?: string; code?: string }
+  if (err?.name === 'PasswordException') return 'Password-protected PDF — text could not be extracted.'
+  if (err?.name === 'InvalidPDFException') return 'The PDF file appears to be corrupted or invalid.'
+  if (err?.code === 'ENOENT') return 'File not found.'
+  if (err?.code === 'EACCES' || err?.code === 'EPERM') return 'Permission denied.'
+  if (err?.code === 'EBUSY') return 'The file is locked by another program.'
+  if (/end of central directory|zip/i.test(err?.message ?? '')) return 'The Word document appears to be corrupted or invalid.'
+  return err?.message?.slice(0, 300) || 'Unknown error'
+}
+
+async function run(job: IndexJob): Promise<IndexResult> {
+  try {
+    if (job.type === 'docx') return await indexDocx(job)
+    if (job.type === 'epub') return await indexEpub(job)
+    const buf = await readFile(job.path)
+    if (buf.byteLength > MAX_FILE_BYTES) return { id: job.id, ok: false, error: 'File is too large to index (over 300 MB).' }
+    if (job.type === 'pdf') return await indexPdf(job, new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
+    return indexPlain(job, buf)
+  } catch (e) {
+    return { id: job.id, ok: false, error: describe(e) }
+  }
+}
+
+// Test hook: SHELF_TEST_STALL_ONCE=<marker file> makes the first worker go silent, to exercise the stall watchdog.
+const stallMarker = process.env['SHELF_TEST_STALL_ONCE']
+parentPort?.on('message', async (job: IndexJob) => {
+  if (stallMarker && !existsSync(stallMarker)) {
+    writeFileSync(stallMarker, 'stalled')
+    return
+  }
+  beat()
+  const result = await run(job)
+  parentPort?.postMessage(result)
+})

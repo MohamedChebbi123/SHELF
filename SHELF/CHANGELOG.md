@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.3.1
+
+### Added
+
+- **Split view**: read two documents side by side — from the reader toolbar, `Ctrl+\`, a tab's or document's
+  context menu, the command palette, or by dragging a tab onto the left or right half of the reading area.
+  Resizable divider, swap sides, independent zoom/scroll/search per side; the split is restored on restart.
+- Tabs can be reordered by drag and drop.
+- Arabic search matches words with attached articles and prepositions (`مكتبة` finds `المكتبة`).
+- Unit test suite (`npm test`), GitHub Actions CI, sample-library generator, third-party license notices.
+
+### Fixed
+
+- Security: custom-CSS selector checks could be bypassed with quoted, spaced, case-flagged or partially
+  matching attribute selectors (e.g. `[role="dialog"]`), allowing custom CSS to hide dialogs.
+- Security hardening: downloads are refused, permission checks are restricted like permission requests,
+  oversized OCR language files are rejected; a vulnerable transitive `@xmldom/xmldom` (via epub.js) is
+  replaced by the patched version.
+- PDF page canvases are released immediately when pages leave the view (renderer memory no longer grows by
+  ~12 MB each time a PDF is opened and closed).
+- Closing an EPUB right after opening it no longer throws an error.
+- Appearance Studio header no longer collapses at the minimum window size.
+- Library scanning can no longer hang forever on a file-system call: every call is bounded; an unresponsive path is
+  skipped and reported, and a blocked file-system thread pool is detected and the scan finished synchronously.
+  A diagnostics report is written to `logs/diagnostics.log` when a scan stops making progress.
+- One folder failing to scan no longer stops the other folders and indexing.
+- Documents inside a folder that could not be read during a rescan are no longer marked as missing.
+- Shelf no longer rescans a folder because it read the files itself (Windows reports access-time changes).
+- EPUB: closed books are released (an epub.js window listener kept every closed book's view manager alive), and
+  the load timeout no longer keeps a closed book in memory.
+- EPUB: web links work (they were silently blocked by the sandbox); `javascript:`, `file:` and app links no
+  longer cause errors.
+- External links ask for confirmation, showing the full address (Settings → Reader → "Ask before opening web
+  links", on by default). Malformed anchors in DOCX/Markdown no longer throw.
+- Library toolbar switches to compact icon buttons in narrow windows instead of squeezing the filter field.
+
+## 0.3.0
+
+### Added
+
+- **Appearance Studio** with ten built-in themes plus Classic, live previews, preview-before-apply, live token
+  editing with resets, contrast warnings, local backgrounds, profiles (export/import), and a validated
+  custom-CSS editor with automatic recovery (`Ctrl+Alt+Shift+R`, `--safe-mode`).
+- Reader appearance independent of the app theme (reading theme, fonts, spacing, alignment, PDF page tone).
+
+## 0.2.0
+
+### Added
+
+- EPUB support (reader, metadata, covers, search, bookmarks, highlights).
+- PDF and EPUB highlights with notes, document notes and a central Highlights page.
+- Offline OCR for scanned PDFs (English, French, Arabic built in).
+- Reading statistics based on active reading time.
+- Folder browsing with subfolders.
+
+### Changed
+
+- Database schema version 2 (automatic migration with backup).
+
+## 0.1.0
+
+- First version: folder library, full-text search, PDF/DOCX/Markdown/TXT readers, tabs, favorites, tags,
+  collections, bookmarks and reading progress.

@@ -1,0 +1,126 @@
+{
+  "name": "shelf",
+  "productName": "Shelf",
+  "version": "0.3.1",
+  "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
+  "private": true,
+  "main": "out/main/index.js",
+  "author": "Mohamed Chebbi",
+  "license": "MIT",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "dist": "node scripts/third-party-notices.mjs && electron-vite build && electron-builder --win --x64 --publish never",
+    "test": "node --import ./tests/support/register.mjs --test \"tests/**/*.test.ts\"",
+    "notices": "node scripts/third-party-notices.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@tesseract.js-data/ara": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@xmldom/xmldom": "^0.8.15",
+    "better-sqlite3": "^13.2.0",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-virtual": "^3.14.31",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
+    "dompurify": "^3.5.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "epubjs": "^0.3.93",
+    "lucide-react": "^1.85.0",
+    "marked": "^18.4.0",
+    "playwright-core": "^1.65.1",
+    "radix-ui": "^1.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "epubjs": {
+      "@xmldom/xmldom": "$@xmldom/xmldom"
+    }
+  },
+  "build": {
+    "appId": "app.shelf.desktop",
+    "productName": "Shelf",
+    "copyright": "Copyright © 2026 Mohamed Chebbi",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "out/**",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/**/*.map",
+      "!node_modules/**/*.md",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/*.d.mts",
+      "!node_modules/**/*.d.cts",
+      "!node_modules/better-sqlite3/{deps,src,docs,benchmark}/**",
+      "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl,win32-arm64}*",
+      "!node_modules/pdfjs-dist/{build,web,image_decoders,types}/**",
+      "!node_modules/pdfjs-dist/legacy/{web,image_decoders}/**",
+      "!node_modules/pdfjs-dist/legacy/build/*.min.mjs",
+      "!node_modules/pdfjs-dist/legacy/build/pdf.{sandbox,renderer}.mjs",
+      "!node_modules/tesseract.js-core/*-lstm.{js,wasm,wasm.js}",
+      "!node_modules/@tesseract.js-data/*/4.0.0/**"
+    ],
+    "npmRebuild": false,
+    "nodeGypRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Shelf"
+    },
+    "asar": false,
+    "electronLanguages": [
+      "en-US",
+      "fr"
+    ],
+    "extraFiles": [
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "THIRD_PARTY_NOTICES.md"
+      }
+    ]
+  }
+}

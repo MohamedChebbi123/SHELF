@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Shelf does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please **do not attach private documents** — if a specific file
+        triggers the problem, describe it or share a file you are comfortable making public.
+        Security problems: please follow SECURITY.md instead of opening an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a folder containing …
+        2. Open …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Document type (if relevant)
+      multiple: true
+      options: [PDF, Scanned PDF / OCR, EPUB, DOCX, Markdown, TXT, Not document-specific]
+  - type: input
+    id: version
+    attributes:
+      label: Shelf version
+      description: Settings → About
+      placeholder: e.g. 0.3.1
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: e.g. Windows 11 24H2, 150% display scaling
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or additional context
