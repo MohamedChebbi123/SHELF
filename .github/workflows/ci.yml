@@ -17,9 +17,11 @@ concurrency:
 jobs:
   check:
     name: Typecheck, test and build
-    # Shelf is a Windows application (native prebuilt modules, NSIS packaging).
     runs-on: windows-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: SHELF
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +29,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: SHELF/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -43,26 +46,4 @@ jobs:
       - name: Production build
         run: npm run build
 
-  package:
-    name: Windows installer (unsigned)
-    needs: check
-    if: github.event_name == 'push'
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - name: Build installer
-        run: npm run dist
-        env:
-          # Never publish from CI; the installer is only kept as a workflow artifact.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shelf-installer
-          path: release/*.exe
-          retention-days: 14
+# Installers are built and published by release.yml when a version tag (v*) is pushed.

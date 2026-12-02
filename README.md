@@ -127,7 +127,7 @@ Eleven built-in themes, live color, font and density controls, custom background
 
 ## Installation
 
-1. **[Download the latest `Shelf Setup <version>.exe`](https://github.com/MohamedChebbi123/SHELF/releases/latest)**
+1. **[Download the latest `Shelf-<version>-Windows-x64.exe`](https://github.com/MohamedChebbi123/SHELF/releases/latest)**
 2. Run it. The installer is per-user (no administrator rights needed) and lets you choose the install folder.
 
 > [!NOTE]
