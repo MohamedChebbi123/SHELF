@@ -107,6 +107,14 @@ export function setSettings(patch: Partial<Settings>): Settings {
   return next
 }
 
+/** Restores every setting to its default. Recent searches and the sidebar layout are kept. */
+export function resetSettings(): Settings {
+  const current = getSettings()
+  const next: Settings = { ...DEFAULT_SETTINGS, recentSearches: current.recentSearches, sidebarCollapsed: current.sidebarCollapsed, sidebarWidth: current.sidebarWidth }
+  writeKey('settings', next)
+  return next
+}
+
 export function getSession(): SessionState | null {
   const s = readKey<SessionState>('session')
   const parsed = sessionSchema.safeParse(s)

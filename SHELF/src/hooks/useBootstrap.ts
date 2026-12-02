@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { api, errorMessage } from '@/lib/api'
+import { openDocIds } from '@/lib/actions'
 import { useApp } from '@/stores/app'
 import { useAppearance } from '@/stores/appearance'
 import { useLibrary } from '@/stores/library'
@@ -30,6 +31,12 @@ export function useBootstrap(): void {
       } catch (e) {
         toast.error(`Shelf failed to load its library: ${errorMessage(e)}`)
       }
+      // Documents Shelf was launched with ("Open with → Shelf") open after the restored tabs.
+      try {
+        openDocIds(await api('app:takeLaunchDocuments'))
+      } catch (e) {
+        toast.error(`Could not open the document: ${errorMessage(e)}`)
+      }
       if (!disposed) offs.push(startSessionPersistence())
     })()
 
@@ -40,6 +47,7 @@ export function useBootstrap(): void {
         if (!v) useUi.getState().setFocusMode(false)
       }),
       window.shelf.on('app:toast', (t) => useUi.getState().toast(t.kind, t.message)),
+      window.shelf.on('app:openDocuments', (ids) => openDocIds(ids)),
       window.shelf.on('library:changed', ({ scope }) => {
         const app = useApp.getState()
         if (scope.includes('documents')) {

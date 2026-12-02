@@ -52,6 +52,11 @@ export async function addFilePaths(paths: string[]): Promise<void> {
   docs?.forEach((d, i) => useTabs.getState().open(d.id, { background: i < docs.length - 1 }))
 }
 
+/** Opens documents by id in new tabs; the last one becomes the active tab. */
+export function openDocIds(ids: number[]): void {
+  ids.forEach((id, i) => useTabs.getState().open(id, { background: i < ids.length - 1 }))
+}
+
 export function openDoc(doc: Pick<DocumentRecord, 'id' | 'missing' | 'name'>, opts?: Parameters<ReturnType<typeof useTabs.getState>['open']>[1]): void {
   if (doc.missing) {
     toast.error(`"${doc.name}" is unavailable — it was moved or deleted. Use "Relink" to locate it.`)

@@ -41,7 +41,8 @@ export function getHighlight(id: number): Highlight {
   return mapHighlight(r)
 }
 
-export function queryHighlights(q: HighlightQuery): HighlightWithDoc[] {
+/** Highlights matching a query, newest first. `limit` caps the result (the Highlights page shows at most 2000). */
+export function queryHighlights(q: HighlightQuery, limit = 2000): HighlightWithDoc[] {
   const where: string[] = []
   const params: unknown[] = []
   if (q.documentId) {
@@ -66,9 +67,9 @@ export function queryHighlights(q: HighlightQuery): HighlightWithDoc[] {
       `SELECT h.*, d.name AS doc_name, d.title AS doc_title, d.type AS doc_type, d.missing AS doc_missing
        FROM highlights h JOIN documents d ON d.id = h.document_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-       ORDER BY h.created_at DESC LIMIT 2000`
+       ORDER BY h.created_at DESC LIMIT ?`
     )
-    .all(...params) as Array<HighlightRow & { doc_name: string; doc_title: string | null; doc_type: DocType; doc_missing: number }>
+    .all(...params, limit) as Array<HighlightRow & { doc_name: string; doc_title: string | null; doc_type: DocType; doc_missing: number }>
   return rows.map((r) => ({
     ...mapHighlight(r),
     docName: r.doc_name,

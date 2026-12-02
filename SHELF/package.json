@@ -1,7 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
   "main": "out/main/index.js",
@@ -90,6 +90,46 @@
     ],
     "npmRebuild": false,
     "nodeGypRebuild": false,
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF document",
+        "description": "PDF document",
+        "mimeType": "application/pdf",
+        "role": "Viewer"
+      },
+      {
+        "ext": "epub",
+        "name": "EPUB book",
+        "description": "EPUB book",
+        "mimeType": "application/epub+zip",
+        "role": "Viewer"
+      },
+      {
+        "ext": "docx",
+        "name": "Word document",
+        "description": "Word document",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "Markdown document",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Viewer"
+      },
+      {
+        "ext": "txt",
+        "name": "Text document",
+        "description": "Text document",
+        "mimeType": "text/plain",
+        "role": "Viewer"
+      }
+    ],
     "win": {
       "target": [
         {

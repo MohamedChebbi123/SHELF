@@ -1,6 +1,6 @@
 // Every renderer request enters here: sender is verified, arguments are validated with zod.
 import { BrowserWindow, app, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
-import { statSync, readdirSync } from 'node:fs'
+import { statSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
@@ -18,7 +18,10 @@ import * as stats from '../services/stats'
 import * as ocr from '../services/ocr'
 import * as appearance from '../services/appearance'
 import { search } from '../services/search'
-import { getSession, getSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
+import { getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
+import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
+import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
+import { takeLaunchDocuments } from '../openFiles'
 
 const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
@@ -132,6 +135,50 @@ export function registerIpc(): void {
   handle('app:zoom', z.tuple([z.number().min(0.7).max(1.4)]), (e, f) => {
     windowOf(e)?.webContents.setZoomFactor(f)
   })
+  handle('app:takeLaunchDocuments', null, () => takeLaunchDocuments())
+
+  /* Backup & restore */
+  const backupFilter = { name: 'Shelf backup', extensions: [BACKUP_EXTENSION] }
+  handle('backup:create', null, async (e) => {
+    const win = windowOf(e)
+    const opts: Electron.SaveDialogOptions = {
+      title: 'Back up your library',
+      defaultPath: join(app.getPath('documents'), defaultBackupName()),
+      filters: [backupFilter]
+    }
+    const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+    if (res.canceled || !res.filePath) return null
+    return createBackup(getDb(), app.getPath('userData'), res.filePath, app.getVersion())
+  })
+  handle('backup:restore', null, async (e) => {
+    const win = windowOf(e)
+    const opts: Electron.OpenDialogOptions = { title: 'Restore a backup', properties: ['openFile'], filters: [backupFilter] }
+    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+    if (res.canceled || !res.filePaths[0]) return false
+    const summary = await stageRestore(res.filePaths[0], app.getPath('userData'))
+    const made = new Date(summary.createdAt).toLocaleString()
+    const confirm: Electron.MessageBoxOptions = {
+      type: 'warning',
+      title: 'Restore backup',
+      message: 'Replace your current library with this backup?',
+      detail:
+        `Backup from ${made} (Shelf ${summary.appVersion}): ${summary.documents} documents, ${summary.highlights} highlights, ${summary.notes} notes.\n\n` +
+        'Your current highlights, notes, tags, collections, progress and settings will be replaced. Your documents themselves are not touched. ' +
+        'A copy of the current library is kept as "shelf.db.before-restore.bak".\n\nShelf will restart.',
+      buttons: ['Restore and restart', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    }
+    const answer = win ? await dialog.showMessageBox(win, confirm) : await dialog.showMessageBox(confirm)
+    if (answer.response !== 0) {
+      cancelPendingRestore(app.getPath('userData'))
+      return false
+    }
+    app.relaunch()
+    app.quit()
+    return true
+  })
 
   /* Appearance Studio */
   handle('appearance:get', null, () => appearance.getAppearance())
@@ -177,6 +224,12 @@ export function registerIpc(): void {
   handle('settings:set', z.tuple([settingsPatchSchema]), (_e, patch) => {
     const before = getSettings()
     const next = setSettings(patch)
+    if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
+    return next
+  })
+  handle('settings:reset', null, () => {
+    const before = getSettings()
+    const next = resetSettings()
     if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
     return next
   })
@@ -396,6 +449,46 @@ export function registerIpc(): void {
     ann.removeHighlight(h)
     notifyChanged(['highlights'])
   })
+  handle(
+    'highlights:export',
+    z.tuple([
+      z.object({
+        text: z.string().max(300).optional(),
+        documentId: id.nullable().optional(),
+        colors: z.array(hlColor).max(4).optional(),
+        since: z.number().int().min(0).nullable().optional()
+      }),
+      z.object({ includeNotes: z.boolean() })
+    ]),
+    async (e, q, o) => {
+      const highlights = ann.queryHighlights(q, 1_000_000)
+      const docIds = [...new Set(highlights.map((h) => h.documentId))]
+      // A single document is exported even when it only has notes.
+      if (q.documentId && !docIds.includes(q.documentId)) docIds.push(q.documentId)
+      const records = docs.getDocuments(docIds)
+      // Documents in title order; the Markdown keeps each document's highlights in reading order.
+      const label = (d: { name: string; title: string | null }): string => (d.title?.trim() || d.name).toLocaleLowerCase()
+      records.sort((a, b) => label(a).localeCompare(label(b)))
+      const notes = o.includeNotes ? records.flatMap((d) => ann.listNotes(d.id)) : []
+      if (!highlights.length && !notes.length) throw new Error('There is nothing to export.')
+
+      const single = q.documentId ? records.find((d) => d.id === q.documentId) : undefined
+      const title = single ? `${single.title?.trim() || single.name.replace(/\.[^.]+$/, '')} — highlights` : 'Highlights and notes'
+      const win = windowOf(e)
+      const opts: Electron.SaveDialogOptions = {
+        title: 'Export highlights',
+        defaultPath: join(app.getPath('documents'), `${safeFileName(title)}.md`),
+        filters: [
+          { name: 'Markdown', extensions: ['md'] },
+          { name: 'Text', extensions: ['txt'] }
+        ]
+      }
+      const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (res.canceled || !res.filePath) return null
+      writeFileSync(res.filePath, highlightsToMarkdown(records, highlights, notes, { title }), 'utf8')
+      return res.filePath
+    }
+  )
   const noteBody = z.string().trim().min(1, 'A note cannot be empty.').max(50_000)
   handle('notes:list', z.tuple([id]), (_e, d) => ann.listNotes(d))
   handle('notes:add', z.tuple([id, noteBody]), (_e, d, body) => {

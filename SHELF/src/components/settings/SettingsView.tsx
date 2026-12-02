@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BookMarked, FolderOpen, FolderPlus, Palette, RefreshCw, Trash2 } from 'lucide-react'
+import { ArchiveRestore, BookMarked, FolderOpen, FolderPlus, Palette, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { addFolder, newTag, refreshAll, removeFolder } from '@/lib/actions'
 import { cn, formatBytes, plural, timeAgo, TAG_COLORS } from '@/lib/utils'
@@ -11,7 +11,7 @@ import { Kbd, Segmented, Switch } from '@/components/ui/misc'
 import type { OcrLanguage, SortKey, StorageStats } from '@shared/types'
 
 
-const SECTIONS = ['Appearance', 'Library', 'Reader', 'OCR', 'Tags', 'Storage', 'Shortcuts', 'About'] as const
+const SECTIONS = ['Appearance', 'Library', 'Reader', 'OCR', 'Tags', 'Backup', 'Storage', 'Shortcuts', 'About'] as const
 
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -209,6 +209,8 @@ export function SettingsView() {
             </div>
           </Card>
 
+          <BackupCard />
+
           <Card id="Storage" title="Storage">
             <Row label="Database location" hint={<span className="select-text break-all font-mono">{info?.dbPath}</span>}>
               <span />
@@ -252,6 +254,20 @@ export function SettingsView() {
                 }
               >
                 Reset reading progress
+              </Button>
+              <Button
+                size="sm"
+                onClick={() =>
+                  confirm(
+                    'Reset all settings?',
+                    'Every setting on this page goes back to its default. Your library, highlights, notes, tags and themes are not affected.',
+                    'Reset',
+                    async () => useApp.setState({ settings: await api('settings:reset') }),
+                    'Settings reset'
+                  )
+                }
+              >
+                <RotateCcw size={13} /> Reset settings
               </Button>
             </div>
           </Card>
@@ -310,6 +326,55 @@ export function SettingsView() {
         </div>
       </div>
     </div>
+  )
+}
+
+function BackupCard() {
+  const [busy, setBusy] = useState<'backup' | 'restore' | null>(null)
+
+  const backup = async (): Promise<void> => {
+    setBusy('backup')
+    try {
+      const r = await api('backup:create')
+      if (r) toast.success(`Backup saved: ${plural(r.documents, 'document')}, ${plural(r.highlights, 'highlight')}, ${plural(r.notes, 'note')}`)
+    } catch (e) {
+      toast.error(`Backup failed: ${errorMessage(e)}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const restore = async (): Promise<void> => {
+    setBusy('restore')
+    try {
+      // On success Shelf restarts; the promise resolves false if the user cancels.
+      await api('backup:restore')
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Card id="Backup" title="Backup">
+      <Row
+        label="Back up your library"
+        hint="Saves highlights, notes, tags, collections, bookmarks, reading progress, statistics, settings and themes to one file. Your documents themselves are not included."
+      >
+        <Button size="sm" variant="primary" disabled={busy !== null} onClick={() => void backup()}>
+          <Save size={13} /> {busy === 'backup' ? 'Backing up…' : 'Back up…'}
+        </Button>
+      </Row>
+      <Row
+        label="Restore from a backup"
+        hint="Replaces the current library with a backup, for example on a new computer. Shelf asks before replacing anything, then restarts."
+      >
+        <Button size="sm" disabled={busy !== null} onClick={() => void restore()}>
+          <ArchiveRestore size={13} /> {busy === 'restore' ? 'Checking backup…' : 'Restore…'}
+        </Button>
+      </Row>
+    </Card>
   )
 }
 

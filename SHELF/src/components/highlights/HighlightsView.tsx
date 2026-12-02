@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ExternalLink, Highlighter, Search, Trash2, X } from 'lucide-react'
+import { Download, ExternalLink, Highlighter, Search, Trash2, X } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { openDoc } from '@/lib/actions'
 import { cn, displayName, formatDate, plural } from '@/lib/utils'
@@ -36,17 +36,34 @@ export function HighlightsView() {
     return () => clearTimeout(t)
   }, [text])
 
-  const load = useCallback(() => {
+  const currentQuery = useCallback(() => {
     const days = DATE_RANGES.find((r) => r.key === range)?.days ?? null
-    void api('highlights:query', {
+    return {
       text: query || undefined,
       documentId: docId,
       colors: colors.length ? colors : undefined,
       since: days ? Date.now() - days * 86_400_000 : null
-    })
+    }
+  }, [query, docId, colors, range])
+
+  const load = useCallback(() => {
+    void api('highlights:query', currentQuery())
       .then(setItems)
       .catch((e) => toast.error(errorMessage(e)))
-  }, [query, docId, colors, range])
+  }, [currentQuery])
+
+  const [exporting, setExporting] = useState(false)
+  const exportShown = async (): Promise<void> => {
+    setExporting(true)
+    try {
+      const file = await api('highlights:export', currentQuery(), { includeNotes: true })
+      if (file) toast.success(`Exported to ${file.split(/[\\/]/).pop()}`)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // The document filter lists every document that has highlights (independent of other filters).
   const loadDocs = useCallback(() => {
@@ -180,6 +197,14 @@ export function HighlightsView() {
               Clear filters
             </button>
           )}
+          <Button
+            className="ml-auto"
+            disabled={exporting || items === null || items.length === 0}
+            title="Save the highlights shown here, with their notes and the notes of their documents, as a Markdown file"
+            onClick={() => void exportShown()}
+          >
+            <Download size={13} /> {exporting ? 'Exporting…' : 'Export…'}
+          </Button>
         </div>
       </div>
 

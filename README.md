@@ -11,11 +11,11 @@ Search inside every file, read side by side, highlight, annotate, and make it lo
 
 [![Latest release](https://img.shields.io/github/v/release/MohamedChebbi123/SHELF?style=for-the-badge&label=Release&color=6c5ce7)](https://github.com/MohamedChebbi123/SHELF/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/MohamedChebbi123/SHELF/total?style=for-the-badge&color=00b894)](https://github.com/MohamedChebbi123/SHELF/releases)
-[![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#installation)
+[![Platform](https://img.shields.io/badge/Windows%20%7C%20Linux-x64-0078D6?style=for-the-badge)](#installation)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f39c12?style=for-the-badge)](LICENSE)
 
 <a href="https://github.com/MohamedChebbi123/SHELF/releases/latest">
-  <img src="https://img.shields.io/badge/Download%20for%20Windows-Free-2ea44f?style=for-the-badge&logoColor=white" alt="Download Shelf for Windows" height="44" />
+  <img src="https://img.shields.io/badge/Download-Windows%20%7C%20Linux-2ea44f?style=for-the-badge" alt="Download Shelf for Windows and Linux" height="44" />
 </a>
 
 <br/><br/>
@@ -79,6 +79,10 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **OCR for scanned PDFs.** Optional and fully offline (Tesseract). English, French and Arabic are included;
   other languages can be added from a `.traineddata` file.
 - **Bookmarks, progress and statistics.** Resume where you left off. Reading time counts only active reading.
+- **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
+  restore them on this or another computer.
+- **Export highlights and notes** as Markdown, ready for Obsidian, Notion or any text editor.
+- **Open with Shelf.** Open PDFs, EPUBs and other documents straight from Explorer or your Linux file manager.
 - **Appearance Studio.** Eleven themes, live customization, local background images, shareable theme files
   and a validated custom-CSS editor. The reading view has its own light, sepia and dark themes.
 
@@ -127,17 +131,35 @@ Eleven built-in themes, live color, font and density controls, custom background
 
 ## Installation
 
-1. **[Download the latest `Shelf-<version>-Windows-x64.exe`](https://github.com/MohamedChebbi123/SHELF/releases/latest)**
-2. Run it. The installer is per-user (no administrator rights needed) and lets you choose the install folder.
+Download the file for your system from the **[latest release](https://github.com/MohamedChebbi123/SHELF/releases/latest)**.
+
+### Windows 10 / 11 (64-bit)
+
+1. Download `Shelf-<version>-Windows-x64.exe` and run it. The installer is per-user (no administrator rights
+   needed) and lets you choose the install folder.
+2. To open documents with Shelf from Explorer, right-click a file → **Open with → Shelf**.
 
 > [!NOTE]
 > The installer is not code-signed yet, so Windows SmartScreen may show **"Windows protected your PC"**.
 > Click **More info → Run anyway** if you trust the download.
 
-- **Requirements:** Windows 10 or 11, 64-bit.
-- **Updating:** installing a newer version over an older one keeps your library, highlights and settings.
-- **Uninstalling** (Settings → Apps) keeps your library data in `%APPDATA%\Shelf`; delete that folder to remove
-  it too.
+Uninstalling (Settings → Apps) keeps your library data in `%APPDATA%\Shelf`; delete that folder to remove it too.
+
+### Linux: Debian, Ubuntu, Mint (64-bit)
+
+Download `Shelf-<version>-Linux-x64.deb`, then in a terminal in the same folder:
+
+```bash
+sudo apt install ./Shelf-<version>-Linux-x64.deb
+```
+
+Start Shelf from your applications menu, or run `shelf`. Library data is kept in `~/.config/Shelf`.
+
+### Updating and moving to a new computer
+
+- Installing a newer version over an older one keeps your library, highlights and settings.
+- To move to another computer, use **Settings → Backup → Back up…**, copy the file over, and use
+  **Restore…** there. Documents that are in a different place on the new computer can be relinked.
 
 <details>
 <summary><b>Troubleshooting</b></summary>
@@ -152,8 +174,8 @@ report helps a lot. It contains file paths from your library, so review it first
 
 ## Known limitations
 
-- Windows only (built and tested on Windows 10/11 x64).
-- The installer is unsigned (SmartScreen warning on first run).
+- Windows and Debian-based Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux build is newer.
+- The Windows installer is unsigned (SmartScreen warning on first run).
 - Highlights work in PDF and EPUB only, and a PDF highlight must stay within one page. Scanned pages are
   searchable after OCR but cannot be highlighted.
 - Links inside PDF files are not clickable (the outline panel handles table-of-contents navigation).

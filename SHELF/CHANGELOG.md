@@ -2,6 +2,21 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.4.0
+
+### Added
+
+- **Backup and restore** (Settings → Backup): save your whole library — highlights, notes, tags, collections,
+  bookmarks, reading progress, statistics, settings and themes — to one `.shelfbackup` file, and restore it on
+  this or another computer. Backups are checked before anything is replaced, Shelf asks for confirmation, and
+  the previous library is kept as `shelf.db.before-restore.bak`. Your documents are never part of a backup.
+- **Export highlights and notes** as Markdown from the Highlights page. The export follows the current filters
+  (search, colors, document, date), groups highlights by document in reading order, and includes their notes.
+- **Open documents from Windows and Linux**: Shelf appears under "Open with" for PDF, EPUB, DOCX, Markdown and
+  text files. Opening a document adds it to the library and shows it in a new tab, also while Shelf is running.
+- **Reset settings** (Settings → Storage) restores every setting to its default without touching your library.
+- Linux (Debian/Ubuntu) `.deb` package, published with every release.
+
 ## 0.3.1
 
 ### Added

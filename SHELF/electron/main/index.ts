@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, Menu, protocol, session, screen } from 'ele
 import { readFile } from 'node:fs/promises'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { closeDatabase, getDb, openDatabase } from './db/database'
-import { broadcast } from './events'
+import { broadcast, toast } from './events'
 import { registerIpc, setTrustedOrigin } from './ipc/register'
 import { thumbPath } from './paths'
 import { applyWatchSetting, scanner, stopAllWatchers } from './services/library'
@@ -10,6 +10,8 @@ import { getSettings } from './services/settings'
 import { resumeOcrJobs, shutdownOcr } from './services/ocr'
 import { backgroundFile } from './services/appearance'
 import { openExternalLink } from './services/links'
+import { applyPendingRestore } from './services/backup'
+import { openFromOperatingSystem } from './openFiles'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }
@@ -27,10 +29,12 @@ let mainWindow: BrowserWindow | null = null
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  // A second launch (e.g. double-clicking a document while Shelf is open) focuses this window and opens its files.
+  app.on('second-instance', (_event, argv) => {
     if (!mainWindow) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
+    openFromOperatingSystem(argv)
   })
 }
 
@@ -248,6 +252,13 @@ function registerShelfProtocol(): void {
 
 app.whenReady().then(() => {
   app.setAppUserModelId('app.shelf.desktop')
+  // A backup chosen in Settings → Storage is applied here, before the database is opened.
+  let restored = false
+  try {
+    restored = applyPendingRestore(app.getPath('userData'))
+  } catch (e) {
+    dialog.showErrorBox('Backup not restored', `The backup could not be applied: ${(e as Error).message}\n\nYour current library was kept.`)
+  }
   try {
     openDatabase()
   } catch (e) {
@@ -264,6 +275,8 @@ app.whenReady().then(() => {
   registerShelfProtocol()
   registerIpc()
   createWindow()
+  // Documents passed on the command line ("Open with → Shelf").
+  openFromOperatingSystem(process.argv)
 
   // Resume interrupted indexing and catch up with changes made while Shelf was closed.
   setTimeout(() => {
@@ -271,6 +284,7 @@ app.whenReady().then(() => {
     else scanner.kickIndexing()
     applyWatchSetting()
     resumeOcrJobs()
+    if (restored) toast('success', 'Backup restored.')
   }, 1500)
 
   app.on('activate', () => {

@@ -2,6 +2,7 @@
 import type { AppearanceState } from './appearance'
 import type {
   AppInfo,
+  BackupSummary,
   Bookmark,
   Collection,
   DocContent,
@@ -36,6 +37,12 @@ export interface InvokeMap {
   'app:titlebar': (colors: { color: string; symbolColor: string }) => void
   'app:fullscreen': (value?: boolean) => boolean
   'app:zoom': (factor: number) => void
+  /** Documents passed to Shelf by the operating system ("Open with") before the window was ready. */
+  'app:takeLaunchDocuments': () => number[]
+
+  'backup:create': () => BackupSummary | null
+  /** Validates and stages a backup, then restarts Shelf to apply it. Resolves false if cancelled. */
+  'backup:restore': () => boolean
 
   'appearance:get': () => AppearanceState
   'appearance:set': (state: AppearanceState) => AppearanceState
@@ -45,6 +52,7 @@ export interface InvokeMap {
 
   'settings:get': () => Settings
   'settings:set': (patch: Partial<Settings>) => Settings
+  'settings:reset': () => Settings
   'session:get': () => SessionState | null
   'session:set': (session: SessionState) => void
 
@@ -107,6 +115,8 @@ export interface InvokeMap {
   'highlights:add': (h: { documentId: number; page: number | null; location: string; text: string; color: HighlightColor; note?: string }) => Highlight
   'highlights:update': (id: number, patch: { color?: HighlightColor; note?: string }) => Highlight
   'highlights:remove': (id: number) => void
+  /** Saves the matching highlights (and the notes of their documents) as Markdown. Resolves to the file path, or null if cancelled. */
+  'highlights:export': (q: HighlightQuery, opts: { includeNotes: boolean }) => string | null
 
   'notes:list': (docId: number) => DocumentNote[]
   'notes:add': (docId: number, body: string) => DocumentNote
@@ -140,6 +150,8 @@ export interface EventMap {
   'app:fullscreen': boolean
   'app:toast': { kind: 'info' | 'error' | 'success'; message: string }
   'ocr:progress': OcrJob
+  /** Documents opened from the operating system ("Open with", double-click) while Shelf is running. */
+  'app:openDocuments': number[]
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -147,9 +159,10 @@ export type SendChannel = keyof SendMap
 export type EventChannel = keyof EventMap
 
 export const INVOKE_CHANNELS: InvokeChannel[] = [
-  'app:info', 'app:stats', 'app:titlebar', 'app:fullscreen', 'app:zoom',
+  'app:info', 'app:stats', 'app:titlebar', 'app:fullscreen', 'app:zoom', 'app:takeLaunchDocuments',
+  'backup:create', 'backup:restore',
   'appearance:get', 'appearance:set', 'appearance:pickBackground', 'appearance:exportFile', 'appearance:importFile',
-  'settings:get', 'settings:set', 'session:get', 'session:set',
+  'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
   'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open',
   'scan:cancel', 'scan:status',
   'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
@@ -159,14 +172,14 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'bookmarks:list', 'bookmarks:add', 'bookmarks:rename', 'bookmarks:remove',
   'tags:list', 'tags:create', 'tags:update', 'tags:delete', 'tags:assign',
   'collections:list', 'collections:create', 'collections:rename', 'collections:delete', 'collections:add', 'collections:removeDocs', 'collections:ofDocs',
-  'highlights:list', 'highlights:query', 'highlights:add', 'highlights:update', 'highlights:remove',
+  'highlights:list', 'highlights:query', 'highlights:add', 'highlights:update', 'highlights:remove', 'highlights:export',
   'notes:list', 'notes:add', 'notes:update', 'notes:remove',
   'ocr:languages', 'ocr:installLanguage', 'ocr:start', 'ocr:cancel', 'ocr:status', 'ocr:pageTexts',
   'stats:get', 'stats:clear',
   'search:query', 'search:rebuild'
 ]
 export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
-export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress']
+export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress', 'app:openDocuments']
 
 export interface ShelfBridge {
   invoke<K extends InvokeChannel>(channel: K, ...args: Parameters<InvokeMap[K]>): Promise<ReturnType<InvokeMap[K]>>

@@ -373,6 +373,15 @@ export interface SessionState {
   split?: SplitState | null
 }
 
+/** What a backup contains, shown before and after backing up or restoring. */
+export interface BackupSummary {
+  createdAt: number
+  appVersion: string
+  documents: number
+  highlights: number
+  notes: number
+}
+
 export interface AppInfo {
   name: string
   version: string
