@@ -514,8 +514,9 @@ export class LibraryScanner {
       this.emit(true)
       notifyChanged(['documents', 'folders'], true)
       this.stopWorkerSoon()
-      // New work may have arrived while we were finishing.
-      if (this.queue.length && !wasCancelled) void this.run()
+      // New work may have arrived while we were finishing. cancel() empties the queue, so anything in it now was
+      // requested after the cancellation (e.g. Refresh during "Cancellingâ€¦") and must still run.
+      if (this.queue.length) void this.run()
       else {
         if (!wasCancelled) this.scheduleBackfill()
         this.idleWaiters.splice(0).forEach((resolve) => resolve())
@@ -709,15 +710,13 @@ export class LibraryScanner {
     // Documents the user opened recently come first, then the smallest files: most of a new library becomes
     // searchable early, and the large books are indexed last.
     const candidates = db.prepare(
-      `SELECT id, path, type, name FROM documents WHERE index_status = 'pending' AND missing = 0
+      `SELECT id, path, type, name, modified_at FROM documents WHERE index_status = 'pending' AND missing = 0
        ORDER BY last_opened_at IS NULL, last_opened_at DESC, size, id LIMIT ?`
     )
     const inFlight = new Set<number>()
     const failedThisRun = new Set<number>()
-    const take = (): { id: number; path: string; type: DocType; name: string } | undefined =>
-      (candidates.all(this.slots.length * 2 + failedThisRun.size) as { id: number; path: string; type: DocType; name: string }[]).find(
-        (d) => !inFlight.has(d.id) && !failedThisRun.has(d.id)
-      )
+    const take = (): PendingDoc | undefined =>
+      (candidates.all(this.slots.length * 2 + failedThisRun.size) as PendingDoc[]).find((d) => !inFlight.has(d.id) && !failedThisRun.has(d.id))
 
     const work = async (slot: Slot): Promise<void> => {
       while (!this.cancelRequested) {
@@ -728,12 +727,33 @@ export class LibraryScanner {
         this.progress.operation = `Indexing ${doc.name}`
         this.emit()
         trace(`index start ${doc.id} ${doc.type} (worker slot ${slot.n})`)
-        const result = await this.extract(slot, { id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
+        let result: IndexResult
+        try {
+          result = await this.extract(slot, { id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
+        } catch (e) {
+          // E.g. the worker thread could not be created. This document fails; the other workers go on (an
+          // exception here used to reject the whole pool and end the run while other workers were still busy).
+          trace(`index ${doc.id} could not run: ${(e as Error).message}`)
+          console.error('[shelf] indexing could not run', e)
+          result = { id: doc.id, ok: false, error: 'The indexer could not start.' }
+        }
         this.touch()
         trace(`index end ${doc.id} ok=${result.ok}`)
         if (this.cancelRequested) return
-        this.store(result)
+        let outcome: StoreOutcome
+        try {
+          outcome = this.store(result, doc)
+        } catch (e) {
+          trace(`index ${doc.id} could not be stored: ${(e as Error).message}`)
+          console.error('[shelf] storing an index result failed', e)
+          outcome = 'stored'
+          result = { id: doc.id, ok: false, error: (e as Error).message }
+        }
         inFlight.delete(doc.id)
+        if (outcome === 'stale') {
+          trace(`index ${doc.id} result discarded: the document changed while it was indexed`)
+          continue // still pending: indexed again from its current file
+        }
         if (!result.ok) {
           failedThisRun.add(doc.id)
           this.progress.failed++
@@ -749,12 +769,21 @@ export class LibraryScanner {
     await Promise.all(this.slots.slice(0, Math.max(1, Math.min(this.slots.length, total))).map(work))
   }
 
-  private store(r: IndexResult): void {
+  /**
+   * Saves a worker's result. `job` is the document as it was when the job started: if it was relinked or its file
+   * changed since (a rescan, Re-index), the result describes another file and is discarded ('stale'); the document is
+   * left pending so it is indexed again.
+   */
+  private store(r: IndexResult, job: PendingDoc): StoreOutcome {
     const db = getDb()
-    const cur = db.prepare('SELECT modified_at, missing, type FROM documents WHERE id = ?').get(r.id) as
-      | { modified_at: number; missing: number; type: DocType }
+    const cur = db.prepare('SELECT path, modified_at, missing, type FROM documents WHERE id = ?').get(r.id) as
+      | { path: string; modified_at: number; missing: number; type: DocType }
       | undefined
-    if (!cur) return // removed while indexing
+    if (!cur) return 'removed' // removed while indexing
+    if (cur.path !== job.path || cur.modified_at !== job.modified_at) {
+      db.prepare("UPDATE documents SET index_status = 'pending' WHERE id = ?").run(r.id)
+      return 'stale'
+    }
     db.transaction(() => {
       // Native text is replaced; OCR text is kept unless the file itself changed since it was recognized.
       db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND source = 'text'").run(r.id)
@@ -809,6 +838,7 @@ export class LibraryScanner {
         r.id
       )
     })()
+    return 'stored'
   }
 
   private ensureWorker(slot: Slot): IndexWorker {
@@ -989,6 +1019,16 @@ export class LibraryScanner {
     for (const slot of this.slots) void slot.worker?.terminate()
   }
 }
+
+interface PendingDoc {
+  id: number
+  path: string
+  type: DocType
+  name: string
+  modified_at: number
+}
+
+type StoreOutcome = 'stored' | 'removed' | 'stale'
 
 interface Slot {
   /** 1-based, for diagnostics. */

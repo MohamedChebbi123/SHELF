@@ -11,7 +11,7 @@ process.env['SHELF_TEST_FS_STALL'] = 'stalled-folder'
 
 const { app } = await import('electron')
 const { closeDatabase, getDb, openDatabase } = await import('../electron/main/db/database')
-const { LibraryScanner, replaceScanner } = await import('../electron/main/services/library')
+const { LibraryScanner, replaceScanner, relinkDocument } = await import('../electron/main/services/library')
 const { setSettings } = await import('../electron/main/services/settings')
 const { fakeWorkers } = await import('./support/fake-indexer')
 type Behavior = import('./support/fake-indexer').Behavior
@@ -49,6 +49,7 @@ const docs = (): { id: number; name: string; index_status: string; index_error: 
   getDb().prepare('SELECT id, name, index_status, index_error FROM documents ORDER BY name').all() as never
 const statusOf = (name: string): { index_status: string; index_error: string | null } =>
   getDb().prepare('SELECT index_status, index_error FROM documents WHERE name = ?').get(name) as never
+const textOf = (id: number): string => getDb().prepare("SELECT group_concat(content) FROM doc_pages WHERE doc_id = ? AND source = 'text'").pluck().get(id) as string
 
 function scanner(behave: (job: IndexJob) => Behavior, o: { workers?: number; stallMs?: number; createWorker?: () => never } = {}) {
   const pool = fakeWorkers(behave)
@@ -145,4 +146,59 @@ test('with three workers, every pending document is indexed exactly once and end
   assert.ok(pool.created.length >= 3)
   assert.equal(all.filter((d) => d.index_status === 'failed').length, 2 * 2 + 1) // f03, f10 in each folder + a/f11 crash
   assert.equal(statusOf('f03.txt').index_error, 'Broken file.')
+})
+
+test('a worker that cannot be started fails that document only; the pool keeps going', async () => {
+  folder('lib', 6)
+  const pool = fakeWorkers(() => ({ kind: 'ok', ms: 5 }))
+  let calls = 0
+  const { s } = scanner(() => ({ kind: 'ok' }), {
+    createWorker: (() => {
+      if (++calls === 2) throw new Error('Worker could not start')
+      return pool.create()
+    }) as () => never
+  })
+  s.enqueueAll()
+  await s.whenIdle()
+  const all = docs()
+  assert.equal(all.filter((d) => d.index_status === 'indexed').length, 5)
+  assert.equal(all.filter((d) => d.index_status === 'failed').length, 1)
+  // Nothing is still being worked on once the scanner says it is idle.
+  await new Promise((r) => setTimeout(r, 50))
+  assert.equal(docs().filter((d) => d.index_status === 'pending').length, 0)
+})
+
+test('a document relinked while it is being indexed is indexed again from its new file', async () => {
+  folder('lib', 1)
+  const other = join(root, 'elsewhere.txt')
+  writeFileSync(other, 'new file')
+  let relinked = false
+  const { s } = scanner(() => ({ kind: 'ok', ms: 100 }), { workers: 1 })
+  s.enqueueAll()
+  for (let i = 0; i < 100 && !relinked; i++) {
+    await new Promise((r) => setTimeout(r, 10))
+    const job = docs()[0]
+    if (job && s.debugState().pendingJobs === 1) {
+      relinkDocument(job.id, other)
+      relinked = true
+    }
+  }
+  assert.ok(relinked)
+  await s.whenIdle()
+  const [d] = docs()
+  assert.equal(d.index_status, 'indexed')
+  assert.equal(textOf(d.id), `content of ${other}`, 'the text of the old file was not kept')
+})
+
+test('a refresh requested while a scan is being cancelled still runs', async () => {
+  const id = folder('lib', 6)
+  const { s } = scanner(() => ({ kind: 'slow', ms: 300, beatMs: 50 }))
+  s.enqueueScan(id)
+  await new Promise((r) => setTimeout(r, 50))
+  s.cancel()
+  s.enqueueScan(id) // the user clicks Refresh during "Cancelling…"
+  await s.whenIdle()
+  for (let i = 0; i < 200 && docs().some((d) => d.index_status === 'pending'); i++) await new Promise((r) => setTimeout(r, 20))
+  await s.whenIdle()
+  assert.ok(docs().every((d) => d.index_status === 'indexed'))
 })
