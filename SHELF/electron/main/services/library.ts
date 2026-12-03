@@ -350,6 +350,8 @@ export interface ScannerOptions {
   backfillDelayMs?: number | null
   /** Documents per backfill batch (default 25). */
   backfillBatch?: number
+  /** A single file-system call slower than this is treated as unresponsive (default FS_OP_TIMEOUT_MS). */
+  fsTimeoutMs?: number
 }
 
 export class LibraryScanner {
@@ -367,6 +369,7 @@ export class LibraryScanner {
   private idleWaiters: (() => void)[] = []
   private readonly backfillDelayMs: number | null
   private readonly backfillBatch: number
+  private readonly fsTimeoutMs: number
   private backfillTimer: NodeJS.Timeout | null = null
   /** Bumped to stop a running backfill pass. */
   private backfillGen = 0
@@ -380,6 +383,7 @@ export class LibraryScanner {
     this.idleStopMs = options.idleStopMs ?? 30_000
     this.backfillDelayMs = options.backfillDelayMs === undefined ? 10_000 : options.backfillDelayMs
     this.backfillBatch = options.backfillBatch ?? 25
+    this.fsTimeoutMs = options.fsTimeoutMs ?? FS_OP_TIMEOUT_MS
   }
 
   /** Resolves once scanning and indexing have finished (immediately when idle). */
@@ -567,7 +571,7 @@ export class LibraryScanner {
     }
 
     const fs: GuardedFs = createGuardedFs(fsBackend, {
-      timeoutMs: FS_OP_TIMEOUT_MS,
+      timeoutMs: this.fsTimeoutMs,
       probeMs: 3_000,
       // After a blocked thread pool was detected, scans in the next minute start synchronously.
       startSync: Date.now() < poolBlockedUntil,
@@ -948,7 +952,7 @@ export class LibraryScanner {
          WHERE fingerprint IS NULL AND index_status IN ('indexed', 'empty') AND missing = 0 AND id > ? ORDER BY id LIMIT ?`
       )
       const save = db.prepare('UPDATE documents SET fingerprint = ? WHERE id = ? AND fingerprint IS NULL AND modified_at = ? AND size = ?')
-      const fs = createGuardedFs(fsBackend, { timeoutMs: FS_OP_TIMEOUT_MS, probeMs: 3_000, onEvent: (e) => trace(`fingerprint fs ${e.kind}: ${e.op} ${e.path}`) })
+      const fs = createGuardedFs(fsBackend, { timeoutMs: this.fsTimeoutMs, probeMs: 3_000, onEvent: (e) => trace(`fingerprint fs ${e.kind}: ${e.op} ${e.path}`) })
       let after = 0
       while (live()) {
         const rows = next.all(after, this.backfillBatch) as { id: number; path: string; size: number; modified_at: number }[]
@@ -962,7 +966,7 @@ export class LibraryScanner {
             if (fs.mode === 'sync') return stored
             // Changed since it was indexed: the next scan re-indexes it, and indexing stores the fingerprint.
             if (!st.isFile() || st.size !== r.size || Math.floor(st.mtimeMs) !== r.modified_at) continue
-            const fp = await withTimeout(fingerprintFileAsync(r.path), FS_OP_TIMEOUT_MS, 'read', r.path)
+            const fp = await withTimeout(fingerprintFileAsync(r.path), this.fsTimeoutMs, 'read', r.path)
             if (fp && live()) stored += save.run(fp, r.id, r.modified_at, r.size).changes
           } catch {
             // Missing, unreadable or unresponsive: leave it; it is tried again in a later pass.
