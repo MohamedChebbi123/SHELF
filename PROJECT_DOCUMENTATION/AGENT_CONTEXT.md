@@ -112,8 +112,9 @@ Verified 2026-12-03: `npm test` **120/120 pass** (78 before the 0.7.0 fixes); `n
 
 ## Known issues / constraints (details: [SECURITY_AND_QUALITY.md](SECURITY_AND_QUALITY.md))
 
-- Highlights only in PDF/EPUB; PDF highlight within one page; OCR-only pages searchable but not highlightable.
-- No password-protected PDFs, DRM EPUBs, `.doc`/`.rtf`. Identical files at different paths = separate documents.
+- Highlights only in PDF/EPUB; a PDF highlight may span up to 50 pages (0.8.0); OCR-only pages searchable but not highlightable.
+- Password-protected PDFs open in the reader (password kept in renderer memory only, 0.8.0) but are not indexed.
+  No DRM EPUBs, `.doc`/`.rtf`. Identical files at different paths = separate documents.
 - The bugs found in the first review (B1–B6) and S1/S2 are fixed in 0.7.0; see SECURITY_AND_QUALITY.md §3 and §6.
 - "Remove from library" records the path in `excluded_paths`; scans skip it until the user restores it in
   Settings → Library.

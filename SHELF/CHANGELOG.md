@@ -2,6 +2,22 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.8.0
+
+### Added
+
+- **Password-protected PDFs open in Shelf.** The reader asks for the password; a wrong one says so and asks again.
+  Shelf keeps the password in memory until you quit, so other tabs of the same document open without asking, and
+  never saves it. The text of a protected PDF is still not indexed, so it does not appear in search results.
+- **Highlights across pages in PDFs.** Select from one page into the next (up to 50 pages) and the passage becomes
+  one highlight: one color, one note, one entry in the lists and in exports, shown as "Pages 3–4". Each page draws
+  its part, and clicking any part edits the whole highlight. Older versions of Shelf show such a highlight on its
+  first page only.
+
+### Development
+
+- Unit tests for splitting a multi-page highlight into its pages and for the page range in exports (123 tests).
+
 ## 0.7.0
 
 ### Added

@@ -118,7 +118,7 @@ Shelf has **no HTTP API**. Its "API" is the Electron IPC contract between render
 | `highlights:list` | docId | `Highlight[]` |
 |---|---|---|
 | `highlights:query` | {text? ≤300, documentId?, colors? ≤4, since?} | `HighlightWithDoc[]` (≤ 2000) |
-| `highlights:add` | {documentId, page, location 2–4000, text 1–20,000 ("Select some text to highlight."), color, note?} | `Highlight` (N) |
+| `highlights:add` | {documentId, page, location 2–16,000 (multi-page PDF anchors), text 1–20,000 ("Select some text to highlight."), color, note?} | `Highlight` (N) |
 | `highlights:update` | id, {color?, note? ≤20,000} | `Highlight` (N) |
 | `highlights:remove` | id | void (N) |
 | `highlights:export` | query, {includeNotes} | file path or null; throws "There is nothing to export." |
