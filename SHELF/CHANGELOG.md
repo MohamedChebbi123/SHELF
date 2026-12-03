@@ -2,6 +2,41 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.7.0
+
+### Added
+
+- **Filter and sort by author, language and year.** The Filter menu lists the authors, languages and decades
+  in your library (with counts), and the Sort menu has *Author* and *Year*. Your edited values are used, and
+  `fr` also matches `fr-FR`.
+- **Search operators**: `author:hugo`, `author:"victor hugo"`, `year:1862`, `year:1850-1870` and `lang:fr`
+  narrow a search (also in French, Spanish, Italian and German: `auteur:`, `année:`, `langue:`…). On their own
+  they list every matching document.
+- **Edit details of several documents at once**: select documents, then *Edit details* in the selection bar.
+  Only the fields you change (author, publisher, year, language) are applied. You can also write them into the
+  files in the same step.
+- **Spanish, Italian and German word forms** in search (`libro` finds `libros`, `amica` finds `amiche`, `Kind`
+  finds `Kinder`). They are used when documents in your library are in that language, or when Shelf's interface
+  is, so English words are never changed by German or Spanish endings.
+- **Links in PDFs work**: table-of-contents entries and references jump to their page, and web and email links
+  open in your browser or mail app after the usual confirmation.
+- **Moved or renamed files keep their tags, notes, highlights and reading position.** When a file disappears and
+  a file with the same content appears elsewhere in your folders, Shelf moves the existing entry instead of
+  adding a new one. It does this whether the change happened while Shelf was running or closed. It recognizes
+  the file by a fingerprint of its content (or, for documents indexed before this version, by size and date).
+  When the match is not certain, nothing is merged.
+- **Faster first indexing**: several documents are read in parallel (up to 3, depending on your processor), and
+  recently opened documents are indexed first.
+- Release builds can be **code-signed** for Windows (see CONTRIBUTING.md).
+
+### Changed
+
+- Sorting by name ignores accents: "École" now comes after "Dickens" instead of after "Zola". The same applies to
+  folders, tags and collections.
+- **Write to file** for PDFs also updates the PDF's XMP metadata, which most PDF readers show in preference to the
+  document information. It is updated in the same incremental update, so the original bytes are still kept
+  unchanged. A PDF whose XMP metadata cannot be located safely is refused instead of being half updated.
+
 ## 0.6.0
 
 ### Added

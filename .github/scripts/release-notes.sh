@@ -10,6 +10,14 @@ version="${tag#v}"
 base="https://github.com/${repo}/releases/download/${tag}"
 exe="Shelf-${version}-Windows-x64.exe"
 deb="Shelf-${version}-Linux-x64.deb"
+# SIGNED=true when the Windows build was code-signed (set by the release workflow).
+if [ "${SIGNED:-false}" = "true" ]; then
+  smartscreen="2. The installer is signed. On a new release Windows may still show **\"Windows protected your PC\"** until
+   the download has built up reputation: click **More info → Run anyway**."
+else
+  smartscreen="2. The installer is not code-signed yet. If Windows shows **\"Windows protected your PC\"**, click
+   **More info → Run anyway**."
+fi
 
 size() { # human-readable size of a built file, e.g. "142 MB"
   if [ -f "$dist/$1" ]; then echo "$(( $(stat -c %s "$dist/$1") / 1048576 )) MB"; else echo "—"; fi
@@ -34,8 +42,7 @@ cat <<EOF
 <summary><b>How to install on Windows</b></summary>
 
 1. Download **${exe}** and run it.
-2. The installer is not code-signed yet. If Windows shows **"Windows protected your PC"**, click
-   **More info → Run anyway**.
+${smartscreen}
 
 </details>
 

@@ -58,6 +58,25 @@ Schema changes go in a **new** entry at the end of `MIGRATIONS` in `electron/mai
 edit an existing migration. Migrations must preserve user data; add a test in `tests/database.test.ts` that
 upgrades a database containing data.
 
+## Signing the Windows installer
+
+Releases are built by `.github/workflows/release.yml`. The Windows installer is signed when the repository has
+these Actions secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `WIN_CSC_LINK` | The code-signing certificate as a `.pfx` file, base64-encoded (`base64 -w0 cert.pfx`, or in PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("cert.pfx"))`) |
+| `WIN_CSC_KEY_PASSWORD` | The password of the `.pfx` |
+
+electron-builder then signs `Shelf.exe` and the installer (SHA-256, timestamped), the workflow checks the
+signatures before publishing, and the release notes stop calling the installer unsigned. Without the secrets
+the build is unsigned, as before.
+
+Certificates sold on a hardware token or as a cloud key (most OV/EV certificates since 2023) cannot be
+exported as a `.pfx`; they need the vendor's signing tool or a service such as Azure Trusted Signing instead,
+configured through electron-builder's `win.signtoolOptions` / `azureSignOptions`. A new certificate starts
+without SmartScreen reputation, so the "Windows protected your PC" warning can still appear for a while.
+
 ## Style
 
 - TypeScript strict mode; prefer small, focused changes over refactors.

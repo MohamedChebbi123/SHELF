@@ -8,6 +8,12 @@ name: Release
 #   3. git tag v0.3.2 && git push origin v0.3.2
 #
 # The tag must match the version in package.json, otherwise the workflow stops before building.
+#
+# Code signing (Windows): add two repository secrets (Settings → Secrets and variables → Actions):
+#   WIN_CSC_LINK          the code-signing certificate (.pfx), base64-encoded: base64 -w0 cert.pfx
+#   WIN_CSC_KEY_PASSWORD  its password
+# With them the installer and Shelf.exe are signed (and the signature is checked before publishing); without
+# them the build is unsigned, as before. See CONTRIBUTING.md → "Signing the Windows installer".
 on:
   push:
     tags: ['v*']
@@ -36,6 +42,9 @@ jobs:
             runner: ubuntu-latest
             script: dist:linux
             files: SHELF/release/*.deb
+    env:
+      # Whether a Windows signing certificate is configured (secrets cannot be used in "if:" directly).
+      SIGNED: ${{ secrets.WIN_CSC_LINK != '' }}
     defaults:
       run:
         working-directory: SHELF
@@ -63,6 +72,19 @@ jobs:
         run: npm run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # Empty when the secrets are not set: electron-builder then builds unsigned.
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+
+      - name: Check the signature
+        if: runner.os == 'Windows' && env.SIGNED == 'true'
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem release/*.exe, release/win-unpacked/Shelf.exe) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { Write-Error "$($f.Name) is not validly signed"; exit 1 }
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -84,6 +106,8 @@ jobs:
           merge-multiple: true
 
       - name: Write release notes
+        env:
+          SIGNED: ${{ secrets.WIN_CSC_LINK != '' }}
         run: |
           bash .github/scripts/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" dist > notes.md
           cat notes.md
