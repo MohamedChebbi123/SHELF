@@ -81,6 +81,5 @@ Migration on a 0.1.0 database · EPUB fixtures (valid, minimal metadata, cover, 
 - [ ] Share/import themes with a preview image; theme scheduling (light by day, dark at night).
 
 - [ ] Highlights in DOCX/Markdown/TXT.
-- [ ] Export highlights and notes (Markdown).
 - [ ] Linking notes between documents (knowledge features).
 - [ ] RTF support; password prompt for protected PDFs.

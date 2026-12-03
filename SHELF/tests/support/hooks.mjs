@@ -16,6 +16,20 @@ function tryFile(base) {
   return null
 }
 
+const ROOT_URL = pathToFileURL(ROOT).href + '/'
+
+/**
+ * The project's TypeScript files are ES modules. package.json has no "type" (the Electron build does not need
+ * one), so tell Node directly instead of letting it try CommonJS first and warn (MODULE_TYPELESS_PACKAGE_JSON).
+ */
+function withFormat(result) {
+  const { url } = result
+  if (url.startsWith(ROOT_URL) && !url.includes('/node_modules/') && /\.tsx?$/.test(url)) {
+    return { ...result, format: 'module-typescript' }
+  }
+  return result
+}
+
 export async function resolve(specifier, context, next) {
   if (specifier === 'electron') return { url: STUB_ELECTRON, shortCircuit: true }
   let base = null
@@ -26,7 +40,7 @@ export async function resolve(specifier, context, next) {
   }
   if (base) {
     const url = tryFile(base)
-    if (url) return { url, shortCircuit: true }
+    if (url) return withFormat({ url, shortCircuit: true })
   }
-  return next(specifier, context)
+  return withFormat(await next(specifier, context))
 }
