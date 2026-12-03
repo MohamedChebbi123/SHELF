@@ -588,6 +588,7 @@ export const es: Record<string, string> = {
   "Profile name": "Nombre del perfil",
   "Profiles": "Perfiles",
   "Progress": "Progreso",
+  "Previewing": "Vista previa:",
   "Publisher": "Editorial",
   "{count} selected": "{count} seleccionados",
   "Go to linked page": "Ir a la página enlazada",

@@ -524,6 +524,7 @@ export const frUi: Record<string, string> = {
   "Profile name": "Nom du profil",
   "Profiles": "Profils",
   "Progress": "Progression",
+  "Previewing": "Aperçu :",
   "Publisher": "Éditeur",
   "{count} selected": "{count} sélectionné(s)",
   "Go to linked page": "Aller à la page liée",
