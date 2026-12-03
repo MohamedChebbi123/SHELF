@@ -507,6 +507,11 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   /* ---------------------------------------------------------------- commands & keys */
   const cmds = useRef({ zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom })
   cmds.current = { zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom }
+  // Links inside the document (stable, so pages are not re-rendered when the current page changes).
+  const onLinkPage = useCallback((to: number | 'next' | 'prev' | 'first' | 'last') => {
+    const c = cmds.current
+    c.goToPage(to === 'next' ? c.page + 1 : to === 'prev' ? c.page - 1 : to === 'first' ? 1 : to === 'last' ? c.numPages : to)
+  }, [])
   useEffect(
     () =>
       registerReader(tab.id, {
@@ -729,6 +734,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                       highlights={byPage.get(num)}
                       focus={focus && byPage.get(num)?.some((h) => h.id === focus.id) ? focus : null}
                       onHighlightClick={onHighlightClick}
+                      onLinkPage={onLinkPage}
                     />
                   )
                 })}

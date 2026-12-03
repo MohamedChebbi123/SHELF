@@ -590,6 +590,7 @@ export const es: Record<string, string> = {
   "Progress": "Progreso",
   "Publisher": "Editorial",
   "{count} selected": "{count} seleccionados",
+  "Go to linked page": "Ir a la página enlazada",
   "Edit details": "Editar datos",
   "{written} written into their files; {failed} could not be written ({name}: {message})": "{written} escritos en sus archivos; {failed} no se pudieron escribir ({name}: {message})",
   "Details saved and written into {count}": "Datos guardados y escritos en {count}",

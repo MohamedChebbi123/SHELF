@@ -526,6 +526,7 @@ export const frUi: Record<string, string> = {
   "Progress": "Progression",
   "Publisher": "Éditeur",
   "{count} selected": "{count} sélectionné(s)",
+  "Go to linked page": "Aller à la page liée",
   "Edit details": "Modifier les informations",
   "{written} written into their files; {failed} could not be written ({name}: {message})": "{written} écrits dans leurs fichiers ; {failed} n’ont pas pu l’être ({name} : {message})",
   "Details saved and written into {count}": "Informations enregistrées et écrites dans {count}",
