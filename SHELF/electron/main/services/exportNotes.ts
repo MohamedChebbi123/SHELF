@@ -1,6 +1,6 @@
 // Exports highlights and document notes as a Markdown file that reads well as plain text too
 // (Obsidian, Notion, Word, any text editor).
-import type { DocType, DocumentNote, HighlightWithDoc } from '../../../shared/types'
+import { pdfHighlightLastPage, type DocType, type DocumentNote, type HighlightWithDoc } from '../../../shared/types'
 
 export interface ExportDocument {
   id: number
@@ -13,7 +13,12 @@ export interface ExportDocument {
 const COLOR_LABEL: Record<string, string> = { yellow: 'Yellow', blue: 'Blue', green: 'Green', pink: 'Pink' }
 
 const docLabel = (d: { name: string; title: string | null }): string => (d.title?.trim() ? d.title.trim() : d.name.replace(/\.[^.]+$/, ''))
-const where = (type: DocType, page: number | null): string => (page ? (type === 'epub' ? `Chapter ${page}` : `Page ${page}`) : '')
+function where(type: DocType, page: number | null, location: string): string {
+  if (!page) return ''
+  if (type === 'epub') return `Chapter ${page}`
+  const to = pdfHighlightLastPage(location)
+  return to ? `Pages ${page}–${to}` : `Page ${page}`
+}
 const day = (ts: number): string => new Date(ts).toISOString().slice(0, 10)
 
 /** Prefixes every line so multi-line text stays inside one Markdown block quote. */
@@ -61,7 +66,7 @@ export function highlightsToMarkdown(
       out.push('', '### Highlights')
       for (const h of hs) {
         out.push('', quote(h.text))
-        const info = [where(doc.type, h.page), COLOR_LABEL[h.color] ?? h.color, day(h.createdAt)].filter(Boolean).join(' · ')
+        const info = [where(doc.type, h.page, h.location), COLOR_LABEL[h.color] ?? h.color, day(h.createdAt)].filter(Boolean).join(' · ')
         out.push('', `<sub>${info}</sub>`)
         if (h.note.trim()) out.push('', `**Note:** ${h.note.replace(/\r\n?/g, '\n').trim()}`)
       }

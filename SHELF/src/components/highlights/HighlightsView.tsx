@@ -9,7 +9,7 @@ import { Dropdown, DropdownCheck, DropdownContent, DropdownLabel, DropdownTrigge
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import { NoteEditor } from '@/components/reader/SidePanel'
-import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, type HighlightColor, type HighlightWithDoc } from '@shared/types'
+import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, pdfHighlightLastPage, type HighlightColor, type HighlightWithDoc } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 const DATE_RANGES: Array<{ key: string; label: string; days: number | null }> = [
@@ -19,7 +19,12 @@ const DATE_RANGES: Array<{ key: string; label: string; days: number | null }> = 
   { key: '365', label: 'Past year', days: 365 }
 ]
 
-const where = (h: HighlightWithDoc): string => (h.page ? (h.docType === 'epub' ? `Chapter ${h.page}` : `Page ${h.page}`) : '')
+function where(h: HighlightWithDoc): string {
+  if (!h.page) return ''
+  if (h.docType === 'epub') return `Chapter ${h.page}`
+  const to = pdfHighlightLastPage(h.location)
+  return to ? `Pages ${h.page}–${to}` : `Page ${h.page}`
+}
 
 /** All highlights from every document, searchable and filterable. */
 export function HighlightsView() {

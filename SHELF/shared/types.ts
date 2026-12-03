@@ -133,6 +133,28 @@ export interface PdfAnchor {
   end: number
   prefix: string
   suffix: string
+  /**
+   * Highlights that span pages (0.8.0): one anchor per page, in page order. The top-level fields repeat the first
+   * part, so older versions still find something. `n` is the length of that page's share of the highlight text;
+   * the shares are joined with one space.
+   */
+  parts?: PdfAnchorPart[]
+}
+
+export interface PdfAnchorPart extends Omit<PdfAnchor, 'parts'> {
+  page: number
+  n: number
+}
+
+/** The last page of a PDF highlight that spans pages, or null when it is on one page. */
+export function pdfHighlightLastPage(location: string): number | null {
+  try {
+    const parts = (JSON.parse(location) as PdfAnchor).parts
+    const last = Array.isArray(parts) && parts.length > 1 ? parts[parts.length - 1].page : null
+    return typeof last === 'number' ? last : null
+  } catch {
+    return null
+  }
 }
 
 export interface Highlight {

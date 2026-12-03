@@ -6,9 +6,10 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 const base = (p: string): string => new URL(p, document.baseURI).href
 
-export function loadPdf(data: Uint8Array) {
+export function loadPdf(data: Uint8Array, password?: string) {
   return pdfjs.getDocument({
     data,
+    password,
     cMapUrl: base('pdfjs/cmaps/'),
     cMapPacked: true,
     standardFontDataUrl: base('pdfjs/standard_fonts/'),

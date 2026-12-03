@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ExternalLink, FileWarning, Minus, Plus, RotateCw, Rows3, StickyNote } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, FileWarning, Lock, Minus, Plus, RotateCw, Rows3, StickyNote } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { isFocusedReader, registerReader } from '@/lib/readerBus'
@@ -10,6 +10,7 @@ import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
 import { toast } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from '@/components/ui/menu'
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
@@ -22,9 +23,9 @@ import { useReadingSession } from './useReadingSession'
 import { useReaderLook } from './readerAppearance'
 import { useHighlights } from './useHighlights'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
-import { anchorFromSelection } from './pdfAnchors'
+import { anchorFromPages, anchorParts, MAX_HIGHLIGHT_PAGES, parseAnchor } from './pdfAnchors'
 import { OcrBanner } from './OcrBanner'
-import type { DocumentRecord, Highlight, PdfAnchor, PdfMode, ZoomPreset } from '@shared/types'
+import { pdfHighlightLastPage, type DocumentRecord, type Highlight, type PdfAnchor, type PdfMode, type ZoomPreset } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 const PT = 96 / 72 // CSS px per PDF point at 100 %
@@ -47,10 +48,15 @@ const EMPTY_RESULTS: Results = { map: new Map(), order: [], done: true }
 
 function friendly(e: unknown): string {
   const err = e as { name?: string; message?: string }
-  if (err?.name === 'PasswordException') return tx('This PDF is password-protected and cannot be opened in Shelf.')
   if (err?.name === 'InvalidPDFException') return tx('This file is not a valid PDF or is corrupted.')
   return errorMessage(e)
 }
+
+/**
+ * Passwords of PDFs opened in this session, by document id, so a second tab or a reload does not ask again. Kept in
+ * memory only: never saved, never sent to the main process, gone when Shelf quits.
+ */
+const passwords = new Map<number, string>()
 
 function flattenOutline(nodes: OutlineNode[], depth = 0, out: OutlineEntry[] = []): OutlineEntry[] {
   for (const n of nodes) {
@@ -60,12 +66,52 @@ function flattenOutline(nodes: OutlineNode[], depth = 0, out: OutlineEntry[] = [
   return out
 }
 
+/** Asks for the password of a protected PDF. */
+function PasswordPrompt({ wrong, onSubmit, onOpenExternal }: { wrong: boolean; onSubmit: (password: string) => void; onOpenExternal: () => void }) {
+  const [value, setValue] = useState('')
+  return (
+    <EmptyState
+      icon={<Lock />}
+      title={tx('This PDF is password-protected')}
+      action={
+        <Button onClick={onOpenExternal}>
+          <ExternalLink size={14} /> {tx('Open with default app')}
+        </Button>
+      }
+    >
+      <p>{wrong ? tx('Wrong password. Try again.') : tx('Enter its password to read it. Shelf keeps the password only until you quit and never saves it.')}</p>
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (value) onSubmit(value)
+        }}
+      >
+        <Input
+          type="password"
+          autoFocus
+          autoComplete="off"
+          aria-label={tx('Password')}
+          placeholder={tx('Password')}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <Button type="submit" variant="primary" disabled={!value}>
+          {tx('Open')}
+        </Button>
+      </form>
+    </EmptyState>
+  )
+}
+
 export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const settings = useApp((s) => s.settings)
   const look = useReaderLook()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** Password-protected PDF: 'need' before a password is given, 'wrong' after an incorrect one. */
+  const [locked, setLocked] = useState<'need' | 'wrong' | null>(null)
   const [reload, setReload] = useState(0)
   const [sizes, setSizes] = useState<Size[] | null>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
@@ -96,18 +142,29 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     (ToolbarAnchor & { mode: 'create'; page: number; anchor: PdfAnchor; text: string }) | (ToolbarAnchor & { mode: 'edit'; highlight: Highlight }) | null
   >(null)
   const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null)
+  // A highlight that spans pages is shown on each page as that page's part (same id, so clicks and focus still work).
   const byPage = useMemo(() => {
     const m = new Map<number, Highlight[]>()
-    for (const h of highlights) if (h.page) m.set(h.page, [...(m.get(h.page) ?? []), h])
+    const put = (page: number, h: Highlight): void => void m.set(page, [...(m.get(page) ?? []), h])
+    for (const h of highlights) {
+      if (!h.page) continue
+      const anchor = parseAnchor(h.location)
+      if (!anchor?.parts) put(h.page, h)
+      else for (const part of anchorParts(anchor, h.page, h.text)) put(part.page, { ...h, location: JSON.stringify(part.anchor), text: part.text })
+    }
     return m
   }, [highlights])
+  const highlightsRef = useRef(highlights)
+  highlightsRef.current = highlights
 
   /* ---------------------------------------------------------------- loading */
   useEffect(() => {
     let cancelled = false
     let task: ReturnType<typeof loadPdf> | null = null
+    let password: string | undefined
     setPdf(null)
     setError(null)
+    setLocked(null)
     setSizes(null)
     setOutline(null)
     textCache.current = new Map()
@@ -115,7 +172,8 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       try {
         const [data, progress] = await Promise.all([api('docs:pdfData', doc.id), api('progress:get', doc.id)])
         if (cancelled) return
-        task = loadPdf(data)
+        password = passwords.get(doc.id)
+        task = loadPdf(data, password)
         const p = await task.promise
         if (cancelled) return
         const first = await p.getPage(1)
@@ -136,7 +194,11 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           .then((o) => !cancelled && setOutline(flattenOutline(o)))
           .catch(() => !cancelled && setOutline([]))
       } catch (e) {
-        if (!cancelled) setError(friendly(e))
+        if (cancelled) return
+        if ((e as { name?: string })?.name === 'PasswordException') {
+          passwords.delete(doc.id)
+          setLocked(password === undefined ? 'need' : 'wrong')
+        } else setError(friendly(e))
       }
     })()
     return () => {
@@ -464,7 +526,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.intent?.nonce, pdf, Boolean(layout), highlights.length > 0])
 
-  // Text selection inside a single page's text layer → offer to highlight it.
+  // Text selection in the text layers → offer to highlight it. A selection may run over several pages.
   const onMouseUp = useCallback(() => {
     session.activity()
     setTimeout(() => {
@@ -472,23 +534,42 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       if (!sel || sel.isCollapsed || !sel.rangeCount) return
       const range = sel.getRangeAt(0)
       const layerOf = (n: Node): HTMLElement | null => (n.nodeType === Node.TEXT_NODE ? n.parentElement : (n as HTMLElement))?.closest<HTMLElement>('.textLayer') ?? null
+      const pageOf = (el: HTMLElement): number => Number(el.closest<HTMLElement>('[data-page]')?.dataset.page)
       const a = layerOf(range.startContainer)
       const b = layerOf(range.endContainer)
-      if (!a || !b) return
-      if (a !== b) {
-        toast.info(tx('Highlights are limited to one page — select text within a single page.'))
+      if (!a || !b || !scrollRef.current) return
+      const first = pageOf(a)
+      const last = pageOf(b)
+      if (!first || !last || last < first) return
+      if (last - first + 1 > MAX_HIGHLIGHT_PAGES) {
+        toast.info(tx('A highlight can span at most {count} pages. Select fewer pages.', { count: MAX_HIGHLIGHT_PAGES }))
         return
       }
-      const pageNum = Number(a.closest<HTMLElement>('[data-page]')?.dataset.page)
-      const res = anchorFromSelection(a, range)
-      if (!res || !pageNum) return
+      const layers: Array<{ page: number; layer: HTMLElement }> = []
+      for (let n = first; n <= last; n++) {
+        const layer = n === first ? a : n === last ? b : scrollRef.current.querySelector<HTMLElement>(`[data-page="${n}"] .textLayer`)
+        // A page in the middle that is not on screen has no text layer yet: its text would be left out silently.
+        if (!layer) {
+          toast.info(tx('Some of the selected pages are not loaded. Select fewer pages at a time.'))
+          return
+        }
+        layers.push({ page: n, layer })
+      }
+      const res = anchorFromPages(layers, range)
+      if (!res) return
+      if (res.text.length > 20_000 || JSON.stringify(res.anchor).length > 16_000) {
+        toast.info(tx('This selection is too long to highlight. Select less text.'))
+        return
+      }
       const r = range.getBoundingClientRect()
-      setToolbar({ mode: 'create', page: pageNum, anchor: res.anchor, text: res.text, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
+      setToolbar({ mode: 'create', page: res.page, anchor: res.anchor, text: res.text, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
     }, 0)
   }, [session])
 
+  // A page shows its part of a highlight that spans pages; editing works on the whole highlight.
   const onHighlightClick = useCallback((h: Highlight, r: DOMRect) => {
-    setToolbar({ mode: 'edit', highlight: h, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
+    const whole = highlightsRef.current.find((x) => x.id === h.id) ?? h
+    setToolbar({ mode: 'edit', highlight: whole, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
   }, [])
 
   const onReveal = useCallback((rect: DOMRect) => {
@@ -571,6 +652,22 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   }, [scale, setZoom, pdf])
 
   /* ---------------------------------------------------------------- render */
+  if (locked) {
+    return (
+      <div className="flex h-full flex-col">
+        <ReaderToolbar doc={doc} percent={0} panelOpen={false} onTogglePanel={() => undefined} onFind={() => undefined} onBookmark={() => undefined} />
+        <PasswordPrompt
+          wrong={locked === 'wrong'}
+          onSubmit={(value) => {
+            passwords.set(doc.id, value)
+            setReload((n) => n + 1)
+          }}
+          onOpenExternal={() => void openExternal(doc.id)}
+        />
+      </div>
+    )
+  }
+
   if (error) {
     return (
       <div className="flex h-full flex-col">
@@ -759,7 +856,10 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             onOpenHighlight={openHighlight}
             onUpdateHighlight={(id, patch) => void updateHighlight(id, patch)}
             onRemoveHighlight={(id) => void removeHighlight(id)}
-            describeHighlight={(h) => tx('Page {page}', { page: h.page ?? '?' })}
+            describeHighlight={(h) => {
+              const to = pdfHighlightLastPage(h.location)
+              return to ? tx('Pages {from}–{to}', { from: h.page ?? '?', to }) : tx('Page {page}', { page: h.page ?? '?' })
+            }}
           />
         )}
       </div>
