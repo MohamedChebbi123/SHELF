@@ -284,14 +284,55 @@ const emptyProgress = (): ScanProgress => ({
   indexDone: 0
 })
 
-class LibraryScanner {
+/** What the scanner needs from an indexing worker thread (a fake one in tests). */
+export interface IndexWorker {
+  readonly threadId: number
+  on(event: 'message', listener: (msg: WorkerMessage) => void): unknown
+  on(event: 'error', listener: (err: Error) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  postMessage(job: IndexJob): void
+  terminate(): Promise<number>
+}
+
+export interface ScannerOptions {
+  /** Number of indexing workers (default: INDEX_WORKERS). */
+  workers?: number
+  createWorker?: () => IndexWorker
+  /** A worker silent for this long is considered stuck (default STALL_MS). */
+  stallMs?: number
+  /** Longest time one document may take (default INDEX_TIMEOUT_MS). */
+  timeoutMs?: number
+  /** Idle workers are stopped after this long (default 30 s). */
+  idleStopMs?: number
+}
+
+export class LibraryScanner {
   private queue: number[] = []
   private running = false
   private cancelRequested = false
   private progress: ScanProgress = emptyProgress()
   private emitTimer: NodeJS.Timeout | null = null
   /** Indexing workers; each runs one job at a time with its own stall watchdog. */
-  private slots: Slot[] = Array.from({ length: INDEX_WORKERS }, (_, i) => ({ n: i + 1, worker: null, pendingJob: null }))
+  private slots: Slot[]
+  private readonly createWorker: () => IndexWorker
+  private readonly stallMs: number
+  private readonly timeoutMs: number
+  private readonly idleStopMs: number
+  private idleWaiters: (() => void)[] = []
+
+  constructor(options: ScannerOptions = {}) {
+    this.slots = Array.from({ length: options.workers ?? INDEX_WORKERS }, (_, i) => ({ n: i + 1, worker: null, pendingJob: null }))
+    this.createWorker = options.createWorker ?? (() => new Worker(join(__dirname, 'indexer.js')) as unknown as IndexWorker)
+    this.stallMs = options.stallMs ?? STALL_MS
+    this.timeoutMs = options.timeoutMs ?? INDEX_TIMEOUT_MS
+    this.idleStopMs = options.idleStopMs ?? 30_000
+  }
+
+  /** Resolves once scanning and indexing have finished (immediately when idle). */
+  whenIdle(): Promise<void> {
+    if (!this.running) return Promise.resolve()
+    return new Promise((resolve) => this.idleWaiters.push(resolve))
+  }
 
   status(): ScanProgress {
     return { ...this.progress }
@@ -415,6 +456,7 @@ class LibraryScanner {
       this.stopWorkerSoon()
       // New work may have arrived while we were finishing.
       if (this.queue.length && !wasCancelled) void this.run()
+      else this.idleWaiters.splice(0).forEach((resolve) => resolve())
     }
   }
 
@@ -605,7 +647,7 @@ class LibraryScanner {
     const inFlight = new Set<number>()
     const failedThisRun = new Set<number>()
     const take = (): { id: number; path: string; type: DocType; name: string } | undefined =>
-      (candidates.all(INDEX_WORKERS * 2 + failedThisRun.size) as { id: number; path: string; type: DocType; name: string }[]).find(
+      (candidates.all(this.slots.length * 2 + failedThisRun.size) as { id: number; path: string; type: DocType; name: string }[]).find(
         (d) => !inFlight.has(d.id) && !failedThisRun.has(d.id)
       )
 
@@ -701,9 +743,9 @@ class LibraryScanner {
     })()
   }
 
-  private ensureWorker(slot: Slot): Worker {
+  private ensureWorker(slot: Slot): IndexWorker {
     if (slot.worker) return slot.worker
-    const w = new Worker(join(__dirname, 'indexer.js'))
+    const w = this.createWorker()
     trace(`worker ${w.threadId} created (slot ${slot.n})`)
     w.on('message', (msg: WorkerMessage) => {
       const job = slot.pendingJob
@@ -765,9 +807,9 @@ class LibraryScanner {
           const w2 = slot.worker
           trace(`job ${job.id} watchdog fired after ${Date.now() - started} ms (worker ${w2?.threadId})`)
           slot.worker = null
-          this.failPending(slot, Date.now() - started > INDEX_TIMEOUT_MS ? 'Indexing took too long and was stopped.' : STALLED)
+          this.failPending(slot, Date.now() - started > this.timeoutMs ? 'Indexing took too long and was stopped.' : STALLED)
           void w2?.terminate()
-        }, Math.min(STALL_MS, Math.max(1000, INDEX_TIMEOUT_MS - (Date.now() - started))))
+        }, Math.min(this.stallMs, Math.max(Math.min(1000, this.stallMs), this.timeoutMs - (Date.now() - started))))
       const pending = {
         resolve: (r: IndexResult) => resolveJob(r.id === -1 ? { id: job.id, ok: false, error: r.ok ? 'Unknown error' : r.error } : r),
         timer: arm(),
@@ -801,7 +843,8 @@ class LibraryScanner {
         void slot.worker?.terminate()
         slot.worker = null
       }
-    }, 30_000)
+    }, this.idleStopMs)
+    this.stopTimer.unref?.()
   }
 
   shutdown(): void {
@@ -813,11 +856,18 @@ class LibraryScanner {
 interface Slot {
   /** 1-based, for diagnostics. */
   n: number
-  worker: Worker | null
+  worker: IndexWorker | null
   pendingJob: { resolve: (r: IndexResult) => void; timer: NodeJS.Timeout; alive: () => void } | null
 }
 
-export const scanner = new LibraryScanner()
+export let scanner = new LibraryScanner()
+
+/** Tests only: use a scanner with fake workers. Returns the previous one. */
+export function replaceScanner(next: LibraryScanner): LibraryScanner {
+  const prev = scanner
+  scanner = next
+  return prev
+}
 
 // Read-only diagnostics hook for the main process (used by scripts/drive.mjs when a scan stalls).
 ;(globalThis as Record<string, unknown>)['__shelfDiagnostics'] = () => ({ scanner: scanner.debugState(), events: recentEvents() })
