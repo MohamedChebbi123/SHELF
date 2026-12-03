@@ -113,7 +113,7 @@ function PreviewBar() {
       className="fixed bottom-5 left-1/2 z-[85] flex -translate-x-1/2 items-center gap-3 rounded-full border border-line-strong bg-elevated py-1.5 pl-4 pr-1.5 text-[13px] text-fg shadow-pop"
     >
       <span>
-        Previewing <strong>{p?.name ?? preview}</strong>
+        {tx('Previewing')} <strong>{p?.name ?? preview}</strong>
       </span>
       <button onClick={() => useAppearance.getState().applyPreset(preview)} className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-fg hover:bg-accent-strong">
         {tx('Apply')}

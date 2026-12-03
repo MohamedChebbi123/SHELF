@@ -3,18 +3,21 @@ import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'node:f
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { availableParallelism } from 'node:os'
 import { getDb } from '../db/database'
 import { notifyChanged, broadcast } from '../events'
 import { pdfjsDataDir, thumbPath } from '../paths'
 import { recentEvents, trace, writeReport } from '../diagnostics'
-import { createGuardedFs, FsTimeoutError, type FsBackend, type GuardedFs } from './fsGuard'
+import { createGuardedFs, FsTimeoutError, withTimeout, type FsBackend, type GuardedFs } from './fsGuard'
+import { fingerprintFileAsync } from './fingerprint'
 import { SUPPORTED_EXT } from './text'
 import { getDocuments, removeThumb } from './documents'
 import { getSettings } from './settings'
 import { getOcrRow } from './ocrJobs'
-import { importSidecars } from './sidecar'
+import { importSidecars, markDocsDirty } from './sidecar'
+import { reconcileMoved } from './moved'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
-import type { DocType, DocumentRecord, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
+import type { DocType, DocumentRecord, ExcludedFile, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const IGNORED_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', '__pycache__', '.git', '.svn'])
@@ -23,6 +26,11 @@ const INDEX_TIMEOUT_MS = 10 * 60_000
 /** A worker silent for this long is considered stuck. */
 const STALL_MS = 20_000
 const STALLED = '__stalled__'
+/**
+ * Documents indexed at the same time, each in its own worker thread. Extraction is CPU-bound; one core is left
+ * free for the interface, and the count is capped because every worker holds a document (and pdf.js) in memory.
+ */
+const INDEX_WORKERS = Math.min(3, Math.max(1, availableParallelism() - 1))
 /** A single file-system call slower than this is treated as unresponsive (see fsGuard). */
 const FS_OP_TIMEOUT_MS = 15_000
 /** A scan with no progress for this long writes a diagnostics report. */
@@ -69,13 +77,15 @@ interface FolderRow {
   missing: number
   sidecar: number
   doc_count: number
+  excluded_count: number
 }
 
 export function listFolders(): FolderRecord[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) AS doc_count
-       FROM folders f ORDER BY f.name COLLATE NOCASE`
+      `SELECT f.*, (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) AS doc_count,
+         (SELECT COUNT(*) FROM excluded_paths e WHERE e.folder_id = f.id) AS excluded_count
+       FROM folders f ORDER BY fold(f.name)`
     )
     .all() as FolderRow[]
   return rows.map((r) => ({
@@ -86,7 +96,8 @@ export function listFolders(): FolderRecord[] {
     lastScannedAt: r.last_scanned_at,
     missing: r.missing === 1,
     sidecar: r.sidecar === 1,
-    docCount: r.doc_count
+    docCount: r.doc_count,
+    excludedCount: r.excluded_count
   }))
 }
 
@@ -120,6 +131,7 @@ export function addFolder(rawPath: string): FolderRecord {
     // Absorb previously imported subfolders: keep their documents (and history), re-parent them.
     for (const c of children) {
       db.prepare('UPDATE documents SET folder_id = ? WHERE folder_id = ?').run(newId, c.id)
+      db.prepare('UPDATE excluded_paths SET folder_id = ? WHERE folder_id = ?').run(newId, c.id) // keep removed files out
       db.prepare('DELETE FROM folders WHERE id = ?').run(c.id)
     }
     // Adopt standalone files that live inside the new folder.
@@ -183,6 +195,40 @@ export function folderPath(id: number): string {
   return getFolder(id).path
 }
 
+/** Files the user removed from a library folder (the next scans skip them), most recent first. */
+export function listExcluded(folderId: number): ExcludedFile[] {
+  const folder = getFolder(folderId)
+  const rows = getDb()
+    .prepare('SELECT path, excluded_at FROM excluded_paths WHERE folder_id = ? ORDER BY excluded_at DESC, path')
+    .all(folderId) as { path: string; excluded_at: number }[]
+  return rows.map((r) => ({
+    path: r.path,
+    relPath: isInside(r.path, folder.path) ? relative(folder.path, r.path).split(sep).join('/') : r.path,
+    excludedAt: r.excluded_at,
+    exists: existsSync(r.path)
+  }))
+}
+
+/**
+ * Lets removed files of a folder back into the library (all of them when `paths` is null) and rescans the folder.
+ * `paths` only select exclusion records of that folder; they are never opened. Returns how many were restored.
+ */
+export function unexclude(folderId: number, paths: string[] | null): number {
+  getFolder(folderId) // throws when the folder does not exist
+  const db = getDb()
+  let n: number
+  if (paths === null) n = db.prepare('DELETE FROM excluded_paths WHERE folder_id = ?').run(folderId).changes
+  else {
+    const del = db.prepare('DELETE FROM excluded_paths WHERE folder_id = ? AND path = ?')
+    n = db.transaction(() => paths.reduce((sum, p) => sum + del.run(folderId, p).changes, 0))()
+  }
+  if (n) {
+    notifyChanged(['folders'], true)
+    scanner.enqueueScan(folderId)
+  }
+  return n
+}
+
 /* ---------------------------------------------------------- Standalone files */
 
 export function addFiles(paths: string[]): DocumentRecord[] {
@@ -195,6 +241,7 @@ export function addFiles(paths: string[]): DocumentRecord[] {
      ON CONFLICT(path) DO UPDATE SET missing = 0
      RETURNING id`
   )
+  const unexcludePath = db.prepare('DELETE FROM excluded_paths WHERE path = ?')
   for (const raw of paths) {
     const path = norm(raw)
     const type = docTypeFor(basename(path))
@@ -207,6 +254,7 @@ export function addFiles(paths: string[]): DocumentRecord[] {
     }
     if (!st.isFile()) continue
     const folder = folders.find((f) => isInside(path, f.path))
+    unexcludePath.run(path) // the user is adding it on purpose: future scans keep it
     const row = upsert.get({
       folderId: folder?.id ?? null,
       path,
@@ -236,6 +284,7 @@ export function relinkDocument(id: number, newPathRaw: string): DocumentRecord {
   if (clash) throw new Error(tx('That file is already in your library.'))
   const st = statSync(newPath)
   const folder = listFolders().find((f) => isInside(newPath, f.path))
+  db.prepare('DELETE FROM excluded_paths WHERE path = ?').run(newPath) // chosen by the user: keep it in the library
   db.prepare(
     `UPDATE documents SET path = ?, name = ?, folder_id = ?, rel_dir = ?, size = ?, modified_at = ?, missing = 0,
        index_status = 'pending' WHERE id = ?`
@@ -277,14 +326,71 @@ const emptyProgress = (): ScanProgress => ({
   indexDone: 0
 })
 
-class LibraryScanner {
+/** What the scanner needs from an indexing worker thread (a fake one in tests). */
+export interface IndexWorker {
+  readonly threadId: number
+  on(event: 'message', listener: (msg: WorkerMessage) => void): unknown
+  on(event: 'error', listener: (err: Error) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  postMessage(job: IndexJob): void
+  terminate(): Promise<number>
+}
+
+export interface ScannerOptions {
+  /** Number of indexing workers (default: INDEX_WORKERS). */
+  workers?: number
+  createWorker?: () => IndexWorker
+  /** A worker silent for this long is considered stuck (default STALL_MS). */
+  stallMs?: number
+  /** Longest time one document may take (default INDEX_TIMEOUT_MS). */
+  timeoutMs?: number
+  /** Idle workers are stopped after this long (default 30 s). */
+  idleStopMs?: number
+  /** Delay between the end of indexing and the fingerprint backfill (default 10 s; null = never automatically). */
+  backfillDelayMs?: number | null
+  /** Documents per backfill batch (default 25). */
+  backfillBatch?: number
+  /** A single file-system call slower than this is treated as unresponsive (default FS_OP_TIMEOUT_MS). */
+  fsTimeoutMs?: number
+}
+
+export class LibraryScanner {
   private queue: number[] = []
   private running = false
   private cancelRequested = false
   private progress: ScanProgress = emptyProgress()
   private emitTimer: NodeJS.Timeout | null = null
-  private worker: Worker | null = null
-  private pendingJob: { resolve: (r: IndexResult) => void; timer: NodeJS.Timeout; alive: () => void } | null = null
+  /** Indexing workers; each runs one job at a time with its own stall watchdog. */
+  private slots: Slot[]
+  private readonly createWorker: () => IndexWorker
+  private readonly stallMs: number
+  private readonly timeoutMs: number
+  private readonly idleStopMs: number
+  private idleWaiters: (() => void)[] = []
+  private readonly backfillDelayMs: number | null
+  private readonly backfillBatch: number
+  private readonly fsTimeoutMs: number
+  private backfillTimer: NodeJS.Timeout | null = null
+  /** Bumped to stop a running backfill pass. */
+  private backfillGen = 0
+  private backfilling = false
+
+  constructor(options: ScannerOptions = {}) {
+    this.slots = Array.from({ length: options.workers ?? INDEX_WORKERS }, (_, i) => ({ n: i + 1, worker: null, pendingJob: null }))
+    this.createWorker = options.createWorker ?? (() => new Worker(join(__dirname, 'indexer.js')) as unknown as IndexWorker)
+    this.stallMs = options.stallMs ?? STALL_MS
+    this.timeoutMs = options.timeoutMs ?? INDEX_TIMEOUT_MS
+    this.idleStopMs = options.idleStopMs ?? 30_000
+    this.backfillDelayMs = options.backfillDelayMs === undefined ? 10_000 : options.backfillDelayMs
+    this.backfillBatch = options.backfillBatch ?? 25
+    this.fsTimeoutMs = options.fsTimeoutMs ?? FS_OP_TIMEOUT_MS
+  }
+
+  /** Resolves once scanning and indexing have finished (immediately when idle). */
+  whenIdle(): Promise<void> {
+    if (!this.running) return Promise.resolve()
+    return new Promise((resolve) => this.idleWaiters.push(resolve))
+  }
 
   status(): ScanProgress {
     return { ...this.progress }
@@ -298,8 +404,8 @@ class LibraryScanner {
       queue: [...this.queue],
       runSeq: this.runSeq,
       msSinceProgress: Date.now() - this.lastProgressAt,
-      hasWorker: Boolean(this.worker),
-      pendingJob: Boolean(this.pendingJob),
+      workers: this.slots.filter((s) => s.worker).length,
+      pendingJobs: this.slots.filter((s) => s.pendingJob).length,
       progress: this.status()
     }
   }
@@ -323,6 +429,7 @@ class LibraryScanner {
   }
 
   cancel(): void {
+    this.stopBackfill()
     if (!this.running) return
     this.cancelRequested = true
     this.queue = []
@@ -330,9 +437,7 @@ class LibraryScanner {
     this.progress.operation = 'Cancelling…'
     this.emit(true)
     // Abort a long-running extraction immediately.
-    if (this.pendingJob) {
-      this.terminateWorker()
-    }
+    this.terminateWorkers()
   }
 
   private emit(immediate = false): void {
@@ -360,6 +465,7 @@ class LibraryScanner {
   private async run(): Promise<void> {
     if (this.running) return
     this.running = true
+    this.stopBackfill() // scanning and indexing come first; the backfill resumes when they are done
     this.cancelRequested = false
     this.progress = emptyProgress()
     const seq = ++this.runSeq
@@ -408,13 +514,19 @@ class LibraryScanner {
       this.emit(true)
       notifyChanged(['documents', 'folders'], true)
       this.stopWorkerSoon()
-      // New work may have arrived while we were finishing.
-      if (this.queue.length && !wasCancelled) void this.run()
+      // New work may have arrived while we were finishing. cancel() empties the queue, so anything in it now was
+      // requested after the cancellation (e.g. Refresh during "Cancellingâ€¦") and must still run.
+      if (this.queue.length) void this.run()
+      else {
+        if (!wasCancelled) this.scheduleBackfill()
+        this.idleWaiters.splice(0).forEach((resolve) => resolve())
+      }
     }
   }
 
   private async scanFolder(folder: FolderRecord): Promise<void> {
     const db = getDb()
+    const scanStart = Date.now()
     const root = folder.path
     this.progress.phase = 'scanning'
     this.progress.currentFolder = root
@@ -438,6 +550,10 @@ class LibraryScanner {
       known.set(lower(r.path), r)
     }
     const seen = new Set<string>()
+    // Files the user removed from this folder stay out until they are added back.
+    const excluded = new Set(
+      (db.prepare('SELECT path FROM excluded_paths WHERE folder_id = ?').pluck().all(folder.id) as string[]).map(lower)
+    )
     const upsert = db.prepare(
       `INSERT INTO documents (folder_id, path, rel_dir, name, type, size, created_at, modified_at, added_at, index_status)
        VALUES (@folderId, @path, @relDir, @name, @type, @size, @createdAt, @modifiedAt, @now, 'pending')
@@ -456,7 +572,7 @@ class LibraryScanner {
     }
 
     const fs: GuardedFs = createGuardedFs(fsBackend, {
-      timeoutMs: FS_OP_TIMEOUT_MS,
+      timeoutMs: this.fsTimeoutMs,
       probeMs: 3_000,
       // After a blocked thread pool was detected, scans in the next minute start synchronously.
       startSync: Date.now() < poolBlockedUntil,
@@ -501,6 +617,7 @@ class LibraryScanner {
           if (!ent.isFile()) continue
           const type = docTypeFor(ent.name)
           if (!type) continue
+          if (excluded.has(lower(full))) continue
           this.progress.discovered++
           this.progress.currentFile = ent.name
           let st
@@ -561,6 +678,14 @@ class LibraryScanner {
       const gone = !existsSync(r.path)
       if (gone !== (r.missing === 1)) setMissing.run(gone ? 1 : 0, r.id)
     }
+    // Files moved or renamed outside Shelf: the old entry (tags, notes, highlights, progress) follows the file.
+    try {
+      const moved = reconcileMoved(db, scanStart)
+      for (const m of moved) trace(`moved: document ${m.id} ${m.from} -> ${m.to}`)
+      if (moved.length) markDocsDirty(moved.map((m) => m.id))
+    } catch (e) {
+      trace(`move detection failed: ${(e as Error).message}`)
+    }
     notifyChanged(['documents', 'folders'])
     // Opt-in ".shelf.json" files: documents new to Shelf pick up the tags, metadata and notes kept next to them.
     if (folder.sidecar) {
@@ -582,41 +707,83 @@ class LibraryScanner {
     this.progress.indexTotal = total
     this.progress.indexDone = 0
     this.emit(true)
-    const next = db.prepare(
-      "SELECT id, path, type, name FROM documents WHERE index_status = 'pending' AND missing = 0 ORDER BY (type = 'pdf') DESC, id LIMIT 1"
+    // Documents the user opened recently come first, then the smallest files: most of a new library becomes
+    // searchable early, and the large books are indexed last.
+    const candidates = db.prepare(
+      `SELECT id, path, type, name, modified_at FROM documents WHERE index_status = 'pending' AND missing = 0
+       ORDER BY last_opened_at IS NULL, last_opened_at DESC, size, id LIMIT ?`
     )
+    const inFlight = new Set<number>()
     const failedThisRun = new Set<number>()
-    while (!this.cancelRequested) {
-      const doc = next.get() as { id: number; path: string; type: DocType; name: string } | undefined
-      if (!doc || failedThisRun.has(doc.id)) break
-      this.progress.currentFile = doc.name
-      this.progress.operation = `Indexing ${doc.name}`
-      this.emit()
-      trace(`index start ${doc.id} ${doc.type}`)
-      const result = await this.extract({ id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
-      this.touch()
-      trace(`index end ${doc.id} ok=${result.ok}`)
-      if (this.cancelRequested) break
-      this.store(result)
-      if (!result.ok) {
-        failedThisRun.add(doc.id)
-        this.progress.failed++
+    const take = (): PendingDoc | undefined =>
+      (candidates.all(this.slots.length * 2 + failedThisRun.size) as PendingDoc[]).find((d) => !inFlight.has(d.id) && !failedThisRun.has(d.id))
+
+    const work = async (slot: Slot): Promise<void> => {
+      while (!this.cancelRequested) {
+        const doc = take()
+        if (!doc) return
+        inFlight.add(doc.id)
+        this.progress.currentFile = doc.name
+        this.progress.operation = `Indexing ${doc.name}`
+        this.emit()
+        trace(`index start ${doc.id} ${doc.type} (worker slot ${slot.n})`)
+        let result: IndexResult
+        try {
+          result = await this.extract(slot, { id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
+        } catch (e) {
+          // E.g. the worker thread could not be created. This document fails; the other workers go on (an
+          // exception here used to reject the whole pool and end the run while other workers were still busy).
+          trace(`index ${doc.id} could not run: ${(e as Error).message}`)
+          console.error('[shelf] indexing could not run', e)
+          result = { id: doc.id, ok: false, error: 'The indexer could not start.' }
+        }
+        this.touch()
+        trace(`index end ${doc.id} ok=${result.ok}`)
+        if (this.cancelRequested) return
+        let outcome: StoreOutcome
+        try {
+          outcome = this.store(result, doc)
+        } catch (e) {
+          trace(`index ${doc.id} could not be stored: ${(e as Error).message}`)
+          console.error('[shelf] storing an index result failed', e)
+          outcome = 'stored'
+          result = { id: doc.id, ok: false, error: (e as Error).message }
+        }
+        inFlight.delete(doc.id)
+        if (outcome === 'stale') {
+          trace(`index ${doc.id} result discarded: the document changed while it was indexed`)
+          continue // still pending: indexed again from its current file
+        }
+        if (!result.ok) {
+          failedThisRun.add(doc.id)
+          this.progress.failed++
+        }
+        this.progress.indexDone++
+        total = this.progress.indexDone + countPending() // still pending, including the documents in other workers
+        this.progress.indexTotal = total
+        this.emit()
+        notifyChanged(['documents'])
       }
-      this.progress.indexDone++
-      const remaining = countPending()
-      total = this.progress.indexDone + remaining
-      this.progress.indexTotal = total
-      this.emit()
-      notifyChanged(['documents'])
     }
+    // Small jobs do not need several workers (each costs a thread and memory).
+    await Promise.all(this.slots.slice(0, Math.max(1, Math.min(this.slots.length, total))).map(work))
   }
 
-  private store(r: IndexResult): void {
+  /**
+   * Saves a worker's result. `job` is the document as it was when the job started: if it was relinked or its file
+   * changed since (a rescan, Re-index), the result describes another file and is discarded ('stale'); the document is
+   * left pending so it is indexed again.
+   */
+  private store(r: IndexResult, job: PendingDoc): StoreOutcome {
     const db = getDb()
-    const cur = db.prepare('SELECT modified_at, missing, type FROM documents WHERE id = ?').get(r.id) as
-      | { modified_at: number; missing: number; type: DocType }
+    const cur = db.prepare('SELECT path, modified_at, missing, type FROM documents WHERE id = ?').get(r.id) as
+      | { path: string; modified_at: number; missing: number; type: DocType }
       | undefined
-    if (!cur) return // removed while indexing
+    if (!cur) return 'removed' // removed while indexing
+    if (cur.path !== job.path || cur.modified_at !== job.modified_at) {
+      db.prepare("UPDATE documents SET index_status = 'pending' WHERE id = ?").run(r.id)
+      return 'stale'
+    }
     db.transaction(() => {
       // Native text is replaced; OCR text is kept unless the file itself changed since it was recognized.
       db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND source = 'text'").run(r.id)
@@ -646,7 +813,8 @@ class LibraryScanner {
       db.prepare(
         `UPDATE documents SET index_status = ?, index_error = ?, page_count = COALESCE(?, page_count), title = ?,
            author = ?, language = ?, publisher = ?, year = ?, description = ?,
-           text_length = ?, indexed_mtime = modified_at, thumb = CASE WHEN ? THEN ? ELSE thumb END WHERE id = ?`
+           text_length = ?, indexed_mtime = modified_at, fingerprint = COALESCE(?, fingerprint),
+           thumb = CASE WHEN ? THEN ? ELSE thumb END WHERE id = ?`
       ).run(
         len > 0 ? 'indexed' : 'empty',
         len > 0
@@ -664,80 +832,82 @@ class LibraryScanner {
         r.year ?? null,
         r.description ?? null,
         len,
+        r.fingerprint ?? null,
         r.thumb ? 1 : 0,
         Date.now(),
         r.id
       )
     })()
+    return 'stored'
   }
 
-  private ensureWorker(): Worker {
-    if (this.worker) return this.worker
-    const w = new Worker(join(__dirname, 'indexer.js'))
-    trace(`worker ${w.threadId} created`)
+  private ensureWorker(slot: Slot): IndexWorker {
+    if (slot.worker) return slot.worker
+    const w = this.createWorker()
+    trace(`worker ${w.threadId} created (slot ${slot.n})`)
     w.on('message', (msg: WorkerMessage) => {
-      const job = this.pendingJob
-      if (!('kind' in msg)) trace(`worker ${w.threadId} result id=${msg.id} ok=${msg.ok} current=${this.worker === w} pending=${Boolean(job)}`)
-      if (!job) return
+      const job = slot.pendingJob
+      if (!('kind' in msg)) trace(`worker ${w.threadId} result id=${msg.id} ok=${msg.ok} current=${slot.worker === w} pending=${Boolean(job)}`)
+      if (!job || slot.worker !== w) return
       if ('kind' in msg) {
         job.alive() // heartbeat: the worker is making progress
         return
       }
       clearTimeout(job.timer)
-      this.pendingJob = null
+      slot.pendingJob = null
       job.resolve(msg)
     })
-    // Only react when the *current* worker dies: a terminated stalled worker exits asynchronously,
+    // Only react when the slot's *current* worker dies: a terminated stalled worker exits asynchronously,
     // after its replacement may already be processing the retry.
     w.on('error', (err) => {
       trace(`worker ${w.threadId} error ${String(err)}`)
       console.error('[shelf] indexer worker error', err)
-      if (this.worker !== w) return
-      this.worker = null
-      this.failPending('The indexer crashed while reading this file.')
+      if (slot.worker !== w) return
+      slot.worker = null
+      this.failPending(slot, 'The indexer crashed while reading this file.')
     })
     w.on('exit', (code) => {
-      trace(`worker ${w.threadId} exit code=${code} current=${this.worker === w}`)
-      if (this.worker !== w) return
-      this.worker = null
-      this.failPending('Indexing was interrupted.')
+      trace(`worker ${w.threadId} exit code=${code} current=${slot.worker === w}`)
+      if (slot.worker !== w) return
+      slot.worker = null
+      this.failPending(slot, 'Indexing was interrupted.')
     })
-    this.worker = w
+    slot.worker = w
     return w
   }
 
-  private failPending(error: string): void {
-    const job = this.pendingJob
+  private failPending(slot: Slot, error: string): void {
+    const job = slot.pendingJob
     if (!job) return
     clearTimeout(job.timer)
-    this.pendingJob = null
+    slot.pendingJob = null
     job.resolve({ id: -1, ok: false, error })
   }
 
   /** Runs one job with a stall watchdog: a silent worker is restarted and the job retried once. */
-  private async extract(job: IndexJob): Promise<IndexResult> {
-    const first = await this.extractOnce(job)
+  private async extract(slot: Slot, job: IndexJob): Promise<IndexResult> {
+    const first = await this.extractOnce(slot, job)
     if (!first.ok && first.error === STALLED && !this.cancelRequested) {
       console.warn(`[shelf] indexer stalled on ${job.path}; restarting worker and retrying`)
-      const second = await this.extractOnce(job)
+      const second = await this.extractOnce(slot, job)
       return !second.ok && second.error === STALLED ? { ...second, error: 'Indexing stalled repeatedly on this file and was skipped.' } : second
     }
     return first
   }
 
-  private extractOnce(job: IndexJob): Promise<IndexResult> {
+  private extractOnce(slot: Slot, job: IndexJob): Promise<IndexResult> {
     if (this.stopTimer) clearTimeout(this.stopTimer)
-    const w = this.ensureWorker()
+    const w = this.ensureWorker(slot)
     return new Promise((resolveJob) => {
       const started = Date.now()
       const arm = (): NodeJS.Timeout =>
         setTimeout(() => {
-          const w2 = this.worker
+          const w2 = slot.worker
           trace(`job ${job.id} watchdog fired after ${Date.now() - started} ms (worker ${w2?.threadId})`)
-          this.worker = null
-          this.failPending(Date.now() - started > INDEX_TIMEOUT_MS ? 'Indexing took too long and was stopped.' : STALLED)
+          slot.worker = null
+          this.failPending(slot, Date.now() - started > this.timeoutMs ? 'Indexing took too long and was stopped.' : STALLED)
           void w2?.terminate()
-        }, Math.min(STALL_MS, Math.max(1000, INDEX_TIMEOUT_MS - (Date.now() - started))))
+        }, Math.min(this.stallMs, Math.max(Math.min(1000, this.stallMs), this.timeoutMs - (Date.now() - started))))
       const pending = {
         resolve: (r: IndexResult) => resolveJob(r.id === -1 ? { id: job.id, ok: false, error: r.ok ? 'Unknown error' : r.error } : r),
         timer: arm(),
@@ -746,38 +916,135 @@ class LibraryScanner {
           pending.timer = arm()
         }
       }
-      this.pendingJob = pending
+      slot.pendingJob = pending
       trace(`job ${job.id} posted to worker ${w.threadId}`)
       w.postMessage(job)
     })
   }
 
-  private terminateWorker(): void {
-    const w = this.worker
-    this.worker = null
-    this.failPending('Indexing was cancelled.')
-    void w?.terminate()
+  private terminateWorkers(): void {
+    for (const slot of this.slots) {
+      const w = slot.worker
+      slot.worker = null
+      this.failPending(slot, 'Indexing was cancelled.')
+      void w?.terminate()
+    }
   }
 
   private stopTimer: NodeJS.Timeout | null = null
   private stopWorkerSoon(): void {
     if (this.stopTimer) clearTimeout(this.stopTimer)
-    // Free the worker's memory when idle.
+    // Free the workers' memory when idle.
     this.stopTimer = setTimeout(() => {
-      if (!this.running && this.worker) {
-        void this.worker.terminate()
-        this.worker = null
+      if (this.running) return
+      for (const slot of this.slots) {
+        void slot.worker?.terminate()
+        slot.worker = null
       }
-    }, 30_000)
+    }, this.idleStopMs)
+    this.stopTimer.unref?.()
+  }
+
+  /* Fingerprint backfill: documents indexed before fingerprints existed (Shelf < 0.7) have none, and are not
+     re-indexed while unchanged, so moved-file detection would only have size and date to go on. When the scanner is
+     idle, a low-priority pass reads their fingerprints in small batches. It never changes index_status. */
+
+  private scheduleBackfill(): void {
+    if (this.backfillDelayMs === null) return
+    if (this.backfillTimer) clearTimeout(this.backfillTimer)
+    this.backfillTimer = setTimeout(() => {
+      this.backfillTimer = null
+      if (this.running) return // the run schedules it again when it ends
+      // A stopped pass may still be finishing its current file: try again shortly.
+      if (this.backfilling) this.scheduleBackfill()
+      else void this.backfillFingerprints()
+    }, this.backfillDelayMs)
+    this.backfillTimer.unref?.()
+  }
+
+  private stopBackfill(): void {
+    if (this.backfillTimer) clearTimeout(this.backfillTimer)
+    this.backfillTimer = null
+    this.backfillGen++
+  }
+
+  /** Runs one backfill pass now (unless scanning or another pass is running). Returns how many were stored. */
+  async backfillFingerprints(): Promise<number> {
+    if (this.running || this.backfilling) return 0
+    const gen = ++this.backfillGen
+    const live = (): boolean => gen === this.backfillGen && !this.running
+    this.backfilling = true
+    let stored = 0
+    try {
+      const db = getDb()
+      const next = db.prepare(
+        `SELECT id, path, size, modified_at FROM documents
+         WHERE fingerprint IS NULL AND index_status IN ('indexed', 'empty') AND missing = 0 AND id > ? ORDER BY id LIMIT ?`
+      )
+      const save = db.prepare('UPDATE documents SET fingerprint = ? WHERE id = ? AND fingerprint IS NULL AND modified_at = ? AND size = ?')
+      const fs = createGuardedFs(fsBackend, { timeoutMs: this.fsTimeoutMs, probeMs: 3_000, onEvent: (e) => trace(`fingerprint fs ${e.kind}: ${e.op} ${e.path}`) })
+      let after = 0
+      while (live()) {
+        const rows = next.all(after, this.backfillBatch) as { id: number; path: string; size: number; modified_at: number }[]
+        if (!rows.length) break
+        for (const r of rows) {
+          after = r.id
+          if (!live()) break
+          try {
+            const st = await fs.stat(r.path)
+            // A blocked file-system thread pool: stop rather than add to it; the next idle period retries.
+            if (fs.mode === 'sync') return stored
+            // Changed since it was indexed: the next scan re-indexes it, and indexing stores the fingerprint.
+            if (!st.isFile() || st.size !== r.size || Math.floor(st.mtimeMs) !== r.modified_at) continue
+            const fp = await withTimeout(fingerprintFileAsync(r.path), this.fsTimeoutMs, 'read', r.path)
+            if (fp && live()) stored += save.run(fp, r.id, r.modified_at, r.size).changes
+          } catch {
+            // Missing, unreadable or unresponsive: leave it; it is tried again in a later pass.
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50)) // yield between batches
+      }
+    } catch (e) {
+      trace(`fingerprint backfill failed: ${(e as Error).message}`)
+    } finally {
+      this.backfilling = false
+    }
+    if (stored) trace(`fingerprint backfill stored ${stored}`)
+    return stored
   }
 
   shutdown(): void {
+    this.stopBackfill()
     this.cancelRequested = true
-    void this.worker?.terminate()
+    for (const slot of this.slots) void slot.worker?.terminate()
   }
 }
 
-export const scanner = new LibraryScanner()
+interface PendingDoc {
+  id: number
+  path: string
+  type: DocType
+  name: string
+  modified_at: number
+}
+
+type StoreOutcome = 'stored' | 'removed' | 'stale'
+
+interface Slot {
+  /** 1-based, for diagnostics. */
+  n: number
+  worker: IndexWorker | null
+  pendingJob: { resolve: (r: IndexResult) => void; timer: NodeJS.Timeout; alive: () => void } | null
+}
+
+export let scanner = new LibraryScanner()
+
+/** Tests only: use a scanner with fake workers. Returns the previous one. */
+export function replaceScanner(next: LibraryScanner): LibraryScanner {
+  const prev = scanner
+  scanner = next
+  return prev
+}
 
 // Read-only diagnostics hook for the main process (used by scripts/drive.mjs when a scan stalls).
 ;(globalThis as Record<string, unknown>)['__shelfDiagnostics'] = () => ({ scanner: scanner.debugState(), events: recentEvents() })

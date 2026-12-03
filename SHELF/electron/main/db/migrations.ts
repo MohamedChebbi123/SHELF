@@ -232,5 +232,17 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE documents ADD COLUMN description TEXT;
   ALTER TABLE documents ADD COLUMN user_year TEXT;
   ALTER TABLE documents ADD COLUMN user_description TEXT;
+  `,
+  /* 6 — content fingerprint (size + first/last 64 KB), to recognize documents moved or renamed outside Shelf. */ `
+  ALTER TABLE documents ADD COLUMN fingerprint TEXT;
+  CREATE INDEX idx_documents_type_size ON documents(type, size);
+  `,
+  /* 7 — files the user removed from a library folder: scans skip them until the user adds them back. */ `
+  CREATE TABLE excluded_paths (
+    path TEXT PRIMARY KEY COLLATE NOCASE,
+    folder_id INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+    excluded_at INTEGER NOT NULL
+  );
+  CREATE INDEX idx_excluded_paths_folder ON excluded_paths(folder_id);
   `
 ]

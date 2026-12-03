@@ -9,7 +9,7 @@ import { migrate } from '../electron/main/db/database'
 import { MIGRATIONS } from '../electron/main/db/migrations'
 import { ftsTerm, parseTerms, spellingSuggestion, wordVariants } from '../electron/main/services/search'
 import { descriptionFrom, docxCoreProperties, yearFrom } from '../electron/main/indexer/meta'
-import { editDistance, sameWordForm, stemEn, stemFr, stripElision } from '../electron/main/services/wordForms'
+import { editDistance, sameWordForm, stemEn, stemFr, stemPrefix, stripElision } from '../electron/main/services/wordForms'
 
 function integrity(db: Database.Database): void {
   assert.equal(db.pragma('integrity_check', { simple: true }), 'ok')
@@ -70,6 +70,42 @@ test('upgrading a version-1 (Shelf 0.1.0) library keeps every user record and ma
     db.prepare('DELETE FROM documents WHERE id = 1').run()
     assert.equal(one('SELECT COUNT(*) FROM bookmarks'), 0)
     assert.equal(one('SELECT COUNT(*) FROM doc_pages'), 0)
+    integrity(db)
+    db.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('upgrading a version-6 (Shelf 0.7.0 before exclusions) library keeps its data and adds removed-file exclusions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shelf-migrate7-'))
+  const file = join(dir, 'shelf.db')
+  try {
+    const v6 = new Database(file)
+    for (const m of MIGRATIONS.slice(0, 6)) v6.exec(m)
+    v6.pragma('user_version = 6')
+    v6.prepare('INSERT INTO folders (path, name, added_at) VALUES (?, ?, ?)').run('C:/Library', 'Library', 1)
+    v6.prepare(
+      "INSERT INTO documents (folder_id, path, rel_dir, name, type, size, modified_at, added_at, index_status, fingerprint) VALUES (1, 'C:/Library/a.pdf', '', 'a.pdf', 'pdf', 10, 1, 1, 'indexed', 'fp')"
+    ).run()
+    v6.prepare("INSERT INTO tags (name) VALUES ('Keep')").run()
+    v6.prepare('INSERT INTO document_tags (document_id, tag_id) VALUES (1, 1)').run()
+    v6.close()
+
+    const db = new Database(file)
+    db.pragma('foreign_keys = ON')
+    migrate(db, file)
+    assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length)
+    assert.ok(existsSync(`${file}.v6.bak`))
+    integrity(db)
+    const one = (sql: string): unknown => db.prepare(sql).pluck().get()
+    assert.equal(one('SELECT fingerprint FROM documents WHERE id = 1'), 'fp')
+    assert.equal(one('SELECT COUNT(*) FROM document_tags'), 1)
+    // The new table: paths compare case-insensitively, and go away with their folder.
+    db.prepare("INSERT INTO excluded_paths (path, folder_id, excluded_at) VALUES ('C:/Library/b.pdf', 1, 1)").run()
+    assert.throws(() => db.prepare("INSERT INTO excluded_paths (path, folder_id, excluded_at) VALUES ('c:/library/B.PDF', 1, 2)").run())
+    db.prepare('DELETE FROM folders WHERE id = 1').run()
+    assert.equal(one('SELECT COUNT(*) FROM excluded_paths'), 0)
     integrity(db)
     db.close()
   } finally {
@@ -148,6 +184,37 @@ test('light stemmers reduce English and French inflections only', () => {
   assert.equal(editDistance('chevak', 'cheval', 1), 1)
   assert.equal(editDistance('chveal', 'cheval', 1), 1, 'swapped letters count once')
   assert.equal(editDistance('abcdef', 'uvwxyz', 2), 3)
+})
+
+test('Spanish, Italian and German forms are recognized only when those languages are in use', () => {
+  const pairs: Record<'es' | 'it' | 'de', string[][]> = {
+    es: [['libros', 'libro'], ['nuevas', 'nuevo'], ['ciudades', 'ciudad'], ['canciones', 'cancion'], ['luces', 'luz'], ['calles', 'calle'], ['dulces', 'dulce']],
+    it: [['libri', 'libro'], ['pagine', 'pagina'], ['amiche', 'amica'], ['luoghi', 'luogo'], ['stazioni', 'stazione']],
+    de: [['kinder', 'kind'], ['kindern', 'kind'], ['frauen', 'frau'], ['hauser', 'haus'], ['hunde', 'hund'], ['lehrerinnen', 'lehrerin'], ['autos', 'auto']]
+  }
+  for (const [lang, list] of Object.entries(pairs) as ['es' | 'it' | 'de', string[][]][])
+    for (const [a, b] of list) {
+      assert.ok(sameWordForm(a, b, [lang]), `${lang}: ${a} ~ ${b}`)
+      const p = stemPrefix(a, [lang])
+      assert.ok(b.startsWith(p) && a.startsWith(p), `${lang}: both ${a} and ${b} start with the search prefix "${p}"`)
+    }
+  // Off by default: German endings must not change English words.
+  assert.ok(!sameWordForm('mother', 'moth'))
+  assert.ok(!sameWordForm('kinder', 'kind'))
+  assert.ok(!sameWordForm('nation', 'national', ['es', 'it', 'de']), 'still no derivations')
+})
+
+test('library languages turn on Spanish, Italian and German forms in search', async () => {
+  const { stemLanguages } = await import('../electron/main/services/search')
+  const db = searchDb(['Las ciudades nuevas', 'Die Kinder spielen'])
+  const variants = (w: string, langs: ('es' | 'it' | 'de')[]): string[] => wordVariants(db, parseTerms(w)[0], langs)
+  assert.deepEqual(variants('nuevo', []), [], 'not without Spanish')
+  assert.deepEqual(variants('nuevo', ['es']), ['nuevas'])
+  assert.deepEqual(variants('kind', ['de']), ['kinder'])
+  assert.deepEqual(stemLanguages(db), [], 'no document declares a language yet')
+  const fresh = searchDb(['x'])
+  fresh.prepare("UPDATE documents SET language = 'de' WHERE id = 1").run()
+  assert.deepEqual(stemLanguages(fresh), ['de'])
 })
 
 test('search finds plural, feminine and elided forms, but not inside quotes', () => {

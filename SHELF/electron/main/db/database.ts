@@ -18,9 +18,18 @@ export function openDatabase(): Database.Database {
   instance.pragma('synchronous = NORMAL')
   instance.pragma('foreign_keys = ON')
   instance.pragma('busy_timeout = 5000')
+  registerFunctions(instance)
   migrate(instance)
   db = instance
   return instance
+}
+
+/** SQL functions Shelf's queries use. */
+export function registerFunctions(instance: Database.Database): void {
+  // Sort key that ignores case and accents ("Émile" sorts with "Emile"; NOCASE only folds ASCII).
+  instance.function('fold', { deterministic: true }, (s: unknown) =>
+    typeof s === 'string' ? s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase() : s
+  )
 }
 
 export function getDb(): Database.Database {

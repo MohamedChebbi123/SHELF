@@ -1,13 +1,80 @@
 // Local full-text search over SQLite FTS5, combined with filename matching.
 import { getDb } from '../db/database'
-import { getDocuments, likeEscape } from './documents'
-import type { DocumentRecord, SearchHit, SearchQuery, SearchResponse } from '../../../shared/types'
+import { AUTHOR, LANG_KEY, YEAR, getDocuments, likeEscape } from './documents'
+import { languageKey, type DocumentRecord, type SearchHit, type SearchQuery, type SearchResponse } from '../../../shared/types'
 import type Database from 'better-sqlite3'
-import { allowedTypos, editDistance, normalizeWord, sameWordForm, stemPrefix, stripElision } from './wordForms'
+import {
+  EXTRA_STEM_LANGUAGES,
+  allowedTypos,
+  editDistance,
+  normalizeWord,
+  sameWordForm,
+  stemPrefix,
+  stripElision,
+  type ExtraStemLanguage
+} from './wordForms'
+import { getLanguage } from '../../../shared/i18n'
 
 interface Term {
   text: string
   phrase: boolean
+}
+
+/** Field operators typed in the query: author:hugo, author:"victor hugo", year:1862, year:1850-1870, lang:fr. */
+export interface FieldFilters {
+  author?: string
+  language?: string
+  yearFrom?: number
+  yearTo?: number
+}
+
+const FIELD_RE = /(?:^|\s)(author|auteur|autor|autore|year|année|annee|año|anno|jahr|lang|language|langue|idioma|lingua|sprache):(?:"([^"]*)"|(\S*))/giu
+const AUTHOR_KEYS = new Set(['author', 'auteur', 'autor', 'autore'])
+const LANG_KEYS = new Set(['lang', 'language', 'langue', 'idioma', 'lingua', 'sprache'])
+
+/** Takes field operators out of a query; `rest` is what remains for the text search. */
+export function parseFieldFilters(q: string): { rest: string; filters: FieldFilters; fields: string[] } {
+  const filters: FieldFilters = {}
+  const fields: string[] = []
+  const rest = q.replace(FIELD_RE, (whole, key: string, quoted: string | undefined, bare: string | undefined) => {
+    const value = (quoted ?? bare ?? '').trim()
+    const k = key.toLowerCase()
+    if (!value) return whole
+    if (AUTHOR_KEYS.has(k)) filters.author = value
+    else if (LANG_KEYS.has(k)) filters.language = languageKey(value)
+    else {
+      const m = /^(\d{1,4})(?:\s*[-–]\s*(\d{1,4}))?$/.exec(value)
+      if (!m) return whole
+      const a = Number(m[1])
+      const b = m[2] ? Number(m[2]) : a
+      filters.yearFrom = Math.min(a, b)
+      filters.yearTo = Math.max(a, b)
+    }
+    fields.push(whole.trim())
+    return ' '
+  })
+  return { rest: rest.replace(/\s+/g, ' ').trim(), filters, fields }
+}
+
+/** Ids of the documents matching field operators, or null when there are none. */
+function fieldMatches(db: Database.Database, f: FieldFilters): Set<number> | null {
+  const where: string[] = []
+  const params: (string | number)[] = []
+  if (f.author) {
+    where.push(`fold(${AUTHOR}) LIKE fold(?) ESCAPE '\\'`)
+    params.push(`%${likeEscape(f.author)}%`)
+  }
+  if (f.language) {
+    where.push(`${LANG_KEY} = ?`)
+    params.push(f.language)
+  }
+  if (f.yearFrom != null) {
+    where.push(`${YEAR} BETWEEN ? AND ?`)
+    params.push(f.yearFrom, f.yearTo ?? f.yearFrom)
+  }
+  if (!where.length) return null
+  const ids = db.prepare(`SELECT d.id FROM documents d WHERE ${where.join(' AND ')}`).pluck().all(...params) as number[]
+  return new Set(ids)
 }
 
 export function parseTerms(q: string): Term[] {
@@ -24,6 +91,14 @@ export function parseTerms(q: string): Term[] {
     terms.push({ text: m[1] ? cleaned : stripElision(cleaned), phrase: Boolean(m[1]) })
   }
   return terms
+}
+
+function passFilters(query: SearchQuery, d: DocumentRecord): boolean {
+  if (query.types?.length && !query.types.includes(d.type)) return false
+  if (query.folderId === 0 && d.folderId !== null) return false
+  if (query.folderId && d.folderId !== query.folderId) return false
+  if (query.tagIds?.length && !query.tagIds.every((t) => d.tagIds.includes(t))) return false
+  return true
 }
 
 const ARABIC_WORD = /^[ء-ي٠-٩ٱ-ۓ]+$/
@@ -87,13 +162,29 @@ function wordsStartingWith(db: Database.Database, prefix: string, max: number): 
  * Other forms of a query word that occur in the library: plurals and feminine forms in English and French
  * ("cheval" → "chevaux", "city" → "cities", "grand" → "grandes"). Empty for phrases and words without forms.
  */
-export function wordVariants(db: Database.Database, t: Term): string[] {
+let stemLanguageCache: { db: Database.Database; at: number; langs: ExtraStemLanguage[] } | null = null
+
+/**
+ * Spanish, Italian and German word forms are used when documents in the library are in that language, or when
+ * Shelf's interface is (checked at most every 30 seconds).
+ */
+export function stemLanguages(db: Database.Database): ExtraStemLanguage[] {
+  const now = Date.now()
+  if (stemLanguageCache && stemLanguageCache.db === db && now - stemLanguageCache.at < 30_000) return stemLanguageCache.langs
+  const found = new Set<string>(db.prepare(`SELECT DISTINCT ${LANG_KEY} FROM documents d WHERE COALESCE(d.user_language, d.language) IS NOT NULL`).pluck().all() as string[])
+  found.add(getLanguage())
+  const langs = EXTRA_STEM_LANGUAGES.filter((l) => found.has(l))
+  stemLanguageCache = { db, at: now, langs }
+  return langs
+}
+
+export function wordVariants(db: Database.Database, t: Term, extra: readonly ExtraStemLanguage[] = stemLanguages(db)): string[] {
   const w = singleWord(t)
   if (!w || w.length < 4 || !/^[a-z]+$/.test(w)) return []
-  const prefix = stemPrefix(w)
+  const prefix = stemPrefix(w, extra)
   if (prefix.length < 3) return []
   return wordsStartingWith(db, prefix, 5000)
-    .filter((r) => r.term !== w && sameWordForm(w, r.term))
+    .filter((r) => r.term !== w && sameWordForm(w, r.term, extra))
     .sort((a, b) => b.doc - a.doc)
     .slice(0, 24)
     .map((r) => r.term)
@@ -128,10 +219,21 @@ interface PageHit {
 
 export function search(query: SearchQuery): SearchResponse {
   const t0 = performance.now()
-  const terms = parseTerms(query.q)
-  if (!terms.length) return { hits: [], tookMs: 0 }
+  const { rest, filters, fields } = parseFieldFilters(query.q)
+  const terms = parseTerms(rest)
   const limit = Math.min(query.limit ?? 80, 300)
   const db = getDb()
+  const allowed = fieldMatches(db, filters)
+  if (!terms.length) {
+    if (!allowed) return { hits: [], tookMs: 0 }
+    // Only field operators: every document matching them, by name.
+    const docs = getDocuments([...allowed])
+      .filter((d) => passFilters(query, d))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, limit)
+    const hits = docs.map((d): SearchHit => ({ document: d, nameMatch: true, snippet: null, page: null, matchCount: 0, ocr: false }))
+    return { hits, tookMs: Math.round(performance.now() - t0) }
+  }
 
   // 1. Filename / title matches (every word must appear).
   // Titles and authors include the user's own edits (user_* columns), which take precedence over the file's values.
@@ -203,13 +305,7 @@ export function search(query: SearchQuery): SearchResponse {
   // 4. Merge, hydrate and filter.
   const ids = [...new Set([...nameIds, ...byDoc.keys()])]
   const docs = new Map(getDocuments(ids).map((d) => [d.id, d]))
-  const pass = (d: DocumentRecord): boolean => {
-    if (query.types?.length && !query.types.includes(d.type)) return false
-    if (query.folderId === 0 && d.folderId !== null) return false
-    if (query.folderId && d.folderId !== query.folderId) return false
-    if (query.tagIds?.length && !query.tagIds.every((t) => d.tagIds.includes(t))) return false
-    return true
-  }
+  const pass = (d: DocumentRecord): boolean => (!allowed || allowed.has(d.id)) && passFilters(query, d)
   const nameSet = new Set(nameIds)
   const hits: SearchHit[] = []
   for (const id of ids) {
@@ -241,7 +337,7 @@ export function search(query: SearchQuery): SearchResponse {
       if (s) changed = true
       return s ?? (t.phrase ? `"${t.text}"` : t.text)
     })
-    if (changed) suggestion = words.join(' ')
+    if (changed) suggestion = [...fields, ...words].join(' ')
   }
   return { hits: hits.slice(0, limit), tookMs: Math.round(performance.now() - t0), error, suggestion }
 }

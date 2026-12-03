@@ -18,9 +18,12 @@ import type {
   ReadingStats,
   DocumentDetails,
   DocumentMetadata,
+  LibraryFacets,
+  BulkWriteResult,
   DocumentQuery,
   DocumentRecord,
   FolderRecord,
+  ExcludedFile,
   LibraryChange,
   ReadingProgress,
   ScanProgress,
@@ -67,6 +70,10 @@ export interface InvokeMap {
   'folders:tree': (id: number) => string[]
   'folders:children': (id: number, dir: string) => SubfolderEntry[]
   'folders:open': (id: number) => void
+  /** Files removed from Shelf that scans of this folder skip. */
+  'folders:excluded': (id: number) => ExcludedFile[]
+  /** Lets removed files back in (all when `paths` is null) and rescans the folder. Returns how many were restored. */
+  'folders:unexclude': (id: number, paths: string[] | null) => number
   /** Opt-in ".shelf.json" files next to the documents of a library folder. */
   'folders:setSidecar': (id: number, enabled: boolean) => SidecarResult
 
@@ -74,12 +81,18 @@ export interface InvokeMap {
   'scan:status': () => ScanProgress
 
   'docs:query': (query: DocumentQuery) => DocumentRecord[]
+  /** Authors, languages and decades in the library, for the filter menu. */
+  'docs:facets': () => LibraryFacets
   'docs:get': (ids: number[]) => DocumentRecord[]
   'docs:details': (id: number) => DocumentDetails
   'docs:favorite': (ids: number[], value: boolean) => void
   'docs:setMetadata': (id: number, patch: Partial<DocumentMetadata>) => DocumentDetails
   /** Writes the document's edited metadata into the file itself (EPUB, PDF, Word). */
   'docs:writeMetadataToFile': (id: number) => DocumentDetails
+  /** Same edits for several documents (fields left out are unchanged; null clears the edit). Returns how many changed. */
+  'docs:setMetadataMany': (ids: number[], patch: Partial<DocumentMetadata>) => number
+  /** Writes each document's edited metadata into its file; skips documents with nothing to write. */
+  'docs:writeMetadataToFiles': (ids: number[]) => BulkWriteResult
   'docs:remove': (ids: number[]) => void
   'docs:reindex': (ids: number[]) => void
   'docs:reindexAll': () => void
@@ -172,9 +185,9 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'backup:create', 'backup:restore',
   'appearance:get', 'appearance:set', 'appearance:pickBackground', 'appearance:exportFile', 'appearance:importFile',
   'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
-  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:setSidecar',
+  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:excluded', 'folders:unexclude', 'folders:setSidecar',
   'scan:cancel', 'scan:status',
-  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
+  'docs:query', 'docs:facets', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:setMetadataMany', 'docs:writeMetadataToFiles', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
   'docs:pdfData', 'docs:content', 'docs:epubData',
   'progress:get', 'progress:clearAll', 'history:clearRecent',
@@ -188,6 +201,12 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'search:query', 'search:rebuild'
 ]
 export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
+
+/**
+ * Preload â†’ main only: registers the path of a file the user dropped (see electron/main/pathGrants.ts). Deliberately
+ * not in the lists above, so the renderer cannot send it.
+ */
+export const PATH_GRANT_CHANNEL = 'paths:grant'
 export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress', 'app:openDocuments']
 
 export interface ShelfBridge {

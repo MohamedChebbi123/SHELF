@@ -162,15 +162,16 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   }, [pdf])
 
   /* ---------------------------------------------------------------- layout */
-  const base: Size = sizes?.[0] ?? [612, 792]
+  // Plain numbers, so the memo below does not recompute on every render (a fresh fallback array would).
+  const [baseW, baseH]: Size = sizes?.[0] ?? [612, 792]
   const scale = useMemo(() => {
     if (typeof zoom === 'number') return zoom * PT
     if (!box.w) return PT
-    const fitW = (box.w - PAD_X * 2) / base[0]
+    const fitW = (box.w - PAD_X * 2) / baseW
     if (zoom === 'fit-width') return clamp(fitW, 0.2, 8)
-    if (zoom === 'fit-page') return clamp(Math.min(fitW, (box.h - PAD_Y * 2) / base[1]), 0.2, 8)
+    if (zoom === 'fit-page') return clamp(Math.min(fitW, (box.h - PAD_Y * 2) / baseH), 0.2, 8)
     return PT
-  }, [zoom, box.w, box.h, base])
+  }, [zoom, box.w, box.h, baseW, baseH])
 
   const layout = useMemo(() => {
     if (!sizes) return null
@@ -507,6 +508,11 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   /* ---------------------------------------------------------------- commands & keys */
   const cmds = useRef({ zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom })
   cmds.current = { zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom }
+  // Links inside the document (stable, so pages are not re-rendered when the current page changes).
+  const onLinkPage = useCallback((to: number | 'next' | 'prev' | 'first' | 'last') => {
+    const c = cmds.current
+    c.goToPage(to === 'next' ? c.page + 1 : to === 'prev' ? c.page - 1 : to === 'first' ? 1 : to === 'last' ? c.numPages : to)
+  }, [])
   useEffect(
     () =>
       registerReader(tab.id, {
@@ -518,7 +524,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         prevPage: () => cmds.current.goToPage(cmds.current.page - 1),
         addBookmark: () => void cmds.current.addBookmark()
       }),
-    []
+    [tab.id]
   )
 
   useEffect(() => {
@@ -543,7 +549,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mode])
+  }, [mode, tab.id])
 
   // Ctrl + mouse wheel zoom.
   useEffect(() => {
@@ -729,6 +735,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                       highlights={byPage.get(num)}
                       focus={focus && byPage.get(num)?.some((h) => h.id === focus.id) ? focus : null}
                       onHighlightClick={onHighlightClick}
+                      onLinkPage={onLinkPage}
                     />
                   )
                 })}

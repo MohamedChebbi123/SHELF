@@ -64,13 +64,15 @@ Eleven built-in themes, live color, font and density controls, custom background
 ## Features
 
 - **One library for everything.** Add any number of folders (subfolders included) and browse them as folders
-  or as one collection. Grid and list views, sorting, filters, multi-select, and drag and drop from Explorer.
-  Shelf notices files that are added, changed, moved or deleted, and lets you relink a moved file.
+  or as one collection. Grid and list views, multi-select, and drag and drop from Explorer. Sort and filter by
+  type, tag, folder, author, language or year. Shelf notices files that are added, changed or deleted, and a file
+  you move or rename keeps its tags, notes and highlights.
 - **Full-text search** across the names and contents of every document. Accent- and case-insensitive, finds
-  plural and feminine forms in English and French (*cheval* also finds *chevaux*), suggests a correction when a
-  misspelled word finds nothing, with phrase and prefix matching and Arabic support.
+  plural and feminine forms (English and French, plus Spanish, Italian and German when your library has them:
+  *cheval* also finds *chevaux*), suggests a correction when a misspelled word finds nothing, with phrase and
+  prefix matching, Arabic support, and `author:`, `year:` and `lang:` operators.
 - **A reader for each format.**
-  - **PDF:** continuous or single page, zoom, outline, text selection
+  - **PDF:** continuous or single page, zoom, outline, clickable links, text selection
   - **EPUB:** paginated or scrolled, table of contents, fonts and spacing, right-to-left books
   - **DOCX, Markdown** (with local images) and **plain text** (UTF-8, UTF-16, Windows-1252)
 - **Tabs and split view.** Browser-style tabs, restored on restart and reorderable by dragging. Read two
@@ -83,10 +85,10 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
   restore them on this or another computer.
 - **Export highlights and notes** as Markdown, ready for Obsidian, Notion or any text editor.
-- **Edit metadata.** Correct a document's title, author, publisher, year, language or description in Shelf.
-  Edits stay in Shelf, and clearing a field brings back the value read from the file. If you want other
-  programs to see them too, **Write to file** (PDF, EPUB and Word) saves them inside that one file, after a
-  confirmation and a check of the result.
+- **Edit metadata.** Correct a document's title, author, publisher, year, language or description in Shelf,
+  for one document or for a whole selection at once. Edits stay in Shelf, and clearing a field brings back the
+  value read from the file. If you want other programs to see them too, **Write to file** (PDF, EPUB and Word)
+  saves them inside the file, after a confirmation and a check of the result.
 - **Tags that travel with your files** (optional, per folder). Shelf can keep a small `.shelf.json` file in each
   folder with the tags, favorites, edited metadata and notes of its documents, so they follow the files to
   another computer.
@@ -134,8 +136,9 @@ Eleven built-in themes, live color, font and density controls, custom background
   document from Shelf leaves the original file untouched. Shelf writes in your folders only when you ask it to:
   - the optional `.shelf.json` tag file, for folders where you turn it on. Shelf never overwrites or deletes a
     `.shelf.json` file that it did not write itself.
-  - **Write to file** in a document's details, which stores your edited metadata inside that one document. For
-    a PDF, an update is appended and the original content stays byte for byte in front of it. For EPUB and Word
+  - **Write to file** (in a document's details, or when editing a selection), which stores your edited metadata
+    inside the document. For a PDF, an update is appended and the original content stays byte for byte in
+    front of it. For EPUB and Word
     files, only the metadata part of the file changes. The new file is checked before it replaces the original;
     if anything fails, the original is left as it was.
 - The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf` on Windows and
@@ -157,8 +160,8 @@ Download the file for your system from the **[latest release](https://github.com
 2. To open documents with Shelf from Explorer, right-click a file → **Open with → Shelf**.
 
 > [!NOTE]
-> The installer is not code-signed yet, so Windows SmartScreen may show **"Windows protected your PC"**.
-> Click **More info → Run anyway** if you trust the download.
+> If Windows SmartScreen shows **"Windows protected your PC"**, click **More info → Run anyway** if you trust the
+> download. The release notes say whether that version's installer is code-signed.
 
 Uninstalling (Settings → Apps) keeps your library data in `%APPDATA%\Shelf`; delete that folder to remove it too.
 
@@ -192,20 +195,20 @@ report helps a lot. It contains file paths from your library, so review it first
 ## Known limitations
 
 - Windows and Debian-based Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux build is newer.
-- The Windows installer is unsigned (SmartScreen warning on first run).
+- Unless a release says it is code-signed, the Windows installer is unsigned (SmartScreen warning on first run).
 - Highlights work in PDF and EPUB only, and a PDF highlight must stay within one page. Scanned pages are
   searchable after OCR but cannot be highlighted.
-- Links inside PDF files are not clickable (the outline panel handles table-of-contents navigation).
 - Password-protected PDFs, DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
 - Files with identical content at different paths are imported as separate documents.
-- A file moved or renamed outside Shelf appears as a new document; its tags, notes and highlights stay with the
-  old entry (shown as missing) until you relink it.
+- A moved or renamed file is recognized only when it stays inside your library folders and exactly one old entry
+  matches it. Otherwise it appears as a new document, and the old entry (shown as missing) can be relinked.
 - Arabic search matches attached articles and prepositions, but there is no full morphological stemming.
-- Plural and feminine forms are matched for English and French only; other languages match exact words and
+- Word forms are matched for English and French, and for Spanish, Italian and German when documents in your
+  library are marked with that language (or the interface uses it). Other languages match exact words and
   prefixes. Spelling suggestions only consider words that start with the same letter.
 - Write to file: PDFs hold title, author and description (subject), Word files hold title, author, language
-  and description, and EPUBs hold every field. Other edits stay in Shelf. Encrypted PDFs are refused. Some
-  programs prefer a PDF's XMP metadata over its document information, which is what Shelf updates.
+  and description, and EPUBs hold every field. Other edits stay in Shelf. Encrypted PDFs are refused. In a PDF,
+  Shelf updates both the document information and the XMP metadata.
 - Reading statistics do not count "pages read" for EPUB books (pagination depends on the window size).
 
 ## Development
@@ -303,7 +306,7 @@ scripts/                sample-data generators, the Playwright driver, icon and 
 - **Data.** One SQLite database (WAL mode) with an FTS5 index over page text. Schema changes are numbered
   migrations; before upgrading, the database is copied to `shelf.db.v<N>.bak` and each migration commits only
   if the foreign-key check passes.
-- **Indexing** runs in a worker thread with a stall watchdog. PDF highlights store text offsets plus the quoted
+- **Indexing** runs in up to three worker threads, each with a stall watchdog. PDF highlights store text offsets plus the quoted
   passage, so they survive zoom changes and re-indexing.
 - **Theming.** Every color, font, size and effect is a `--shelf-*` CSS custom property; components expose stable
   `data-shelf="…"` hooks for themes and custom CSS.

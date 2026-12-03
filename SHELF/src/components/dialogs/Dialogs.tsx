@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { DetailsDialog } from './DetailsDialog'
+import { BulkMetadataDialog } from './BulkMetadataDialog'
 import { t as tx } from '@shared/i18n'
 
 export function Dialogs() {
@@ -20,6 +21,7 @@ export function Dialogs() {
       <DetailsDialog />
       <TagsDialog />
       <CollectionsDialog />
+      <BulkMetadataDialog />
     </>
   )
 }

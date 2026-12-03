@@ -396,6 +396,27 @@ button {
   filter: invert(0.9) hue-rotate(180deg) brightness(0.95);
 }
 
+/* Links of a PDF page, above the text layer. Invisible until hovered, like in other PDF readers. */
+.pdf-links {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pdf-links a {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.pdf-links a:hover {
+  background: rgb(0 100 255 / 0.1);
+  box-shadow: 0 0 0 1px rgb(0 100 255 / 0.25);
+}
+.pdf-links a:focus-visible {
+  outline-offset: 0;
+}
+
 /* Minimal pdf.js text layer (from pdf_viewer.css) */
 .textLayer {
   color-scheme: only light;

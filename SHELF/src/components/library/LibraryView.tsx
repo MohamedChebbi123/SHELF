@@ -19,7 +19,8 @@ import {
 import { addFolder, openDoc, openFiles, removeDocs } from '@/lib/actions'
 import { isEditableTarget, plural } from '@/lib/utils'
 import { useApp } from '@/stores/app'
-import { EMPTY_FILTERS, useLibrary, type Source } from '@/stores/library'
+import { EMPTY_FILTERS, filterCount as countFilters, useLibrary, type Source } from '@/stores/library'
+import { api } from '@/lib/api'
 import { useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +31,7 @@ import {
   DropdownRadio,
   DropdownRadioGroup,
   DropdownSeparator,
+  DropdownSub,
   DropdownTrigger
 } from '@/components/ui/menu'
 import { EmptyState, Kbd, Segmented, Tip } from '@/components/ui/misc'
@@ -37,17 +39,22 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { GridView } from './GridView'
 import { ListView } from './ListView'
 import { BulkBar } from './BulkBar'
-import { DOC_TYPES, DOC_TYPE_LABEL, type SortKey } from '@shared/types'
+import { DOC_TYPES, DOC_TYPE_LABEL, SORT_KEYS, SORT_LABELS, type LibraryFacets, type SortKey } from '@shared/types'
 import { getLocale, t as tx } from '@shared/i18n'
 
-const SORTS: Array<{ key: SortKey; label: string }> = [
-  { key: 'name-asc', label: 'Name (A–Z)' },
-  { key: 'name-desc', label: 'Name (Z–A)' },
-  { key: 'added', label: 'Recently added' },
-  { key: 'opened', label: 'Recently opened' },
-  { key: 'modified', label: 'Date modified' },
-  { key: 'size', label: 'File size' }
-]
+const SORTS: Array<{ key: SortKey; label: string }> = SORT_KEYS.map((key) => ({ key, label: SORT_LABELS[key] }))
+
+/** "fr" → "French" in the interface language (the code itself if unknown). */
+function languageLabel(code: string): string {
+  try {
+    const name = new Intl.DisplayNames([getLocale()], { type: 'language' }).of(code)
+    return name && name.toLowerCase() !== code ? name.charAt(0).toLocaleUpperCase() + name.slice(1) : code
+  } catch {
+    return code
+  }
+}
+
+const decadeLabel = (d: number): string => `${d}–${d + 9}`
 
 function useSourceMeta(source: Source): { title: string; subtitle?: string } {
   const folders = useApp((s) => s.folders)
@@ -120,8 +127,7 @@ export function LibraryView() {
   }, [])
 
   const nav = source.kind === 'nav' ? source.key : null
-  const filterCount =
-    filters.types.length + filters.tagIds.length + (filters.favoritesOnly ? 1 : 0) + (filters.unsearchableOnly ? 1 : 0) + (filters.folderId !== null ? 1 : 0) + (filters.collectionId ? 1 : 0)
+  const filterCount = countFilters(filters)
   const empty = loaded && docs.length === 0 && subfolders.length === 0
   const noLibrary = folders.length === 0 && empty && !text && filterCount === 0 && nav === 'all'
 
@@ -134,7 +140,7 @@ export function LibraryView() {
     return docs.length
       ? tx('{folders} · {docs} here · {total} in total', { folders: plural(subfolders.length, 'folder'), docs: n, total: inside.toLocaleString(getLocale()) })
       : tx('{folders} · {docs} inside', { folders: plural(subfolders.length, 'folder'), docs: plural(inside, 'document') })
-  }, [loaded, docs.length, text, filterCount, subfolders.length])
+  }, [loaded, docs.length, text, filterCount, subfolders])
 
   return (
     <div className="flex h-full flex-col bg-bg">
@@ -271,8 +277,13 @@ function FilterMenu({ count }: { count: number }) {
   const folders = useApp((s) => s.folders)
   const collections = useApp((s) => s.collections)
   const toggle = <T,>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
+  const [facets, setFacets] = useState<LibraryFacets | null>(null)
   return (
-    <Dropdown>
+    <Dropdown
+      onOpenChange={(open) => {
+        if (open) void api('docs:facets').then(setFacets, () => setFacets(null))
+      }}
+    >
       <DropdownTrigger asChild>
         <Button variant="ghost" size="md" active={count > 0} aria-label={count > 0 ? tx('Filter ({count} active)', { count }) : tx('Filter')} title={tx('Filter')}>
           <ListFilter size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Filter')}</span>
@@ -295,6 +306,47 @@ function FilterMenu({ count }: { count: number }) {
         <DropdownCheck checked={filters.unsearchableOnly} onCheckedChange={(v) => setFilters({ unsearchableOnly: Boolean(v) })}>
           <span title={tx('Scanned without OCR, unreadable, or not indexed yet')}>{tx('Not searchable')}</span>
         </DropdownCheck>
+        {facets && (facets.authors.length > 0 || facets.languages.length > 0 || facets.decades.length > 0) && <DropdownSeparator />}
+        {facets && facets.authors.length > 0 && (
+          <DropdownSub label={filters.author ? `${tx('Author')}: ${filters.author}` : tx('Author')}>
+            {facets.authors.map((a) => (
+              <DropdownCheck
+                key={a.value}
+                checked={filters.author?.toLowerCase() === a.value.toLowerCase()}
+                onCheckedChange={(v) => setFilters({ author: v ? a.value : null })}
+              >
+                <span className="flex w-full max-w-[320px] justify-between gap-3">
+                  <span className="truncate">{a.value}</span>
+                  <span className="text-subtle">{a.count}</span>
+                </span>
+              </DropdownCheck>
+            ))}
+          </DropdownSub>
+        )}
+        {facets && facets.languages.length > 0 && (
+          <DropdownSub label={filters.language ? `${tx('Language')}: ${languageLabel(filters.language)}` : tx('Language')}>
+            {facets.languages.map((l) => (
+              <DropdownCheck key={l.value} checked={filters.language === l.value} onCheckedChange={(v) => setFilters({ language: v ? l.value : null })}>
+                <span className="flex w-full justify-between gap-3">
+                  <span className="truncate">{languageLabel(l.value)}</span>
+                  <span className="text-subtle">{l.count}</span>
+                </span>
+              </DropdownCheck>
+            ))}
+          </DropdownSub>
+        )}
+        {facets && facets.decades.length > 0 && (
+          <DropdownSub label={filters.decade !== null ? `${tx('Year')}: ${decadeLabel(filters.decade)}` : tx('Year')}>
+            {facets.decades.map((d) => (
+              <DropdownCheck key={d.value} checked={filters.decade === d.value} onCheckedChange={(v) => setFilters({ decade: v ? d.value : null })}>
+                <span className="flex w-full justify-between gap-3">
+                  <span>{decadeLabel(d.value)}</span>
+                  <span className="text-subtle">{d.count}</span>
+                </span>
+              </DropdownCheck>
+            ))}
+          </DropdownSub>
+        )}
         {tags.length > 0 && (
           <>
             <DropdownSeparator />
@@ -373,6 +425,9 @@ function FilterChips() {
         )
       })}
       {filters.folderId !== null && chip('f', folders.find((f) => f.id === filters.folderId)?.name ?? tx('Folder'), () => setFilters({ folderId: null }))}
+      {filters.author !== null && chip('author', filters.author, () => setFilters({ author: null }))}
+      {filters.language !== null && chip('lang', languageLabel(filters.language), () => setFilters({ language: null }))}
+      {filters.decade !== null && chip('decade', decadeLabel(filters.decade), () => setFilters({ decade: null }))}
       {filters.collectionId && chip('c', collections.find((c) => c.id === filters.collectionId)?.name ?? tx('Collection'), () => setFilters({ collectionId: null }))}
       <button onClick={() => useLibrary.getState().setFilters(EMPTY_FILTERS)} className="ml-1 text-xs text-subtle hover:text-fg">
         {tx('Clear all')}

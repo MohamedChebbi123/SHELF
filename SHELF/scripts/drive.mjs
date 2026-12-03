@@ -179,14 +179,25 @@ const COMMANDS = {
     const r = await app.evaluate(fn)
     console.log('main ->', JSON.stringify(r)?.slice(0, 2000))
   },
+  async grant(p) {
+    // folders:add / docs:addFiles accept only paths the user dropped (electron/main/pathGrants.ts). Register one the
+    // way the preload does for a drop, from the page's own origin.
+    const r = await app.evaluate(({ ipcMain }, [url, path]) => {
+      const event = { senderFrame: { url }, returnValue: undefined }
+      ipcMain.emit('paths:grant', event, path)
+      return event.returnValue
+    }, [page.url(), p])
+    console.log('grant', p, '->', r)
+  },
   async invoke(arg) {
     const [channel, ...rest] = arg.split(' ')
     const args = rest.length ? JSON.parse(rest.join(' ')) : []
     const r = await page.evaluate(([c, a]) => window.shelf.invoke(c, ...a), [channel, args])
     console.log(`invoke ${channel} ->`, JSON.stringify(r)?.slice(0, 1500))
   },
-  async idle(timeout = '120000') {
-    // Wait until scanning/indexing has finished.
+  async idle(timeout) {
+    // Wait until scanning/indexing has finished. A bare "idle" line passes '' (not undefined): default it here.
+    const limit = Number(timeout) || 120_000
     const start = Date.now()
     await page.waitForTimeout(800)
     for (;;) {
@@ -195,7 +206,7 @@ const COMMANDS = {
         console.log('idle after', Date.now() - start, 'ms', JSON.stringify(s))
         return
       }
-      if (Date.now() - start > Number(timeout)) {
+      if (Date.now() - start > limit) {
         // Diagnostics: what the main process is still waiting on (fs requests, timers, workers…).
         const info = await app.evaluate(() => {
           const counts = {}

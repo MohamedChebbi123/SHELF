@@ -24,6 +24,8 @@ export type IndexResult =
       description?: string | null
       thumb: boolean
       truncated: boolean
+      /** Content fingerprint (see services/fingerprint), set by the worker for every readable file. */
+      fingerprint?: string | null
     }
   | { id: number; ok: false; error: string }
 

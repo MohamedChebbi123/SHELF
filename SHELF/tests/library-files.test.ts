@@ -4,10 +4,8 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import Database from 'better-sqlite3'
 import { app } from 'electron'
-import { closeDatabase, dbPath, getDb, openDatabase } from '../electron/main/db/database'
-import { MIGRATIONS } from '../electron/main/db/migrations'
+import { closeDatabase, getDb, openDatabase } from '../electron/main/db/database'
 import { SIDECAR_NAME, importSidecars, parseSidecar, setFolderSidecar, writeSidecarDir } from '../electron/main/services/sidecar'
 
 let userData: string

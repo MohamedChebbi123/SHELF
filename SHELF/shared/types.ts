@@ -25,6 +25,8 @@ export interface DocumentRecord {
   author: string | null
   language: string | null
   publisher: string | null
+  /** Publication year as written ("1862"), from the user or the file. */
+  year: string | null
   type: DocType
   size: number
   createdAt: number | null
@@ -68,6 +70,18 @@ export interface FolderRecord {
   /** Opt-in: Shelf keeps a ".shelf.json" file next to the documents (tags, favorites, metadata, notes). */
   sidecar: boolean
   docCount: number
+  /** Files removed from Shelf that scans of this folder skip (see folders:excluded). */
+  excludedCount: number
+}
+
+/** A file the user removed from a library folder; scans skip it until it is restored. */
+export interface ExcludedFile {
+  path: string
+  /** Path inside the library folder, with "/" separators. */
+  relPath: string
+  excludedAt: number
+  /** Whether the file is still on disk. */
+  exists: boolean
 }
 
 /** An immediate subfolder while browsing a library folder. */
@@ -211,7 +225,19 @@ export interface ReadingProgress {
   updatedAt: number
 }
 
-export type SortKey = 'name-asc' | 'name-desc' | 'added' | 'opened' | 'modified' | 'size'
+export const SORT_KEYS = ['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size', 'author', 'year'] as const
+export type SortKey = (typeof SORT_KEYS)[number]
+/** Menu labels (English text, translated with t()). Keyed by SortKey so a new sort key cannot be left out. */
+export const SORT_LABELS: Record<SortKey, string> = {
+  'name-asc': 'Name (A–Z)',
+  'name-desc': 'Name (Z–A)',
+  added: 'Recently added',
+  opened: 'Recently opened',
+  modified: 'Date modified',
+  size: 'File size',
+  author: 'Author',
+  year: 'Year'
+}
 export type NavKey = 'all' | 'recent' | 'favorites' | 'reading' | 'missing'
 
 export interface DocumentQuery {
@@ -227,8 +253,28 @@ export interface DocumentQuery {
   favoritesOnly?: boolean
   /** Only documents whose content cannot be searched (see isSearchable). */
   unsearchableOnly?: boolean
+  /** Exact author (as listed by docs:facets), case-insensitive. */
+  author?: string | null
+  /** Primary language code ("fr" also matches "fr-FR"), see languageKey(). */
+  language?: string | null
+  /** Publication years, inclusive. */
+  yearFrom?: number | null
+  yearTo?: number | null
   text?: string
   sort: SortKey
+}
+
+/** What the library contains, to offer as filters. */
+export interface LibraryFacets {
+  authors: { value: string; count: number }[]
+  languages: { value: string; count: number }[]
+  /** Decades with at least one dated document, e.g. 1860 for 1860–1869. */
+  decades: { value: number; count: number }[]
+}
+
+/** The primary subtag of a language code, lowercased: "fr-FR" → "fr", "EN_us" → "en". */
+export function languageKey(lang: string): string {
+  return lang.trim().toLowerCase().split(/[-_\s]/)[0]
 }
 
 /** Descriptive fields a user can edit. Shelf keeps edits in its own database; the file itself is never changed. */
@@ -248,6 +294,14 @@ export const METADATA_FIELDS = ['title', 'author', 'publisher', 'year', 'languag
  * Fields Shelf can write into each file format when the user asks (Details → Write to file). They are also the
  * fields the indexer reads from that format, so a written value becomes the file's own value.
  */
+export interface BulkWriteResult {
+  /** Documents whose file now holds their edited values. */
+  written: number[]
+  /** Documents with nothing to write: no edits, a file type Shelf cannot write, or a missing file. */
+  skipped: number
+  failed: { id: number; name: string; message: string }[]
+}
+
 export const FILE_WRITABLE_FIELDS: Partial<Record<DocType, readonly (typeof METADATA_FIELDS)[number][]>> = {
   epub: ['title', 'author', 'publisher', 'year', 'language', 'description'],
   pdf: ['title', 'author', 'description'],

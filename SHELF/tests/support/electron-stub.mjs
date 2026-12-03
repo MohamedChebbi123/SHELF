@@ -13,5 +13,8 @@ export class BrowserWindow {
   static fromWebContents() {
     return null
   }
+  static getAllWindows() {
+    return []
+  }
 }
 export default { app, dialog, shell, BrowserWindow }

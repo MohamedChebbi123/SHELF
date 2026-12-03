@@ -19,9 +19,30 @@ export interface Filters {
   tagIds: number[]
   folderId: number | null
   collectionId: number | null
+  author: string | null
+  /** Primary language code, e.g. "fr". */
+  language: string | null
+  /** First year of a decade (1860 = 1860–1869). */
+  decade: number | null
 }
 
-export const EMPTY_FILTERS: Filters = { types: [], favoritesOnly: false, unsearchableOnly: false, tagIds: [], folderId: null, collectionId: null }
+export const EMPTY_FILTERS: Filters = {
+  types: [],
+  favoritesOnly: false,
+  unsearchableOnly: false,
+  tagIds: [],
+  folderId: null,
+  collectionId: null,
+  author: null,
+  language: null,
+  decade: null
+}
+
+/** Number of active filters (one per chip). */
+export const filterCount = (f: Filters): number =>
+  f.types.length +
+  f.tagIds.length +
+  [f.favoritesOnly, f.unsearchableOnly, f.folderId !== null, f.collectionId !== null, f.author !== null, f.language !== null, f.decade !== null].filter(Boolean).length
 
 interface LibraryState {
   source: Source
@@ -56,8 +77,7 @@ interface LibraryState {
   ensureDocs(ids: number[]): Promise<void>
 }
 
-const hasFilters = (f: Filters): boolean =>
-  f.types.length > 0 || f.favoritesOnly || f.unsearchableOnly || f.tagIds.length > 0 || f.folderId !== null || f.collectionId !== null
+const hasFilters = (f: Filters): boolean => filterCount(f) > 0
 
 /** True when the library shows a folder level by level (subfolder cards + the files directly inside it). */
 export function isBrowsing(s: Pick<LibraryState, 'source' | 'filters' | 'text' | 'flat'>): boolean {
@@ -74,7 +94,11 @@ export function buildQuery(s: Pick<LibraryState, 'source' | 'filters' | 'text' |
     unsearchableOnly: s.filters.unsearchableOnly || undefined,
     tagIds: s.filters.tagIds.length ? [...s.filters.tagIds] : undefined,
     folderId: s.filters.folderId,
-    collectionId: s.filters.collectionId
+    collectionId: s.filters.collectionId,
+    author: s.filters.author,
+    language: s.filters.language,
+    yearFrom: s.filters.decade,
+    yearTo: s.filters.decade === null ? null : s.filters.decade + 9
   }
   switch (s.source.kind) {
     case 'type':

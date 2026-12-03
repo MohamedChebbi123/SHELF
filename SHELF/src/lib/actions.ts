@@ -83,7 +83,7 @@ export function removeDocs(ids: number[]): void {
   useUi.getState().askConfirm({
     title: ids.length === 1 ? tx('Remove from library?') : tx('Remove {count}?', { count: plural(ids.length, 'document') }),
     message:
-      tx('Shelf will forget these documents, including their tags, bookmarks and reading progress. The original files on your computer are not deleted.'),
+      tx('Shelf will forget these documents, including their tags, bookmarks and reading progress, and its folder scans will skip them (Settings → Library can restore them). The original files on your computer are not deleted.'),
     confirmLabel: tx('Remove'),
     danger: true,
     async onConfirm() {

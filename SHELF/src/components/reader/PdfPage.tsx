@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
-import { pdfjs, type PDFDocumentProxy, type PDFPageProxy } from './pdfjs'
+import { destinationPage, pageLinks, pdfjs, type PageLink, type PDFDocumentProxy, type PDFPageProxy } from './pdfjs'
+import { toast } from '@/stores/ui'
+import { t as tx } from '@shared/i18n'
 import { collectText, rangesFor } from '@/lib/textMatch'
 import { clearHighlights, setHighlights } from '@/lib/highlights'
 import { offsetAtPoint, parseAnchor, resolveAnchor } from './pdfAnchors'
@@ -27,6 +29,8 @@ interface Props {
   /** Scroll a highlight into view (once per nonce). */
   focus?: { id: number; nonce: number } | null
   onHighlightClick?: (h: Highlight, rect: DOMRect) => void
+  /** Follows a link to another page of the document; `page` 0 / -1 mean next / previous. */
+  onLinkPage?: (page: number | 'next' | 'prev' | 'first' | 'last') => void
 }
 
 /** Drops a canvas's backing store immediately (zero-size canvases hold no bitmap). */
@@ -112,6 +116,36 @@ export const PdfPage = memo(function PdfPage(p: Props) {
     }
   }, [page, scale])
 
+  // Links (table of contents entries, references, web addresses).
+  const [links, setLinks] = useState<PageLink[]>([])
+  useEffect(() => {
+    if (!page) return
+    let alive = true
+    pageLinks(page).then(
+      (l) => alive && setLinks(l),
+      () => undefined
+    )
+    return () => {
+      alive = false
+    }
+  }, [page])
+  const { onLinkPage } = p
+  const followLink = (l: PageLink): void => {
+    if (l.url) {
+      // Web and email links leave Shelf after the usual confirmation (main process); other schemes are refused there.
+      if (/^(https?:|mailto:)/i.test(l.url)) window.open(l.url, '_blank', 'noopener')
+      else toast.info(tx('Shelf only opens web (http, https) and email links from documents.'))
+      return
+    }
+    if (l.action) {
+      const named = { NextPage: 'next', PrevPage: 'prev', FirstPage: 'first', LastPage: 'last' } as const
+      const to = named[l.action as keyof typeof named]
+      if (to) onLinkPage?.(to)
+      return
+    }
+    void destinationPage(pdf, l.dest).then((n) => n && onLinkPage?.(n))
+  }
+
   // Free the bitmap as soon as the page leaves the DOM (Chromium otherwise keeps it until a later GC).
   useEffect(() => {
     const el = holder.current
@@ -194,6 +228,27 @@ export const PdfPage = memo(function PdfPage(p: Props) {
       {!page && !failed && <div className="skeleton absolute inset-0 opacity-40" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500">Page {num} could not be rendered</div>}
       <div ref={textDiv} className="textLayer" onClick={onLayerClick} />
+      {links.length > 0 && (
+        <div className="pdf-links">
+          {links.map((l, i) => (
+            <a
+              key={i}
+              href={l.url ?? '#'}
+              title={l.url ?? undefined}
+              aria-label={l.url ?? tx('Go to linked page')}
+              style={{ left: `${l.left * 100}%`, top: `${l.top * 100}%`, width: `${l.width * 100}%`, height: `${l.height * 100}%` }}
+              onClick={(e) => {
+                e.preventDefault()
+                // A selection that ends on a link is not a click on it.
+                const sel = document.getSelection()
+                if (sel && !sel.isCollapsed) return
+                followLink(l)
+              }}
+              draggable={false}
+            />
+          ))}
+        </div>
+      )}
     </div>
   )
 })

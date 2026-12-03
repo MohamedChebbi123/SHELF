@@ -12,14 +12,20 @@ Open items:
   stuck at "Indexing …" and neither watchdog firing. Not reproduced since the diagnostics were added (12 + further
   runs). If it happens again, `logs/diagnostics.log` and the driver's `scanner diagnostics` output show the scanner
   state and the worker/job event trail — that is what is needed to find the cause.
-  Seen again on 2026-12-03 (0.6.0 testing), on the first fresh index after a build, 1 of 8 runs: the trail
-  ends at "job 1 posted to worker 1" for `corrupted.pdf` (a non-PDF file), the worker stays alive and keeps
-  sending heartbeats (`msSinceProgress` < 1 s), but no result arrives for 2 minutes, so neither watchdog fires.
-  Suspect: pdf.js never settling on that input in a cold worker. A per-job deadline (independent of heartbeats)
-  would turn it into a failed document instead of a stalled queue.
-- [ ] No linter is configured (TypeScript strict mode and the unit tests are the static checks).
-- [ ] Code-sign the installer before wide distribution (SmartScreen).
-- [ ] PDF link annotations are not rendered (links in PDFs are not clickable).
+  Note (2026-12-03): a suspected repeat during 0.6.0 testing was a driver bug, not a stall — a bare `idle`
+  command in scripts/drive.mjs got a timeout of 0 and gave up after its first poll while indexing was running
+  normally (fixed). If an earlier report came from a bare `idle`, it may have been the same thing.
+  0.7.0 (2026-12-03): the worker pool now has unit tests (stall/retry, cancellation, per-folder failures, three
+  workers) and three races were fixed (pool rejected by one failing slot, stale results after a relink, refresh
+  lost during cancel). Stress runs with 3,000 documents: 7 fresh indexings (one with SHELF_TEST_STALL_ONCE), all
+  complete in ~6 s (21 s with the forced stall), no diagnostics.log written.
+- [x] ESLint configured (0.7.0): `npm run lint:install` once, then `npm run lint`; runs in CI.
+- [x] "Remove from library" sticks (0.7.0): exclusion list, restorable in Settings â†’ Library.
+- [ ] Stored indexing errors (`index_error`, e.g. "Indexing stalled repeatedlyâ€¦") are English sentences shown as
+  is; they are not translated in the interface.
+- [ ] Code-sign the installer before wide distribution (SmartScreen). The release workflow is ready (0.7.0): add the
+  `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets once a certificate is bought (see CONTRIBUTING.md).
+- [x] PDF link annotations are rendered (0.7.0): internal links, named actions, web/email links via the confirmation.
 
 ## 0.3.1 — Split view and movable tabs (done)
 
@@ -75,13 +81,12 @@ Migration on a 0.1.0 database · EPUB fixtures (valid, minimal metadata, cover, 
 - In-document search on OCR text jumps to the page but cannot outline the words (no text positions are stored).
 - EPUB "pages read" is not counted (pagination depends on window size); time and completion are.
 - EPUB in-book search highlights each result as you step through; DOCX/Markdown/TXT have no highlighting yet.
-- The installer is unsigned (SmartScreen warning on first run).
+- The installer is unsigned until a certificate is configured (SmartScreen warning on first run).
 
 ## Ideas / later
 
 - [ ] Share/import themes with a preview image; theme scheduling (light by day, dark at night).
 
 - [ ] Highlights in DOCX/Markdown/TXT.
-- [ ] Export highlights and notes (Markdown).
 - [ ] Linking notes between documents (knowledge features).
 - [ ] RTF support; password prompt for protected PDFs.

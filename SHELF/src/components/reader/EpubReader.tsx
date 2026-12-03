@@ -425,7 +425,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [tab.id])
 
   const setZoom = useCallback(
     (z: number) => {
@@ -550,7 +550,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         prevPage: () => cmds.current.pageStep(-1),
         addBookmark: () => void cmds.current.addBookmark()
       }),
-    []
+    [tab.id]
   )
 
   // Open a specific highlight requested from the Highlights library.

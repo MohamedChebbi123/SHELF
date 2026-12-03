@@ -6,7 +6,7 @@ import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
 import type { AppInfo, StorageStats } from '../../../shared/types'
-import { METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
+import { METADATA_FIELDS, METADATA_MAX, SORT_KEYS } from '../../../shared/types'
 import { dbPath, getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { thumbsDir } from '../paths'
@@ -25,8 +25,10 @@ import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments } from '../openFiles'
 import * as sidecar from '../services/sidecar'
-import { writeMetadataToFile } from '../services/fileMetadata'
+import { writeMetadataToFile, writeMetadataToFiles } from '../services/fileMetadata'
 import { getLocale, plural, t as tx } from '../../../shared/i18n'
+import { grantPath, takeGrants } from '../pathGrants'
+import { PATH_GRANT_CHANNEL } from '../../../shared/ipc'
 
 const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
@@ -34,7 +36,7 @@ const name = z.string().trim().min(1, 'Name cannot be empty.').max(120)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable()
 const docType = z.enum(['pdf', 'docx', 'txt', 'md', 'epub'])
 const hlColor = z.enum(['yellow', 'blue', 'green', 'pink'])
-const sortKey = z.enum(['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size'])
+const sortKey = z.enum(SORT_KEYS)
 const absPath = z.string().min(3).max(4096)
 
 const documentQuery = z.object({
@@ -47,6 +49,10 @@ const documentQuery = z.object({
   collectionId: id.nullable().optional(),
   favoritesOnly: z.boolean().optional(),
   unsearchableOnly: z.boolean().optional(),
+  author: z.string().max(500).nullable().optional(),
+  language: z.string().max(64).nullable().optional(),
+  yearFrom: z.number().int().min(0).max(9999).nullable().optional(),
+  yearTo: z.number().int().min(0).max(9999).nullable().optional(),
   text: z.string().max(300).optional(),
   sort: sortKey
 })
@@ -264,12 +270,18 @@ export function registerIpc(): void {
     for (const p of res.filePaths) last = lib.addFolder(p)
     return last
   })
-  handle('folders:add', z.tuple([absPath]), (_e, p) => lib.addFolder(p))
+  handle('folders:add', z.tuple([absPath]), (_e, p) => {
+    if (!takeGrants([p])) throw new Error(tx('Shelf can only add folders you choose or drag into its window.'))
+    return lib.addFolder(p)
+  })
   handle('folders:remove', z.tuple([id]), (_e, fid) => lib.removeFolder(fid))
   handle('folders:refresh', z.tuple([id]), (_e, fid) => lib.scanner.enqueueScan(fid))
   handle('folders:refreshAll', null, () => lib.scanner.enqueueAll())
   handle('folders:tree', z.tuple([id]), (_e, fid) => lib.folderTree(fid))
   handle('folders:children', z.tuple([id, z.string().max(4096)]), (_e, fid, dir) => lib.folderChildren(fid, dir))
+  handle('folders:excluded', z.tuple([id]), (_e, fid) => lib.listExcluded(fid))
+  // The paths only select this folder's exclusion records (as listed by folders:excluded); nothing is opened.
+  handle('folders:unexclude', z.tuple([id, z.array(absPath).max(100_000).nullable()]), (_e, fid, paths) => lib.unexclude(fid, paths))
   handle('folders:setSidecar', z.tuple([id, z.boolean()]), (_e, fid, on) => {
     const r = sidecar.setFolderSidecar(fid, on)
     notifyChanged(['folders', 'documents', 'tags', 'notes'], true)
@@ -286,6 +298,7 @@ export function registerIpc(): void {
 
   /* Documents */
   handle('docs:query', z.tuple([documentQuery]), (_e, q) => docs.queryDocuments(q))
+  handle('docs:facets', null, () => docs.getFacets())
   handle('docs:get', z.tuple([ids]), (_e, list) => docs.getDocuments(list))
   handle('docs:details', z.tuple([id]), (_e, d) => docs.getDetails(d))
   handle('docs:favorite', z.tuple([ids, z.boolean()]), (_e, list, v) => {
@@ -293,15 +306,28 @@ export function registerIpc(): void {
     sidecar.markDocsDirty(list)
     notifyChanged(['documents'], true)
   })
+  const metadataPatch = z
+    .object(Object.fromEntries(METADATA_FIELDS.map((f) => [f, z.string().max(METADATA_MAX[f] * 2).nullable()])))
+    .partial()
+    .strict()
+  handle('docs:setMetadataMany', z.tuple([ids, metadataPatch]), (_e, list, patch) => {
+    const n = docs.setMetadataMany(list, patch)
+    sidecar.markDocsDirty(list)
+    notifyChanged(['documents'], true)
+    return n
+  })
+  handle('docs:writeMetadataToFiles', z.tuple([ids]), async (_e, list) => {
+    const result = await writeMetadataToFiles(list)
+    if (result.written.length) {
+      sidecar.markDocsDirty(result.written)
+      lib.requestReindex(result.written)
+      notifyChanged(['documents'], true)
+    }
+    return result
+  })
   handle(
     'docs:setMetadata',
-    z.tuple([
-      id,
-      z
-        .object(Object.fromEntries(METADATA_FIELDS.map((f) => [f, z.string().max(METADATA_MAX[f] * 2).nullable()])))
-        .partial()
-        .strict()
-    ]),
+    z.tuple([id, metadataPatch]),
     (_e, d, patch) => {
       docs.setMetadata(d, patch)
       sidecar.markDocsDirty([d])
@@ -370,7 +396,10 @@ export function registerIpc(): void {
     if (res.canceled) return []
     return lib.addFiles(res.filePaths)
   })
-  handle('docs:addFiles', z.tuple([z.array(absPath).max(500)]), (_e, paths) => lib.addFiles(paths))
+  handle('docs:addFiles', z.tuple([z.array(absPath).max(500)]), (_e, paths) => {
+    if (!takeGrants(paths)) throw new Error(tx('Shelf can only open files you choose or drag into its window.'))
+    return lib.addFiles(paths)
+  })
   handle('docs:pdfData', z.tuple([id]), (_e, d) => readPdfData(d))
   handle('docs:content', z.tuple([id]), (_e, d) => readContent(d))
   handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
@@ -392,6 +421,17 @@ export function registerIpc(): void {
     percent: z.number().min(0).max(1),
     location: z.string().max(2000).nullable().optional()
   })
+  // Paths of dropped files, registered by the preload before the renderer receives them (see pathGrants.ts).
+  ipcMain.on(PATH_GRANT_CHANNEL, (event, raw) => {
+    try {
+      verify(event)
+      if (typeof raw === 'string') grantPath(raw)
+    } catch (e) {
+      console.warn('[shelf] path grant rejected', e)
+    }
+    event.returnValue = true
+  })
+
   ipcMain.on('progress:save', (event, raw) => {
     try {
       verify(event)
