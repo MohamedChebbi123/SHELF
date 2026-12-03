@@ -45,6 +45,8 @@ interface UiState {
   detailsDocId: number | null
   tagDocIds: number[] | null
   collectionDocIds: number[] | null
+  /** Documents whose details are being edited together. */
+  metadataDocIds: number[] | null
   prompt: PromptRequest | null
   confirm: ConfirmRequest | null
   focusMode: boolean
@@ -61,6 +63,7 @@ interface UiState {
   showDetails(id: number | null): void
   showTags(ids: number[] | null): void
   showCollections(ids: number[] | null): void
+  editMetadata(ids: number[] | null): void
   askPrompt(p: PromptRequest | null): void
   askConfirm(c: ConfirmRequest | null): void
   setFocusMode(v: boolean): void
@@ -79,6 +82,7 @@ export const useUi = create<UiState>((set, get) => ({
   detailsDocId: null,
   tagDocIds: null,
   collectionDocIds: null,
+  metadataDocIds: null,
   prompt: null,
   confirm: null,
   focusMode: false,
@@ -97,6 +101,7 @@ export const useUi = create<UiState>((set, get) => ({
   showDetails: (detailsDocId) => set({ detailsDocId }),
   showTags: (tagDocIds) => set({ tagDocIds }),
   showCollections: (collectionDocIds) => set({ collectionDocIds }),
+  editMetadata: (metadataDocIds) => set({ metadataDocIds }),
   askPrompt: (prompt) => set({ prompt }),
   askConfirm: (confirm) => set({ confirm }),
   setFocusMode: (focusMode) => set({ focusMode }),

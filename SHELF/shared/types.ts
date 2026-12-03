@@ -271,6 +271,14 @@ export const METADATA_FIELDS = ['title', 'author', 'publisher', 'year', 'languag
  * Fields Shelf can write into each file format when the user asks (Details → Write to file). They are also the
  * fields the indexer reads from that format, so a written value becomes the file's own value.
  */
+export interface BulkWriteResult {
+  /** Documents whose file now holds their edited values. */
+  written: number[]
+  /** Documents with nothing to write: no edits, a file type Shelf cannot write, or a missing file. */
+  skipped: number
+  failed: { id: number; name: string; message: string }[]
+}
+
 export const FILE_WRITABLE_FIELDS: Partial<Record<DocType, readonly (typeof METADATA_FIELDS)[number][]>> = {
   epub: ['title', 'author', 'publisher', 'year', 'language', 'description'],
   pdf: ['title', 'author', 'description'],

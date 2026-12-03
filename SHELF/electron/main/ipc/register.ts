@@ -25,7 +25,7 @@ import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments } from '../openFiles'
 import * as sidecar from '../services/sidecar'
-import { writeMetadataToFile } from '../services/fileMetadata'
+import { writeMetadataToFile, writeMetadataToFiles } from '../services/fileMetadata'
 import { getLocale, plural, t as tx } from '../../../shared/i18n'
 
 const id = z.number().int().positive()
@@ -298,15 +298,28 @@ export function registerIpc(): void {
     sidecar.markDocsDirty(list)
     notifyChanged(['documents'], true)
   })
+  const metadataPatch = z
+    .object(Object.fromEntries(METADATA_FIELDS.map((f) => [f, z.string().max(METADATA_MAX[f] * 2).nullable()])))
+    .partial()
+    .strict()
+  handle('docs:setMetadataMany', z.tuple([ids, metadataPatch]), (_e, list, patch) => {
+    const n = docs.setMetadataMany(list, patch)
+    sidecar.markDocsDirty(list)
+    notifyChanged(['documents'], true)
+    return n
+  })
+  handle('docs:writeMetadataToFiles', z.tuple([ids]), async (_e, list) => {
+    const result = await writeMetadataToFiles(list)
+    if (result.written.length) {
+      sidecar.markDocsDirty(result.written)
+      lib.requestReindex(result.written)
+      notifyChanged(['documents'], true)
+    }
+    return result
+  })
   handle(
     'docs:setMetadata',
-    z.tuple([
-      id,
-      z
-        .object(Object.fromEntries(METADATA_FIELDS.map((f) => [f, z.string().max(METADATA_MAX[f] * 2).nullable()])))
-        .partial()
-        .strict()
-    ]),
+    z.tuple([id, metadataPatch]),
     (_e, d, patch) => {
       docs.setMetadata(d, patch)
       sidecar.markDocsDirty([d])

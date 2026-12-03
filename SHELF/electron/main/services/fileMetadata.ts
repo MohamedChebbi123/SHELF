@@ -1,14 +1,16 @@
-// Writes metadata edited in Shelf into the document file itself — only when the user asks, one document at a time.
+// Writes metadata edited in Shelf into the document file itself — only when the user asks.
 //
 // This is the one feature that changes a user's document, so it is deliberately conservative:
 //  - EPUB: only the package document (OPF) inside the archive changes; "mimetype" stays the first, uncompressed entry.
 //  - Word: only docProps/core.xml changes.
-//  - PDF: an incremental update is appended (a new Info dictionary and cross-reference section). The original bytes
-//    are kept unchanged in front of it, so nothing in the document is re-encoded and signatures stay verifiable.
+//  - PDF: an incremental update is appended (a new Info dictionary, a new copy of the XMP metadata stream when the
+//    PDF has one, and a cross-reference section). The original bytes are kept unchanged in front of it, so nothing
+//    in the document is re-encoded and signatures stay verifiable.
 // The new file is built in memory, read back and checked, written next to the original and then swapped in. If any
 // step fails, the original is left exactly as it was.
 import { readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { renameSync } from 'node:fs'
+import { constants as zlibConstants, inflateSync } from 'node:zlib'
 import { basename, dirname, join } from 'node:path'
 import JSZip from 'jszip'
 import { XMLSerializer } from '@xmldom/xmldom'
@@ -16,7 +18,7 @@ import { getDb } from '../db/database'
 import { trace } from '../diagnostics'
 import { byLocal, parseXml } from '../indexer/epub'
 import { getDetails, getDocument } from './documents'
-import { FILE_WRITABLE_FIELDS, type DocType, type DocumentMetadata } from '../../../shared/types'
+import { FILE_WRITABLE_FIELDS, type BulkWriteResult, type DocType, type DocumentMetadata } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 type Field = keyof DocumentMetadata
@@ -235,16 +237,153 @@ export function readTrailer(data: Buffer): PdfTrailer {
   return { prev, stream, root, size, id }
 }
 
+/* ---------------------------------------------------------------- PDF: XMP metadata */
+
+const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
+const XMP_NS = 'http://ns.adobe.com/xap/1.0/'
+const XML_NS = 'http://www.w3.org/XML/1998/namespace'
+const XMLNS = 'http://www.w3.org/2000/xmlns/'
+
+/** XMP properties Shelf writes, as [namespace, local name, container]. */
+const XMP_PROPERTY: Partial<Record<Field, [string, string, 'Alt' | 'Seq']>> = {
+  title: [DC, 'title', 'Alt'],
+  author: [DC, 'creator', 'Seq'],
+  description: [DC, 'description', 'Alt']
+}
+
+const rdfDescriptions = (rdf: Element): Element[] =>
+  Array.from(rdf.childNodes).filter((n): n is Element => n.nodeType === 1 && (n as Element).namespaceURI === RDF && (n as Element).localName === 'Description')
+
+/** Removes a property from an rdf:Description, written either as a child element or as an attribute. */
+function removeXmpProperty(desc: Element, ns: string, local: string): void {
+  for (const child of Array.from(desc.childNodes)) {
+    if (child.nodeType === 1 && (child as Element).namespaceURI === ns && (child as Element).localName === local) desc.removeChild(child)
+  }
+  if (desc.hasAttributeNS(ns, local)) desc.removeAttributeNS(ns, local)
+}
+
+/** The rdf:RDF element of an XMP packet, or a MetadataWriteError. */
+function xmpRoot(doc: Document): Element {
+  const rdf = byLocal(doc, 'rdf').find((e) => e.namespaceURI === RDF)
+  if (!rdf) throw new MetadataWriteError(tx('The structure of this PDF could not be read safely, so Shelf did not change it.'))
+  return rdf
+}
+
+/** The XMP packet with the given fields replaced and the modification dates set. Other properties are kept. */
+export function updateXmp(raw: string, values: MetadataValues, now = new Date()): string {
+  const doc = parseXml(raw)
+  const rdf = xmpRoot(doc)
+  const descs = rdfDescriptions(rdf)
+  const date = now.toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const props: [string, string, 'Alt' | 'Seq' | null, string][] = []
+  for (const [field, value] of Object.entries(values) as [Field, string][]) {
+    const p = XMP_PROPERTY[field]
+    if (p) props.push([p[0], p[1], p[2], value])
+  }
+  props.push([XMP_NS, 'ModifyDate', null, date], [XMP_NS, 'MetadataDate', null, date])
+  for (const d of descs) for (const [ns, local] of props) removeXmpProperty(d, ns, local)
+
+  // One new description with Shelf's values (all descriptions of a packet describe the same resource).
+  const desc = doc.createElementNS(RDF, `${rdf.prefix ?? 'rdf'}:Description`)
+  desc.setAttributeNS(RDF, `${rdf.prefix ?? 'rdf'}:about`, descs[0]?.getAttributeNS(RDF, 'about') ?? '')
+  desc.setAttributeNS(XMLNS, 'xmlns:dc', DC)
+  desc.setAttributeNS(XMLNS, 'xmlns:xmp', XMP_NS)
+  const rdfEl = (local: string): Element => doc.createElementNS(RDF, `${rdf.prefix ?? 'rdf'}:${local}`)
+  for (const [ns, local, container, value] of props) {
+    const el = doc.createElementNS(ns, `${ns === DC ? 'dc' : 'xmp'}:${local}`)
+    if (container) {
+      const box = rdfEl(container)
+      const li = rdfEl('li')
+      if (container === 'Alt') li.setAttributeNS(XML_NS, 'xml:lang', 'x-default')
+      li.appendChild(doc.createTextNode(value))
+      box.appendChild(li)
+      el.appendChild(box)
+    } else el.appendChild(doc.createTextNode(value))
+    desc.appendChild(el)
+  }
+  rdf.appendChild(desc)
+  return new XMLSerializer().serializeToString(doc as never)
+}
+
+/** Title, author and description as an XMP packet states them (x-default or first language; first creator). */
+export function readXmp(raw: string): Partial<Record<Field, string | null>> {
+  const rdf = xmpRoot(parseXml(raw))
+  const out: Partial<Record<Field, string | null>> = {}
+  for (const [field, [ns, local]] of Object.entries(XMP_PROPERTY) as [Field, [string, string, string]][]) {
+    let value: string | null = null
+    for (const d of rdfDescriptions(rdf)) {
+      if (d.hasAttributeNS(ns, local)) value = d.getAttributeNS(ns, local)
+      const el = Array.from(d.childNodes).find((n): n is Element => n.nodeType === 1 && (n as Element).namespaceURI === ns && (n as Element).localName === local)
+      if (!el) continue
+      const items = byLocal(el, 'li').filter((li) => li.namespaceURI === RDF)
+      const pick = items.find((li) => li.getAttributeNS(XML_NS, 'lang') === 'x-default') ?? items[0]
+      value = (pick ?? el).textContent
+    }
+    out[field] = value
+  }
+  return out
+}
+
+/**
+ * The dictionary of object `num gen`, when it is written in the file directly or inside a compressed object stream,
+ * and passes `check`. Null when it cannot be found with certainty.
+ */
+export function findObjectDictionary(data: Buffer, num: number, gen: number, check: (dict: string) => boolean): string | null {
+  const s = data.toString('latin1')
+  let found: string | null = null
+  for (const m of s.matchAll(new RegExp(String.raw`(?:^|[\s>])${num}\s+${gen}\s+obj\b`, 'g'))) {
+    const after = m.index + m[0].length
+    if (!/^\s*<</.test(s.slice(after, after + 64))) continue
+    const dict = readDictionary(s, after)
+    if (dict && check(dict)) found = dict // the last definition wins (incremental updates)
+  }
+  if (found || gen !== 0) return found
+  // Compressed objects live in object streams (PDF 1.5+): inflate them and look inside.
+  for (const m of s.matchAll(/(?:^|[\s>])\d+\s+0\s+obj\s*<</g)) {
+    const dict = readDictionary(s, m.index)
+    if (!dict || !/\/Type\s*\/ObjStm\b/.test(dict) || !/\/Filter\s*\/FlateDecode\b/.test(dict) || /\/DecodeParms\b/.test(dict)) continue
+    const first = Number(/\/First\s+(\d+)/.exec(dict)?.[1])
+    const kw = /stream\r?\n/.exec(s.slice(m.index + dict.length, m.index + dict.length + 64))
+    if (!(first >= 0) || !kw) continue
+    const start = m.index + dict.length + kw.index + kw[0].length
+    const end = s.indexOf('endstream', start)
+    if (end < 0) continue
+    let text: string
+    try {
+      text = inflateSync(data.subarray(start, end), { finishFlush: zlibConstants.Z_SYNC_FLUSH }).toString('latin1')
+    } catch {
+      continue
+    }
+    const header = text.slice(0, first).trim().split(/\s+/).map(Number)
+    for (let i = 0; i + 1 < header.length; i += 2) {
+      if (header[i] !== num) continue
+      const d = readDictionary(text, first + header[i + 1])
+      if (d && check(d)) found = d
+    }
+  }
+  return found
+}
+
 const pdfDate = (d: Date): string => `D:${d.toISOString().replace(/[-:T]/g, '').slice(0, 14)}Z`
 
 const PDF_KEY: Partial<Record<Field, string>> = { title: 'Title', author: 'Author', description: 'Subject' }
 
 /**
  * Returns the PDF with an incremental update that replaces its Info dictionary. `existing` is the current Info
- * (as pdf.js reads it); its other entries (Creator, Producer, CreationDate…) are kept.
+ * (as pdf.js reads it); its other entries (Creator, Producer, CreationDate…) are kept. `xmp` is the document's XMP
+ * packet (as pdf.js reads it): most readers prefer it over the Info dictionary, so when the catalog has one, a new
+ * version of that metadata stream is written too.
  */
-export function updatePdf(data: Buffer, values: MetadataValues, existing: Record<string, unknown>, now = new Date()): Buffer {
+export function updatePdf(data: Buffer, values: MetadataValues, existing: Record<string, unknown>, now = new Date(), xmp: string | null = null): Buffer {
   const trailer = readTrailer(data)
+  let xmpObject: { num: number; gen: number; body: Buffer } | null = null
+  if (xmp) {
+    const [rootNum, rootGen] = trailer.root.split(/\s+/).map(Number)
+    const catalog = findObjectDictionary(data, rootNum, rootGen, (d) => /\/Type\s*\/Catalog\b/.test(d))
+    const ref = catalog && /\/Metadata\s+(\d+)\s+(\d+)\s+R\b/.exec(catalog)
+    if (!ref) throw new MetadataWriteError(tx('The structure of this PDF could not be read safely, so Shelf did not change it.'))
+    xmpObject = { num: Number(ref[1]), gen: Number(ref[2]), body: Buffer.from(updateXmp(xmp, values, now), 'utf8') }
+  }
   const info: Record<string, string> = {}
   for (const k of ['Title', 'Author', 'Subject', 'Keywords', 'Creator', 'Producer', 'CreationDate', 'Trapped']) {
     if (typeof existing[k] === 'string' && existing[k]) info[k] = existing[k] as string
@@ -263,46 +402,65 @@ export function updatePdf(data: Buffer, values: MetadataValues, existing: Record
   const n = trailer.size
   const eol = data[data.length - 1] === 0x0a || data[data.length - 1] === 0x0d ? '' : '\n'
   const infoOffset = data.length + eol.length
-  const infoObj = `${n} 0 obj\n<< ${entries.join(' ')} >>\nendobj\n`
-  const xrefOffset = infoOffset + Buffer.byteLength(infoObj, 'latin1')
+  const infoObj = Buffer.from(`${eol}${n} 0 obj\n<< ${entries.join(' ')} >>\nendobj\n`, 'latin1')
+  const objects: Buffer[] = [infoObj]
+  const entriesOut: { num: number; gen: number; offset: number }[] = [{ num: n, gen: 0, offset: infoOffset }]
+  if (xmpObject) {
+    const { num, gen, body } = xmpObject
+    entriesOut.push({ num, gen, offset: data.length + infoObj.length })
+    objects.push(
+      Buffer.concat([
+        Buffer.from(`${num} ${gen} obj\n<< /Type /Metadata /Subtype /XML /Length ${body.length} >>\nstream\n`, 'latin1'),
+        body,
+        Buffer.from('\nendstream\nendobj\n', 'latin1')
+      ])
+    )
+  }
+  entriesOut.sort((a, b) => a.num - b.num)
+  const xrefOffset = data.length + objects.reduce((sum, o) => sum + o.length, 0)
   const id = trailer.id ? ` /ID ${trailer.id}` : ''
   let tail: Buffer
   if (!trailer.stream) {
-    const entry = `${String(infoOffset).padStart(10, '0')} 00000 n\r\n`
+    const sections = entriesOut.map((e) => `${e.num} 1\n${String(e.offset).padStart(10, '0')} ${String(e.gen).padStart(5, '0')} n\r\n`).join('')
     tail = Buffer.from(
-      `xref\n${n} 1\n${entry}trailer\n<< /Size ${n + 1} /Root ${trailer.root} /Info ${n} 0 R /Prev ${trailer.prev}${id} >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
+      `xref\n${sections}trailer\n<< /Size ${n + 1} /Root ${trailer.root} /Info ${n} 0 R /Prev ${trailer.prev}${id} >>\nstartxref\n${xrefOffset}\n%%EOF\n`,
       'latin1'
     )
   } else {
-    // A cross-reference stream (object n + 1) listing the Info object and itself: type 1, 4-byte offset, 2-byte generation.
-    const rows = Buffer.alloc(14)
-    rows.writeUInt8(1, 0)
-    rows.writeUInt32BE(infoOffset, 1)
-    rows.writeUInt8(1, 7)
-    rows.writeUInt32BE(xrefOffset, 8)
+    // A cross-reference stream (object n + 1) listing the new objects and itself: type 1, 4-byte offset, 2-byte generation.
+    const all = [...entriesOut, { num: n + 1, gen: 0, offset: xrefOffset }]
+    const rows = Buffer.alloc(all.length * 7)
+    all.forEach((e, i) => {
+      rows.writeUInt8(1, i * 7)
+      rows.writeUInt32BE(e.offset, i * 7 + 1)
+      rows.writeUInt16BE(e.gen, i * 7 + 5)
+    })
+    const index = all.map((e) => `${e.num} 1`).join(' ')
     tail = Buffer.concat([
       Buffer.from(
-        `${n + 1} 0 obj\n<< /Type /XRef /Size ${n + 2} /Index [${n} 2] /W [1 4 2] /Root ${trailer.root} /Info ${n} 0 R /Prev ${trailer.prev}${id} /Length 14 >>\nstream\n`,
+        `${n + 1} 0 obj\n<< /Type /XRef /Size ${n + 2} /Index [${index}] /W [1 4 2] /Root ${trailer.root} /Info ${n} 0 R /Prev ${trailer.prev}${id} /Length ${rows.length} >>\nstream\n`,
         'latin1'
       ),
       rows,
       Buffer.from(`\nendstream\nendobj\nstartxref\n${xrefOffset}\n%%EOF\n`, 'latin1')
     ])
   }
-  return Buffer.concat([data, Buffer.from(eol + infoObj, 'latin1'), tail])
+  return Buffer.concat([data, ...objects, tail])
 }
 
 type PdfJs = typeof import('pdfjs-dist')
 let pdfjs: PdfJs | null = null
 
 /** Page count and Info dictionary as pdf.js reads them (the same library that renders and indexes the PDF). */
-export async function readPdfInfo(data: Buffer): Promise<{ pages: number; info: Record<string, unknown> }> {
+export async function readPdfInfo(data: Buffer): Promise<{ pages: number; info: Record<string, unknown>; xmp: string | null }> {
   pdfjs ??= (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs
   const task = pdfjs.getDocument({ data: new Uint8Array(data), verbosity: 0, useSystemFonts: false, disableFontFace: true })
   try {
     const doc = await task.promise
-    const info = ((await doc.getMetadata()).info ?? {}) as Record<string, unknown>
-    return { pages: doc.numPages, info }
+    const meta = await doc.getMetadata()
+    const info = (meta.info ?? {}) as Record<string, unknown>
+    const xmp = (meta.metadata?.getRaw() as string | undefined) ?? null
+    return { pages: doc.numPages, info, xmp }
   } catch (e) {
     if ((e as { name?: string }).name === 'PasswordException') throw new MetadataWriteError(tx('This PDF is encrypted, so Shelf cannot write metadata into it.'))
     throw new MetadataWriteError(tx('The structure of this PDF could not be read safely, so Shelf did not change it.'))
@@ -324,6 +482,12 @@ export async function verifyWritten(type: DocType, original: Buffer, updated: Bu
     const after = await readPdfInfo(updated)
     if (after.pages !== before.pages) fail()
     for (const [field, key] of Object.entries(PDF_KEY) as [Field, string][]) read[field] = (after.info[key] as string | undefined) ?? null
+    // When the PDF has XMP metadata, it must say the same as the Info dictionary.
+    if (before.xmp !== null) {
+      if (after.xmp === null) fail()
+      const xmp = readXmp(after.xmp!)
+      for (const [field, value] of Object.entries(values) as [Field, string][]) if (field in XMP_PROPERTY && xmp[field] !== value) fail()
+    }
   } else {
     const zip = await JSZip.loadAsync(updated).catch(fail)
     const before = await JSZip.loadAsync(original)
@@ -379,7 +543,7 @@ export async function writeMetadataToFile(id: number): Promise<Field[]> {
         ? await updateEpub(original, values)
         : doc.type === 'docx'
           ? await updateDocx(original, values)
-          : updatePdf(original, values, (await readPdfInfo(original)).info)
+          : await readPdfInfo(original).then(({ info, xmp }) => updatePdf(original, values, info, new Date(), xmp))
   } catch (e) {
     if (e instanceof MetadataWriteError) throw e
     trace(`metadata write: could not build ${doc.path}: ${(e as Error).message}`)
@@ -409,4 +573,29 @@ export async function writeMetadataToFile(id: number): Promise<Field[]> {
     for (const f of fields) db.prepare(`UPDATE documents SET ${f} = ?, user_${f} = NULL WHERE id = ?`).run(values[f], id)
   })()
   return fields
+}
+
+/** Writes edited metadata into each file, one after the other; a failure leaves that file unchanged and goes on. */
+export async function writeMetadataToFiles(ids: number[]): Promise<BulkWriteResult> {
+  const result: BulkWriteResult = { written: [], skipped: 0, failed: [] }
+  for (const id of ids) {
+    let doc
+    try {
+      doc = getDocument(id)
+    } catch {
+      result.skipped++
+      continue
+    }
+    if (doc.missing || !FILE_WRITABLE_FIELDS[doc.type] || !Object.keys(pendingFields(id)).length) {
+      result.skipped++
+      continue
+    }
+    try {
+      await writeMetadataToFile(id)
+      result.written.push(id)
+    } catch (e) {
+      result.failed.push({ id, name: doc.name, message: e instanceof MetadataWriteError ? e.message : tx('Shelf could not update this file. It was not changed.') })
+    }
+  }
+  return result
 }
