@@ -203,6 +203,7 @@ export const de: Record<string, string> = {
   "Close this side (the tab stays open)": "Diese Seite schließen (der Tab bleibt offen)",
   "Collapse": "Einklappen",
   "Collapse sidebar": "Seitenleiste einklappen",
+  "collection": "Sammlung",
   "Collection": "Sammlung",
   "Collections": "Sammlungen",
   "Color {value}": "Farbe {value}",

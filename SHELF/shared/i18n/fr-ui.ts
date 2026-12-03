@@ -139,6 +139,7 @@ export const frUi: Record<string, string> = {
   "Close this side (the tab stays open)": "Fermer ce côté (l’onglet reste ouvert)",
   "Collapse": "Réduire",
   "Collapse sidebar": "Réduire la barre latérale",
+  "collection": "collection",
   "Collection": "Collection",
   "Collections": "Collections",
   "Color {value}": "Couleur {value}",

@@ -203,6 +203,7 @@ export const es: Record<string, string> = {
   "Close this side (the tab stays open)": "Cerrar este lado (la pestaña sigue abierta)",
   "Collapse": "Contraer",
   "Collapse sidebar": "Contraer barra lateral",
+  "collection": "colección",
   "Collection": "Colección",
   "Collections": "Colecciones",
   "Color {value}": "Color {value}",
