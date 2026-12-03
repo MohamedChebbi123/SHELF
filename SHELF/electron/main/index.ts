@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, Menu, protocol, session, screen } from 'electron'
 import { readFile } from 'node:fs/promises'
-import { dirname, extname, join, resolve, sep } from 'node:path'
+import { extname, join, resolve, sep } from 'node:path'
 import { closeDatabase, getDb, openDatabase } from './db/database'
 import { broadcast, toast } from './events'
 import { registerIpc, setTrustedOrigin } from './ipc/register'
@@ -14,6 +14,7 @@ import { openExternalLink } from './services/links'
 import { applyPendingRestore } from './services/backup'
 import { resolveLanguage, setLanguage, t as tx } from '../../shared/i18n'
 import { openFromOperatingSystem } from './openFiles'
+import { resolveAsset } from './assetPath'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }
@@ -197,7 +198,6 @@ const MIME: Record<string, string> = {
   '.pfb': 'application/octet-stream',
   '.bcmap': 'application/octet-stream'
 }
-const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'])
 
 async function serveFile(file: string, cache = false): Promise<Response> {
   let body: Buffer
@@ -241,12 +241,9 @@ function registerShelfProtocol(): void {
         | { path: string }
         | undefined
       if (!row) return new Response('Not found', { status: 404 })
-      const base = dirname(row.path)
-      const file = resolve(base, m[2])
-      if (!file.toLowerCase().startsWith(base.toLowerCase() + sep) || !IMAGE_EXT.has(extname(file).toLowerCase())) {
-        return new Response('Forbidden', { status: 403 })
-      }
-      return serveFile(file)
+      const asset = await resolveAsset(row.path, m[2])
+      if ('status' in asset) return asset.status === 'missing' ? new Response('Not found', { status: 404 }) : new Response('Forbidden', { status: 403 })
+      return serveFile(asset.file)
     }
     return new Response('Not found', { status: 404 })
   })
