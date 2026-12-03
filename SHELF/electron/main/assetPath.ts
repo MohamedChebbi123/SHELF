@@ -6,7 +6,7 @@ import { dirname, extname, resolve, sep } from 'node:path'
 
 export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp'])
 
-const inside = (child: string, parent: string): boolean => child.toLowerCase().startsWith(parent.toLowerCase().replace(/[\/]+$/, '') + sep)
+const inside = (child: string, parent: string): boolean => child.toLowerCase().startsWith(parent.toLowerCase().replace(/[\\/]+$/, '') + sep)
 
 /**
  * The real path of the image `rel` relative to the Markdown document `docPath`, or a status: 'forbidden' when it is

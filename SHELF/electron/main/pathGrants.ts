@@ -14,7 +14,7 @@ const MAX_GRANTS = 10_000
 const grants = new Map<string, number>()
 
 function key(path: string): string {
-  const p = resolve(path).replace(/[\/]+$/, '')
+  const p = resolve(path).replace(/[\\/]+$/, '')
   return process.platform === 'win32' ? p.toLowerCase() : p
 }
 
