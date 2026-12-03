@@ -39,19 +39,10 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { GridView } from './GridView'
 import { ListView } from './ListView'
 import { BulkBar } from './BulkBar'
-import { DOC_TYPES, DOC_TYPE_LABEL, type LibraryFacets, type SortKey } from '@shared/types'
+import { DOC_TYPES, DOC_TYPE_LABEL, SORT_KEYS, SORT_LABELS, type LibraryFacets, type SortKey } from '@shared/types'
 import { getLocale, t as tx } from '@shared/i18n'
 
-const SORTS: Array<{ key: SortKey; label: string }> = [
-  { key: 'name-asc', label: 'Name (A–Z)' },
-  { key: 'name-desc', label: 'Name (Z–A)' },
-  { key: 'added', label: 'Recently added' },
-  { key: 'opened', label: 'Recently opened' },
-  { key: 'modified', label: 'Date modified' },
-  { key: 'size', label: 'File size' },
-  { key: 'author', label: 'Author' },
-  { key: 'year', label: 'Year' }
-]
+const SORTS: Array<{ key: SortKey; label: string }> = SORT_KEYS.map((key) => ({ key, label: SORT_LABELS[key] }))
 
 /** "fr" → "French" in the interface language (the code itself if unknown). */
 function languageLabel(code: string): string {

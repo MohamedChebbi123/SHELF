@@ -8,7 +8,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Kbd, Segmented, Switch } from '@/components/ui/misc'
-import type { FolderRecord, OcrLanguage, SortKey, StorageStats } from '@shared/types'
+import { SORT_KEYS, SORT_LABELS, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
 
@@ -145,14 +145,7 @@ export function SettingsView() {
               <Select<SortKey>
                 value={s.defaultSort}
                 onChange={(defaultSort) => void set({ defaultSort })}
-                options={[
-                  { value: 'added', label: tx('Recently added') },
-                  { value: 'opened', label: tx('Recently opened') },
-                  { value: 'name-asc', label: tx('Name (A–Z)') },
-                  { value: 'name-desc', label: tx('Name (Z–A)') },
-                  { value: 'modified', label: tx('Date modified') },
-                  { value: 'size', label: tx('File size') }
-                ]}
+                options={SORT_KEYS.map((value) => ({ value, label: tx(SORT_LABELS[value]) }))}
               />
             </Row>
             <Row label={tx('Automatic folder refresh')} hint={tx('Watch library folders for changes and rescan at startup.')}>

@@ -215,6 +215,17 @@ export interface ReadingProgress {
 
 export const SORT_KEYS = ['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size', 'author', 'year'] as const
 export type SortKey = (typeof SORT_KEYS)[number]
+/** Menu labels (English text, translated with t()). Keyed by SortKey so a new sort key cannot be left out. */
+export const SORT_LABELS: Record<SortKey, string> = {
+  'name-asc': 'Name (A–Z)',
+  'name-desc': 'Name (Z–A)',
+  added: 'Recently added',
+  opened: 'Recently opened',
+  modified: 'Date modified',
+  size: 'File size',
+  author: 'Author',
+  year: 'Year'
+}
 export type NavKey = 'all' | 'recent' | 'favorites' | 'reading' | 'missing'
 
 export interface DocumentQuery {
