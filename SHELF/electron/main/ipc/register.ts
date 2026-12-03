@@ -524,7 +524,7 @@ export function registerIpc(): void {
       z.object({
         documentId: id,
         page: z.number().int().min(1).nullable(),
-        location: z.string().min(2).max(4000),
+        location: z.string().min(2).max(16_000), // a highlight over many PDF pages stores an anchor per page
         text: z.string().trim().min(1, 'Select some text to highlight.').max(20_000),
         color: hlColor,
         note: z.string().max(20_000).optional()

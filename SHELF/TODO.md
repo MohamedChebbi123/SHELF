@@ -89,4 +89,5 @@ Migration on a 0.1.0 database · EPUB fixtures (valid, minimal metadata, cover, 
 
 - [ ] Highlights in DOCX/Markdown/TXT.
 - [ ] Linking notes between documents (knowledge features).
-- [ ] RTF support; password prompt for protected PDFs.
+- [ ] RTF support.
+- [ ] Search inside password-protected PDFs (would need the password or the extracted text to be kept).

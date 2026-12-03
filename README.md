@@ -121,7 +121,7 @@ Eleven built-in themes, live color, font and density controls, custom background
 
 | Format | Read | Search | Highlights | Notes |
 | --- | :---: | :---: | :---: | --- |
-| PDF (`.pdf`) | ✓ | ✓ + OCR | ✓ | Password-protected PDFs are not supported |
+| PDF (`.pdf`) | ✓ | ✓ + OCR | ✓ | Password-protected PDFs open after you enter the password, but their text is not searchable |
 | EPUB (`.epub`) | ✓ | ✓ | ✓ | DRM-protected books cannot be opened |
 | Word (`.docx`) | ✓ | ✓ | — | Legacy `.doc` is not supported |
 | Markdown (`.md`, `.markdown`) | ✓ | ✓ | — | Remote images are never loaded |
@@ -196,9 +196,11 @@ report helps a lot. It contains file paths from your library, so review it first
 
 - Windows and Debian-based Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux build is newer.
 - Unless a release says it is code-signed, the Windows installer is unsigned (SmartScreen warning on first run).
-- Highlights work in PDF and EPUB only, and a PDF highlight must stay within one page. Scanned pages are
-  searchable after OCR but cannot be highlighted.
-- Password-protected PDFs, DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
+- Highlights work in PDF and EPUB only. A PDF highlight can span up to 50 pages, and every page it covers must be
+  loaded while you select (scroll through them). Scanned pages are searchable after OCR but cannot be highlighted.
+- Password-protected PDFs can be read, but Shelf does not save the password, so their text is not indexed for
+  search.
+- DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
 - Files with identical content at different paths are imported as separate documents.
 - A moved or renamed file is recognized only when it stays inside your library folders and exactly one old entry
   matches it. Otherwise it appears as a new document, and the old entry (shown as missing) can be relinked.

@@ -1,7 +1,49 @@
 // Zoom-independent PDF highlight anchors: character offsets into the page text as built by the text
 // layer (see collectText), plus the quoted text and its context for fallback matching.
 import { collectText, findAll, fold, normalizeQuery, type TextMap } from '@/lib/textMatch'
-import type { PdfAnchor } from '@shared/types'
+import type { PdfAnchor, PdfAnchorPart } from '@shared/types'
+
+/** Most pages one highlight may span. */
+export const MAX_HIGHLIGHT_PAGES = 50
+
+/** A page's share of a highlight: its anchor on that page and the part of the highlight text it covers. */
+export interface AnchorPart {
+  page: number
+  anchor: PdfAnchor
+  text: string
+}
+
+/** Splits a highlight into its per-page parts; a single-page highlight is one part. */
+export function anchorParts(anchor: PdfAnchor, page: number, text: string): AnchorPart[] {
+  if (!anchor.parts || anchor.parts.length < 2) return [{ page, anchor, text }]
+  let at = 0
+  return anchor.parts.map(({ page: p, n, ...a }) => {
+    const part = { page: p, anchor: a, text: text.slice(at, at + n) }
+    at += n + 1
+    return part
+  })
+}
+
+/**
+ * Anchor for a selection that runs through the text layers of several pages (given in page order): the first page
+ * from the selection start to its end, whole pages in between, the last page up to the selection end. Pages without
+ * selectable text are left out. One page gives an ordinary anchor.
+ */
+export function anchorFromPages(layers: Array<{ page: number; layer: HTMLElement }>, range: Range): AnchorPart | null {
+  const parts: AnchorPart[] = []
+  layers.forEach(({ page, layer }, i) => {
+    const r = document.createRange()
+    if (i === 0) r.setStart(range.startContainer, range.startOffset)
+    else r.setStart(layer, 0)
+    if (i === layers.length - 1) r.setEnd(range.endContainer, range.endOffset)
+    else r.setEnd(layer, layer.childNodes.length)
+    const res = anchorFromSelection(layer, r)
+    if (res) parts.push({ page, ...res })
+  })
+  if (parts.length < 2) return parts[0] ?? null
+  const all: PdfAnchorPart[] = parts.map((p) => ({ page: p.page, ...p.anchor, n: p.text.length }))
+  return { page: parts[0].page, anchor: { ...parts[0].anchor, parts: all }, text: parts.map((p) => p.text).join(' ') }
+}
 
 const CONTEXT = 32
 const squash = (s: string): string => fold(s).replace(/\s+/g, ' ').trim()

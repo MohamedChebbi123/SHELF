@@ -140,7 +140,7 @@ trigger — code always deletes and re-inserts. A temp `fts5vocab` table (`temp.
 connection at search time for word forms and suggestions.
 
 ### `highlights` (m2)
-`id` · `document_id` CASCADE · `page` (PDF page or EPUB chapter, 1-based) · `location TEXT` (PDF: JSON anchor; EPUB:
+`id` · `document_id` CASCADE · `page` (PDF page or EPUB chapter, 1-based) · `location TEXT` (PDF: JSON anchor, with `parts` per page when it spans pages (0.8.0); EPUB:
 CFI range) · `text` · `color CHECK IN (yellow, blue, green, pink)` · `note DEFAULT ''` · `created_at`, `updated_at`.
 Indexes `(document_id, page)`, `(created_at)`.
 

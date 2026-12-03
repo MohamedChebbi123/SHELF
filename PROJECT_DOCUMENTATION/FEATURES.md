@@ -171,7 +171,8 @@ A2, A5, A8, A9, B2 and C3.
   plus quote and context (`pdfAnchors.ts`) → survive zoom and re-indexing. Per-document notes (free text).
 - **Highlights page** (`components/highlights/HighlightsView.tsx`): search, filter by document, color, date; edit
   notes; delete with undo; open at passage.
-- **🟡 Partial**: no highlights in DOCX/Markdown/TXT; a PDF highlight must stay within one page; OCR-only pages cannot be highlighted.
+- **🟡 Partial**: no highlights in DOCX/Markdown/TXT; OCR-only pages cannot be highlighted. Since 0.8.0 a PDF
+  highlight can span up to 50 pages (`PdfAnchor.parts`, one anchor per page).
 
 ### C9. Export highlights and notes — ✅ (0.4.0)
 - `highlights:export` writes Markdown (`services/exportNotes.ts` `highlightsToMarkdown`) following the Highlights
