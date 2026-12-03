@@ -132,6 +132,7 @@ export function resetSettings(): Settings {
   const current = getSettings()
   const next: Settings = { ...DEFAULT_SETTINGS, recentSearches: current.recentSearches, sidebarCollapsed: current.sidebarCollapsed, sidebarWidth: current.sidebarWidth }
   writeKey('settings', next)
+  applyLanguage(next)
   return next
 }
 
