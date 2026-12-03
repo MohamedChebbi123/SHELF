@@ -78,7 +78,23 @@ function prepareLanguages(language: string): string {
 
 /* ---------------------------------------------------------------- jobs */
 
-let current: { docId: number; worker: Worker; cancelled: boolean } | null = null
+/** What the OCR queue needs from its worker thread (a fake one in tests). */
+export interface OcrWorker {
+  on(event: 'message', listener: (m: OcrMessage) => void): unknown
+  on(event: 'error', listener: (e: Error) => void): unknown
+  on(event: 'exit', listener: (code: number) => void): unknown
+  postMessage(m: OcrStart): void
+  terminate(): Promise<number>
+}
+
+let createWorker = (): OcrWorker => new Worker(join(__dirname, 'ocr.js')) as unknown as OcrWorker
+
+/** Tests only: replaces the OCR worker thread (tesseract.js) with a fake. */
+export function setOcrWorkerFactory(factory: () => OcrWorker): void {
+  createWorker = factory
+}
+
+let current: { docId: number; worker: OcrWorker; cancelled: boolean } | null = null
 let shuttingDown = false
 const queue: number[] = []
 let emitTimer: NodeJS.Timeout | null = null
@@ -92,6 +108,7 @@ function emit(job: OcrJob | null, immediate = false): void {
   if (emitTimer) return
   emitTimer = setTimeout(() => {
     emitTimer = null
+    if (shuttingDown) return // the database may already be closed
     const latest = getOcrJob(job.documentId)
     if (latest) broadcast('ocr:progress', latest)
   }, 250)
@@ -166,7 +183,7 @@ async function pump(): Promise<void> {
     return pump()
   }
 
-  const worker = new Worker(join(__dirname, 'ocr.js'))
+  const worker = createWorker()
   const me = { docId, worker, cancelled: false }
   current = me
   emit(updateOcrJob(docId, { status: 'running', error: null }), true)
@@ -235,6 +252,8 @@ export function resumeOcrJobs(): void {
 export function shutdownOcr(): void {
   shuttingDown = true
   queue.length = 0
+  if (emitTimer) clearTimeout(emitTimer)
+  emitTimer = null
   if (current) {
     current.cancelled = true
     void current.worker.terminate()
