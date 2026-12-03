@@ -8,7 +8,8 @@ import { getDb } from '../db/database'
 import { notifyChanged, broadcast } from '../events'
 import { pdfjsDataDir, thumbPath } from '../paths'
 import { recentEvents, trace, writeReport } from '../diagnostics'
-import { createGuardedFs, FsTimeoutError, type FsBackend, type GuardedFs } from './fsGuard'
+import { createGuardedFs, FsTimeoutError, withTimeout, type FsBackend, type GuardedFs } from './fsGuard'
+import { fingerprintFileAsync } from './fingerprint'
 import { SUPPORTED_EXT } from './text'
 import { getDocuments, removeThumb } from './documents'
 import { getSettings } from './settings'
@@ -345,6 +346,10 @@ export interface ScannerOptions {
   timeoutMs?: number
   /** Idle workers are stopped after this long (default 30 s). */
   idleStopMs?: number
+  /** Delay between the end of indexing and the fingerprint backfill (default 10 s; null = never automatically). */
+  backfillDelayMs?: number | null
+  /** Documents per backfill batch (default 25). */
+  backfillBatch?: number
 }
 
 export class LibraryScanner {
@@ -360,6 +365,12 @@ export class LibraryScanner {
   private readonly timeoutMs: number
   private readonly idleStopMs: number
   private idleWaiters: (() => void)[] = []
+  private readonly backfillDelayMs: number | null
+  private readonly backfillBatch: number
+  private backfillTimer: NodeJS.Timeout | null = null
+  /** Bumped to stop a running backfill pass. */
+  private backfillGen = 0
+  private backfilling = false
 
   constructor(options: ScannerOptions = {}) {
     this.slots = Array.from({ length: options.workers ?? INDEX_WORKERS }, (_, i) => ({ n: i + 1, worker: null, pendingJob: null }))
@@ -367,6 +378,8 @@ export class LibraryScanner {
     this.stallMs = options.stallMs ?? STALL_MS
     this.timeoutMs = options.timeoutMs ?? INDEX_TIMEOUT_MS
     this.idleStopMs = options.idleStopMs ?? 30_000
+    this.backfillDelayMs = options.backfillDelayMs === undefined ? 10_000 : options.backfillDelayMs
+    this.backfillBatch = options.backfillBatch ?? 25
   }
 
   /** Resolves once scanning and indexing have finished (immediately when idle). */
@@ -412,6 +425,7 @@ export class LibraryScanner {
   }
 
   cancel(): void {
+    this.stopBackfill()
     if (!this.running) return
     this.cancelRequested = true
     this.queue = []
@@ -447,6 +461,7 @@ export class LibraryScanner {
   private async run(): Promise<void> {
     if (this.running) return
     this.running = true
+    this.stopBackfill() // scanning and indexing come first; the backfill resumes when they are done
     this.cancelRequested = false
     this.progress = emptyProgress()
     const seq = ++this.runSeq
@@ -497,7 +512,10 @@ export class LibraryScanner {
       this.stopWorkerSoon()
       // New work may have arrived while we were finishing.
       if (this.queue.length && !wasCancelled) void this.run()
-      else this.idleWaiters.splice(0).forEach((resolve) => resolve())
+      else {
+        if (!wasCancelled) this.scheduleBackfill()
+        this.idleWaiters.splice(0).forEach((resolve) => resolve())
+      }
     }
   }
 
@@ -893,7 +911,76 @@ export class LibraryScanner {
     this.stopTimer.unref?.()
   }
 
+  /* Fingerprint backfill: documents indexed before fingerprints existed (Shelf < 0.7) have none, and are not
+     re-indexed while unchanged, so moved-file detection would only have size and date to go on. When the scanner is
+     idle, a low-priority pass reads their fingerprints in small batches. It never changes index_status. */
+
+  private scheduleBackfill(): void {
+    if (this.backfillDelayMs === null) return
+    if (this.backfillTimer) clearTimeout(this.backfillTimer)
+    this.backfillTimer = setTimeout(() => {
+      this.backfillTimer = null
+      if (this.running) return // the run schedules it again when it ends
+      // A stopped pass may still be finishing its current file: try again shortly.
+      if (this.backfilling) this.scheduleBackfill()
+      else void this.backfillFingerprints()
+    }, this.backfillDelayMs)
+    this.backfillTimer.unref?.()
+  }
+
+  private stopBackfill(): void {
+    if (this.backfillTimer) clearTimeout(this.backfillTimer)
+    this.backfillTimer = null
+    this.backfillGen++
+  }
+
+  /** Runs one backfill pass now (unless scanning or another pass is running). Returns how many were stored. */
+  async backfillFingerprints(): Promise<number> {
+    if (this.running || this.backfilling) return 0
+    const gen = ++this.backfillGen
+    const live = (): boolean => gen === this.backfillGen && !this.running
+    this.backfilling = true
+    let stored = 0
+    try {
+      const db = getDb()
+      const next = db.prepare(
+        `SELECT id, path, size, modified_at FROM documents
+         WHERE fingerprint IS NULL AND index_status IN ('indexed', 'empty') AND missing = 0 AND id > ? ORDER BY id LIMIT ?`
+      )
+      const save = db.prepare('UPDATE documents SET fingerprint = ? WHERE id = ? AND fingerprint IS NULL AND modified_at = ? AND size = ?')
+      const fs = createGuardedFs(fsBackend, { timeoutMs: FS_OP_TIMEOUT_MS, probeMs: 3_000, onEvent: (e) => trace(`fingerprint fs ${e.kind}: ${e.op} ${e.path}`) })
+      let after = 0
+      while (live()) {
+        const rows = next.all(after, this.backfillBatch) as { id: number; path: string; size: number; modified_at: number }[]
+        if (!rows.length) break
+        for (const r of rows) {
+          after = r.id
+          if (!live()) break
+          try {
+            const st = await fs.stat(r.path)
+            // A blocked file-system thread pool: stop rather than add to it; the next idle period retries.
+            if (fs.mode === 'sync') return stored
+            // Changed since it was indexed: the next scan re-indexes it, and indexing stores the fingerprint.
+            if (!st.isFile() || st.size !== r.size || Math.floor(st.mtimeMs) !== r.modified_at) continue
+            const fp = await withTimeout(fingerprintFileAsync(r.path), FS_OP_TIMEOUT_MS, 'read', r.path)
+            if (fp && live()) stored += save.run(fp, r.id, r.modified_at, r.size).changes
+          } catch {
+            // Missing, unreadable or unresponsive: leave it; it is tried again in a later pass.
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50)) // yield between batches
+      }
+    } catch (e) {
+      trace(`fingerprint backfill failed: ${(e as Error).message}`)
+    } finally {
+      this.backfilling = false
+    }
+    if (stored) trace(`fingerprint backfill stored ${stored}`)
+    return stored
+  }
+
   shutdown(): void {
+    this.stopBackfill()
     this.cancelRequested = true
     for (const slot of this.slots) void slot.worker?.terminate()
   }
