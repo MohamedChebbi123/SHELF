@@ -27,6 +27,8 @@ import { takeLaunchDocuments } from '../openFiles'
 import * as sidecar from '../services/sidecar'
 import { writeMetadataToFile, writeMetadataToFiles } from '../services/fileMetadata'
 import { getLocale, plural, t as tx } from '../../../shared/i18n'
+import { grantPath, takeGrants } from '../pathGrants'
+import { PATH_GRANT_CHANNEL } from '../../../shared/ipc'
 
 const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
@@ -268,7 +270,10 @@ export function registerIpc(): void {
     for (const p of res.filePaths) last = lib.addFolder(p)
     return last
   })
-  handle('folders:add', z.tuple([absPath]), (_e, p) => lib.addFolder(p))
+  handle('folders:add', z.tuple([absPath]), (_e, p) => {
+    if (!takeGrants([p])) throw new Error(tx('Shelf can only add folders you choose or drag into its window.'))
+    return lib.addFolder(p)
+  })
   handle('folders:remove', z.tuple([id]), (_e, fid) => lib.removeFolder(fid))
   handle('folders:refresh', z.tuple([id]), (_e, fid) => lib.scanner.enqueueScan(fid))
   handle('folders:refreshAll', null, () => lib.scanner.enqueueAll())
@@ -391,7 +396,10 @@ export function registerIpc(): void {
     if (res.canceled) return []
     return lib.addFiles(res.filePaths)
   })
-  handle('docs:addFiles', z.tuple([z.array(absPath).max(500)]), (_e, paths) => lib.addFiles(paths))
+  handle('docs:addFiles', z.tuple([z.array(absPath).max(500)]), (_e, paths) => {
+    if (!takeGrants(paths)) throw new Error(tx('Shelf can only open files you choose or drag into its window.'))
+    return lib.addFiles(paths)
+  })
   handle('docs:pdfData', z.tuple([id]), (_e, d) => readPdfData(d))
   handle('docs:content', z.tuple([id]), (_e, d) => readContent(d))
   handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
@@ -413,6 +421,17 @@ export function registerIpc(): void {
     percent: z.number().min(0).max(1),
     location: z.string().max(2000).nullable().optional()
   })
+  // Paths of dropped files, registered by the preload before the renderer receives them (see pathGrants.ts).
+  ipcMain.on(PATH_GRANT_CHANNEL, (event, raw) => {
+    try {
+      verify(event)
+      if (typeof raw === 'string') grantPath(raw)
+    } catch (e) {
+      console.warn('[shelf] path grant rejected', e)
+    }
+    event.returnValue = true
+  })
+
   ipcMain.on('progress:save', (event, raw) => {
     try {
       verify(event)

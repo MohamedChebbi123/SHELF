@@ -532,6 +532,8 @@ export const frUi: Record<string, string> = {
   "Restore all": "Tout rétablir",
   "Restore": "Rétablir",
   "not found": "introuvable",
+  "Shelf can only add folders you choose or drag into its window.": "Shelf ne peut ajouter que les dossiers que vous choisissez ou faites glisser dans sa fenêtre.",
+  "Shelf can only open files you choose or drag into its window.": "Shelf ne peut ouvrir que les fichiers que vous choisissez ou faites glisser dans sa fenêtre.",
   "Publisher": "Éditeur",
   "{count} selected": "{count} sélectionné(s)",
   "Go to linked page": "Aller à la page liée",

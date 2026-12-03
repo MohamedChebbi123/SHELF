@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { EVENT_CHANNELS, INVOKE_CHANNELS, SEND_CHANNELS, type ShelfBridge } from '../../shared/ipc'
+import { EVENT_CHANNELS, INVOKE_CHANNELS, PATH_GRANT_CHANNEL, SEND_CHANNELS, type ShelfBridge } from '../../shared/ipc'
 
 const invokeSet = new Set<string>(INVOKE_CHANNELS)
 const sendSet = new Set<string>(SEND_CHANNELS)
@@ -22,7 +22,11 @@ const bridge: ShelfBridge = {
     return () => ipcRenderer.removeListener(channel, wrapped)
   },
   pathForFile(file: File) {
-    return webUtils.getPathForFile(file)
+    // Only files the user provided (a drop) have a path. Main accepts it in folders:add / docs:addFiles only after
+    // this registration, which page script cannot make for a path of its choosing.
+    const path = webUtils.getPathForFile(file)
+    if (path) ipcRenderer.sendSync(PATH_GRANT_CHANNEL, path)
+    return path
   },
   platform: process.platform
 }

@@ -179,6 +179,16 @@ const COMMANDS = {
     const r = await app.evaluate(fn)
     console.log('main ->', JSON.stringify(r)?.slice(0, 2000))
   },
+  async grant(p) {
+    // folders:add / docs:addFiles accept only paths the user dropped (electron/main/pathGrants.ts). Register one the
+    // way the preload does for a drop, from the page's own origin.
+    const r = await app.evaluate(({ ipcMain }, [url, path]) => {
+      const event = { senderFrame: { url }, returnValue: undefined }
+      ipcMain.emit('paths:grant', event, path)
+      return event.returnValue
+    }, [page.url(), p])
+    console.log('grant', p, '->', r)
+  },
   async invoke(arg) {
     const [channel, ...rest] = arg.split(' ')
     const args = rest.length ? JSON.parse(rest.join(' ')) : []

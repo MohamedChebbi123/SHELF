@@ -596,6 +596,8 @@ export const de: Record<string, string> = {
   "Restore all": "Alle wiederherstellen",
   "Restore": "Wiederherstellen",
   "not found": "nicht gefunden",
+  "Shelf can only add folders you choose or drag into its window.": "Shelf kann nur Ordner hinzufügen, die du auswählst oder in sein Fenster ziehst.",
+  "Shelf can only open files you choose or drag into its window.": "Shelf kann nur Dateien öffnen, die du auswählst oder in sein Fenster ziehst.",
   "Publisher": "Verlag",
   "{count} selected": "{count} ausgewählt",
   "Go to linked page": "Zur verlinkten Seite",

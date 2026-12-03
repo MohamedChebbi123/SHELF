@@ -201,6 +201,12 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'search:query', 'search:rebuild'
 ]
 export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
+
+/**
+ * Preload â†’ main only: registers the path of a file the user dropped (see electron/main/pathGrants.ts). Deliberately
+ * not in the lists above, so the renderer cannot send it.
+ */
+export const PATH_GRANT_CHANNEL = 'paths:grant'
 export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress', 'app:openDocuments']
 
 export interface ShelfBridge {
