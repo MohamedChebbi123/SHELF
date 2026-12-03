@@ -236,10 +236,33 @@ export interface DocumentMetadata {
   title: string | null
   author: string | null
   publisher: string | null
+  /** Publication year (or date) as written by the user or the file, e.g. "1862". */
+  year: string | null
   language: string | null
+  description: string | null
 }
 
-export const METADATA_FIELDS = ['title', 'author', 'publisher', 'language'] as const
+export const METADATA_FIELDS = ['title', 'author', 'publisher', 'year', 'language', 'description'] as const
+
+/**
+ * Fields Shelf can write into each file format when the user asks (Details → Write to file). They are also the
+ * fields the indexer reads from that format, so a written value becomes the file's own value.
+ */
+export const FILE_WRITABLE_FIELDS: Partial<Record<DocType, readonly (typeof METADATA_FIELDS)[number][]>> = {
+  epub: ['title', 'author', 'publisher', 'year', 'language', 'description'],
+  pdf: ['title', 'author', 'description'],
+  docx: ['title', 'author', 'language', 'description']
+}
+
+/** Longest value accepted per field. */
+export const METADATA_MAX: Record<(typeof METADATA_FIELDS)[number], number> = {
+  title: 500,
+  author: 500,
+  publisher: 500,
+  year: 32,
+  language: 64,
+  description: 5000
+}
 
 export interface DocumentDetails {
   document: DocumentRecord
@@ -281,6 +304,8 @@ export interface SearchResponse {
   hits: SearchHit[]
   tookMs: number
   error?: string
+  /** When nothing was found: the query with misspelled words replaced by close words from the library. */
+  suggestion?: string
 }
 
 export type ScanPhase = 'idle' | 'scanning' | 'indexing' | 'cancelling'

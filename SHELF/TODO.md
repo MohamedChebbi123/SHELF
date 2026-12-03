@@ -12,6 +12,11 @@ Open items:
   stuck at "Indexing …" and neither watchdog firing. Not reproduced since the diagnostics were added (12 + further
   runs). If it happens again, `logs/diagnostics.log` and the driver's `scanner diagnostics` output show the scanner
   state and the worker/job event trail — that is what is needed to find the cause.
+  Seen again on 2026-12-03 (0.6.0 testing), on the first fresh index after a build, 1 of 8 runs: the trail
+  ends at "job 1 posted to worker 1" for `corrupted.pdf` (a non-PDF file), the worker stays alive and keeps
+  sending heartbeats (`msSinceProgress` < 1 s), but no result arrives for 2 minutes, so neither watchdog fires.
+  Suspect: pdf.js never settling on that input in a cold worker. A per-job deadline (independent of heartbeats)
+  would turn it into a failed document instead of a stalled queue.
 - [ ] No linter is configured (TypeScript strict mode and the unit tests are the static checks).
 - [ ] Code-sign the installer before wide distribution (SmartScreen).
 - [ ] PDF link annotations are not rendered (links in PDFs are not clickable).

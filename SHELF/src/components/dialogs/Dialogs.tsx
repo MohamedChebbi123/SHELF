@@ -123,7 +123,7 @@ function ConfirmDialog() {
         </>
       }
     >
-      <p className="text-[13px] leading-relaxed text-muted">{req?.message}</p>
+      <p className="whitespace-pre-line text-[13px] leading-relaxed text-muted">{req?.message}</p>
     </Dialog>
   )
 }

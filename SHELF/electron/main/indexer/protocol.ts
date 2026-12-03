@@ -19,6 +19,9 @@ export type IndexResult =
       author?: string | null
       language?: string | null
       publisher?: string | null
+      /** Publication year ("1862") and description/subject, when the file has them. */
+      year?: string | null
+      description?: string | null
       thumb: boolean
       truncated: boolean
     }

@@ -6,6 +6,7 @@ import { parentPort } from 'node:worker_threads'
 import JSZip from 'jszip'
 import { DOMParser } from '@xmldom/xmldom'
 import type { IndexJob, IndexResult } from './protocol'
+import { descriptionFrom, yearFrom } from './meta'
 
 const MAX_CHARS = 6_000_000
 const BLOCK = new Set(['p', 'div', 'br', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'section', 'article', 'dd', 'dt', 'td', 'th'])
@@ -14,13 +15,13 @@ const FONT_OBFUSCATION = /idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc#RC
 
 export class EpubError extends Error {}
 
-function parseXml(xml: string, mime = 'application/xml'): Document {
+export function parseXml(xml: string, mime = 'application/xml'): Document {
   const silent = { warning: () => undefined, error: () => undefined, fatalError: () => undefined }
   return new DOMParser({ errorHandler: silent }).parseFromString(xml, mime) as unknown as Document
 }
 
 /** Elements by local name, ignoring namespace prefixes (dc:title, opf:meta …). */
-function byLocal(root: Document | Element, name: string): Element[] {
+export function byLocal(root: Document | Element, name: string): Element[] {
   const all = root.getElementsByTagName('*')
   const out: Element[] = []
   for (let i = 0; i < all.length; i++) {
@@ -104,6 +105,8 @@ export async function indexEpub(job: IndexJob): Promise<IndexResult> {
     : null
   const language = textOf(metaEl ? byLocal(metaEl, 'language')[0] : undefined)
   const publisher = textOf(metaEl ? byLocal(metaEl, 'publisher')[0] : undefined)
+  const year = yearFrom(metaEl ? byLocal(metaEl, 'date')[0]?.textContent : undefined)
+  const description = descriptionFrom(metaEl ? byLocal(metaEl, 'description')[0]?.textContent : undefined)
 
   const manifest = new Map<string, { href: string; type: string; props: string }>()
   for (const item of byLocal(opf, 'item')) {
@@ -149,7 +152,7 @@ export async function indexEpub(job: IndexJob): Promise<IndexResult> {
     if (f) thumb = await renderCover(await f.async('nodebuffer'), job.thumbPath).catch(() => false)
   }
 
-  return { id: job.id, ok: true, pages, pageCount: spine.length, title, author, language, publisher, thumb, truncated }
+  return { id: job.id, ok: true, pages, pageCount: spine.length, title, author, language, publisher, year, description, thumb, truncated }
 }
 
 async function renderCover(image: Buffer, out: string): Promise<boolean> {

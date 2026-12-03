@@ -226,5 +226,11 @@ export const MIGRATIONS: string[] = [
   /* 4 — per-folder opt-in: keep tags, favorites, edited metadata and notes in a ".shelf.json" file in each
      directory, next to the documents, so they travel with the files. */ `
   ALTER TABLE folders ADD COLUMN sidecar INTEGER NOT NULL DEFAULT 0;
+  `,
+  /* 5 — year and description: read from the file (PDF, EPUB, Word) and editable in Shelf, like the other fields. */ `
+  ALTER TABLE documents ADD COLUMN year TEXT;
+  ALTER TABLE documents ADD COLUMN description TEXT;
+  ALTER TABLE documents ADD COLUMN user_year TEXT;
+  ALTER TABLE documents ADD COLUMN user_description TEXT;
   `
 ]

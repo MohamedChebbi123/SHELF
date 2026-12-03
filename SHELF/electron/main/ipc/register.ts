@@ -6,6 +6,7 @@ import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
 import type { AppInfo, StorageStats } from '../../../shared/types'
+import { METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
 import { dbPath, getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { thumbsDir } from '../paths'
@@ -24,6 +25,7 @@ import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments } from '../openFiles'
 import * as sidecar from '../services/sidecar'
+import { writeMetadataToFile } from '../services/fileMetadata'
 import { getLocale, plural, t as tx } from '../../../shared/i18n'
 
 const id = z.number().int().positive()
@@ -296,12 +298,7 @@ export function registerIpc(): void {
     z.tuple([
       id,
       z
-        .object({
-          title: z.string().max(500).nullable(),
-          author: z.string().max(500).nullable(),
-          publisher: z.string().max(500).nullable(),
-          language: z.string().max(64).nullable()
-        })
+        .object(Object.fromEntries(METADATA_FIELDS.map((f) => [f, z.string().max(METADATA_MAX[f] * 2).nullable()])))
         .partial()
         .strict()
     ]),
@@ -312,6 +309,13 @@ export function registerIpc(): void {
       return docs.getDetails(d)
     }
   )
+  handle('docs:writeMetadataToFile', z.tuple([id]), async (_e, d) => {
+    await writeMetadataToFile(d)
+    sidecar.markDocsDirty([d])
+    lib.requestReindex([d]) // read the file again: size, date and the values now in it
+    notifyChanged(['documents'], true)
+    return docs.getDetails(d)
+  })
   handle('docs:remove', z.tuple([ids]), (_e, list) => {
     docs.removeDocuments(list)
     notifyChanged(['documents', 'folders', 'tags', 'collections'], true)

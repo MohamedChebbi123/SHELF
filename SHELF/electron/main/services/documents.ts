@@ -12,6 +12,7 @@ import type {
   ReadingProgress,
   SortKey
 } from '../../../shared/types'
+import { METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 interface DocRow {
@@ -227,12 +228,15 @@ export function getDetails(id: number): DocumentDetails {
     .prepare('SELECT source, COUNT(*) AS n FROM doc_pages WHERE doc_id = ? GROUP BY source')
     .all(id) as { source: string; n: number }[]
   const meta = db
-    .prepare('SELECT title, author, publisher, language, user_title, user_author, user_publisher, user_language FROM documents WHERE id = ?')
+    .prepare(
+      `SELECT title, author, publisher, year, language, description,
+              user_title, user_author, user_publisher, user_year, user_language, user_description FROM documents WHERE id = ?`
+    )
     .get(id) as Record<string, string | null>
   return {
     document,
-    fileMetadata: { title: meta.title, author: meta.author, publisher: meta.publisher, language: meta.language },
-    userMetadata: { title: meta.user_title, author: meta.user_author, publisher: meta.user_publisher, language: meta.user_language },
+    fileMetadata: Object.fromEntries(METADATA_FIELDS.map((f) => [f, meta[f]])) as unknown as DocumentMetadata,
+    userMetadata: Object.fromEntries(METADATA_FIELDS.map((f) => [f, meta[`user_${f}`]])) as unknown as DocumentMetadata,
     tags,
     collections,
     progress: getProgress(id),
@@ -243,11 +247,20 @@ export function getDetails(id: number): DocumentDetails {
   }
 }
 
-const USER_COLUMN: Record<keyof DocumentMetadata, string> = {
-  title: 'user_title',
-  author: 'user_author',
-  publisher: 'user_publisher',
-  language: 'user_language'
+/** Cleans a metadata value: one line (the description keeps its paragraphs), trimmed, bounded. Null when blank. */
+export function cleanMetadataValue(field: keyof DocumentMetadata, value: string | null | undefined): string | null {
+  if (!value) return null
+  const v =
+    field === 'description'
+      ? value
+          .replace(/\r\n?/g, '\n')
+          .split('\n')
+          .map((l) => l.replace(/[ \t\f\v]+/g, ' ').trim())
+          .join('\n')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+      : value.replace(/\s+/g, ' ').trim()
+  return v ? v.slice(0, METADATA_MAX[field]) : null
 }
 
 /**
@@ -258,11 +271,10 @@ export function setMetadata(id: number, patch: Partial<DocumentMetadata>): void 
   getDocument(id) // throws when the document does not exist
   const sets: string[] = []
   const params: (string | null)[] = []
-  for (const [key, column] of Object.entries(USER_COLUMN) as [keyof DocumentMetadata, string][]) {
+  for (const key of METADATA_FIELDS) {
     if (!(key in patch)) continue
-    const v = patch[key]?.replace(/\s+/g, ' ').trim()
-    sets.push(`${column} = ?`)
-    params.push(v ? v : null)
+    sets.push(`user_${key} = ?`)
+    params.push(cleanMetadataValue(key, patch[key]))
   }
   if (!sets.length) return
   getDb().prepare(`UPDATE documents SET ${sets.join(', ')} WHERE id = ?`).run(...params, id)

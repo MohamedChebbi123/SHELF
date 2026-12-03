@@ -2,6 +2,8 @@
 import { getDb } from '../db/database'
 import { getDocuments, likeEscape } from './documents'
 import type { DocumentRecord, SearchHit, SearchQuery, SearchResponse } from '../../../shared/types'
+import type Database from 'better-sqlite3'
+import { allowedTypos, editDistance, normalizeWord, sameWordForm, stemPrefix, stripElision } from './wordForms'
 
 interface Term {
   text: string
@@ -18,7 +20,8 @@ export function parseTerms(q: string): Term[] {
     const cleaned = raw.replace(/["*^():{}[\]]/g, ' ').replace(/\s+/g, ' ').trim()
     if (!cleaned) continue
     if (!m[1] && /^(AND|OR|NOT|NEAR)$/i.test(cleaned)) continue
-    terms.push({ text: cleaned, phrase: Boolean(m[1]) })
+    // "l'école" searches for "école": the article is not part of the word (the index splits at the apostrophe).
+    terms.push({ text: m[1] ? cleaned : stripElision(cleaned), phrase: Boolean(m[1]) })
   }
   return terms
 }
@@ -38,12 +41,81 @@ export function arabicVariants(word: string): string[] {
   return [...new Set([stem, ...ARABIC_PREFIXES.map((p) => p + stem)])]
 }
 
-export function ftsTerm(t: Term, prefix: boolean): string {
+/**
+ * The FTS expression for one term. `forms` are other forms of the word found in the index (plural, feminine…,
+ * see wordVariants); they are matched exactly, next to the word itself.
+ */
+export function ftsTerm(t: Term, prefix: boolean, forms: string[] = []): string {
   const q = (s: string): string => `"${s.replace(/"/g, '""')}"`
   const variants = t.phrase ? [] : arabicVariants(t.text)
   if (variants.length) return `(${variants.map((v) => `${q(v)}*`).join(' OR ')})`
   const quoted = q(t.text)
-  return prefix && !t.phrase && t.text.length >= 2 ? `${quoted}*` : quoted
+  const self = prefix && !t.phrase && t.text.length >= 2 ? `${quoted}*` : quoted
+  return forms.length ? `(${[self, ...forms.map(q)].join(' OR ')})` : self
+}
+
+/* ---------- Word forms and spelling suggestions, from the words the index contains ---------- */
+
+const vocabReady = new WeakSet<Database.Database>()
+
+/** The index's own word list (fts5vocab), created per connection in the temp schema: nothing is stored. */
+function vocab(db: Database.Database): Database.Database {
+  if (!vocabReady.has(db)) {
+    db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS temp.fts_vocab USING fts5vocab(main, 'fts_pages', 'row')")
+    vocabReady.add(db)
+  }
+  return db
+}
+
+/** A plain single word the index stores as one token (letters and digits only, any script). */
+const singleWord = (t: Term): string | null => {
+  if (t.phrase) return null
+  const w = normalizeWord(t.text)
+  return /^[\p{L}\p{N}]+$/u.test(w) ? w : null
+}
+
+/** Words starting with `prefix`, most frequent first (bounded). */
+function wordsStartingWith(db: Database.Database, prefix: string, max: number): { term: string; doc: number }[] {
+  // Every word starting with "abc" sorts between "abc" and the prefix with its last character incremented.
+  const end = prefix.slice(0, -1) + String.fromCodePoint(prefix.codePointAt(prefix.length - 1)! + 1)
+  return vocab(db)
+    .prepare('SELECT term, doc FROM temp.fts_vocab WHERE term >= ? AND term < ? LIMIT ?')
+    .all(prefix, end, max) as { term: string; doc: number }[]
+}
+
+/**
+ * Other forms of a query word that occur in the library: plurals and feminine forms in English and French
+ * ("cheval" → "chevaux", "city" → "cities", "grand" → "grandes"). Empty for phrases and words without forms.
+ */
+export function wordVariants(db: Database.Database, t: Term): string[] {
+  const w = singleWord(t)
+  if (!w || w.length < 4 || !/^[a-z]+$/.test(w)) return []
+  const prefix = stemPrefix(w)
+  if (prefix.length < 3) return []
+  return wordsStartingWith(db, prefix, 5000)
+    .filter((r) => r.term !== w && sameWordForm(w, r.term))
+    .sort((a, b) => b.doc - a.doc)
+    .slice(0, 24)
+    .map((r) => r.term)
+}
+
+/**
+ * A word from the library close in spelling to `t` ("chevak" → "cheval"), for terms the index does not contain.
+ * Only words with the same first letter are considered. Null when the word exists or nothing is close enough.
+ */
+export function spellingSuggestion(db: Database.Database, t: Term, prefix: boolean): string | null {
+  const w = singleWord(t)
+  const max = w ? allowedTypos(w) : 0
+  if (!w || !max) return null
+  const near = wordsStartingWith(db, w, 1)
+  if (near.length && (prefix || near[0].term === w)) return null // the word (or, typed so far, a longer one) exists
+  let best: { term: string; dist: number; doc: number } | null = null
+  for (const r of wordsStartingWith(db, String.fromCodePoint(w.codePointAt(0)!), 200_000)) {
+    const dist = editDistance(w, r.term, max)
+    if (dist > max) continue
+    if (!best || dist < best.dist || (dist === best.dist && r.doc > best.doc)) best = { term: r.term, dist, doc: r.doc }
+  }
+  return best?.term ?? null
 }
 
 interface PageHit {
@@ -91,9 +163,10 @@ export function search(query: SearchQuery): SearchResponse {
      WHERE fts_pages MATCH ? ORDER BY score LIMIT 3000`
   )
   let error: string | undefined
+  let exprs: string[] = []
   try {
-    const expr = terms.map((t, i) => ftsTerm(t, i === terms.length - 1)).join(' ')
-    collect(pageQuery.all(expr) as PageHit[])
+    exprs = terms.map((t, i) => ftsTerm(t, i === terms.length - 1, wordVariants(db, t)))
+    collect(pageQuery.all(exprs.join(' AND ')) as PageHit[]) // explicit AND: FTS5 refuses "(a OR b) c"
 
     // 3. Terms spread across different pages of the same document.
     if (terms.length > 1 && byDoc.size < limit) {
@@ -101,8 +174,8 @@ export function search(query: SearchQuery): SearchResponse {
         `SELECT DISTINCT p.doc_id FROM fts_pages JOIN doc_pages p ON p.id = fts_pages.rowid WHERE fts_pages MATCH ? LIMIT 20000`
       )
       let docSet: number[] = []
-      for (const [i, t] of terms.entries()) {
-        const found = (termDocs.all(ftsTerm(t, i === terms.length - 1)) as { doc_id: number }[]).map((r) => r.doc_id)
+      for (const i of terms.keys()) {
+        const found = (termDocs.all(exprs[i]) as { doc_id: number }[]).map((r) => r.doc_id)
         if (i === 0) docSet = found
         else {
           const lookup = new Set<number>(found)
@@ -117,7 +190,7 @@ export function search(query: SearchQuery): SearchResponse {
       )
       for (const id of docSet) {
         if (byDoc.has(id)) continue
-        const row = firstTerm.get(ftsTerm(terms[0], terms.length === 1), id) as PageHit | undefined
+        const row = firstTerm.get(exprs[0], id) as PageHit | undefined
         if (row) byDoc.set(id, { page: row.page, snip: row.snip, score: row.score, count: 1, ocr: row.source === 'ocr' })
         if (byDoc.size > limit * 3) break
       }
@@ -159,5 +232,16 @@ export function search(query: SearchQuery): SearchResponse {
     if (sa !== sb) return sa - sb // bm25: lower is better
     return a.document.name.localeCompare(b.document.name)
   })
-  return { hits: hits.slice(0, limit), tookMs: Math.round(performance.now() - t0), error }
+  // 5. Nothing found: suggest the query with misspelled words replaced by close words from the library.
+  let suggestion: string | undefined
+  if (!hits.length && !error) {
+    let changed = false
+    const words = terms.map((t, i) => {
+      const s = spellingSuggestion(db, t, i === terms.length - 1)
+      if (s) changed = true
+      return s ?? (t.phrase ? `"${t.text}"` : t.text)
+    })
+    if (changed) suggestion = words.join(' ')
+  }
+  return { hits: hits.slice(0, limit), tookMs: Math.round(performance.now() - t0), error, suggestion }
 }

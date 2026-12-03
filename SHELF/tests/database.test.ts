@@ -7,7 +7,9 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { migrate } from '../electron/main/db/database'
 import { MIGRATIONS } from '../electron/main/db/migrations'
-import { ftsTerm, parseTerms } from '../electron/main/services/search'
+import { ftsTerm, parseTerms, spellingSuggestion, wordVariants } from '../electron/main/services/search'
+import { descriptionFrom, docxCoreProperties, yearFrom } from '../electron/main/indexer/meta'
+import { editDistance, sameWordForm, stemEn, stemFr, stripElision } from '../electron/main/services/wordForms'
 
 function integrity(db: Database.Database): void {
   assert.equal(db.pragma('integrity_check', { simple: true }), 'ok')
@@ -103,7 +105,7 @@ function searchDb(pages: string[]): Database.Database {
 const matchCount = (db: Database.Database, q: string): number => {
   const terms = parseTerms(q)
   if (!terms.length) return 0 // search() returns early for queries without terms
-  const expr = terms.map((t, i) => ftsTerm(t, i === terms.length - 1)).join(' ')
+  const expr = terms.map((t, i) => ftsTerm(t, i === terms.length - 1, wordVariants(db, t))).join(' AND ')
   return db.prepare('SELECT COUNT(*) FROM fts_pages WHERE fts_pages MATCH ?').pluck().get(expr) as number
 }
 
@@ -130,7 +132,79 @@ test('Arabic search matches words with attached article and prepositions', () =>
   assert.equal(matchCount(db, 'المكتبة'), 1)
   assert.equal(matchCount(db, 'سيارة'), 1, 'سيارة finds بالسيارة')
   assert.equal(matchCount(db, 'كتاب'), 1, 'prefix matching finds suffixed forms (كتابه)')
+  assert.equal(matchCount(db, 'مكتبة صباح'), 1, 'several Arabic words')
   assert.equal(matchCount(db, 'قطار'), 0)
+})
+
+test('light stemmers reduce English and French inflections only', () => {
+  for (const [a, b] of [['cities', 'city'], ['classes', 'class'], ['boxes', 'box'], ['houses', 'house'], ['books', 'book']]) assert.equal(stemEn(a), stemEn(b), `${a} ~ ${b}`)
+  for (const [a, b] of [['chevaux', 'cheval'], ['bateaux', 'bateau'], ['grandes', 'grand'], ['heureuse', 'heureux'], ['active', 'actif'], ['bonnes', 'bon'], ['livres', 'livre'], ['ecoles', 'ecole']])
+    assert.ok(sameWordForm(a, b), `${a} ~ ${b}`)
+  for (const [a, b] of [['nation', 'national'], ['chevalier', 'cheval'], ['grandeur', 'grand']]) assert.ok(!sameWordForm(a, b), `${a} !~ ${b}`)
+  assert.equal(stemFr('mer'), 'mer', 'short words are left alone')
+  assert.equal(stripElision("l'école"), 'école')
+  assert.equal(stripElision('jusqu’ici'), 'ici')
+  assert.equal(stripElision("aujourd'hui"), "aujourd'hui")
+  assert.equal(editDistance('chevak', 'cheval', 1), 1)
+  assert.equal(editDistance('chveal', 'cheval', 1), 1, 'swapped letters count once')
+  assert.equal(editDistance('abcdef', 'uvwxyz', 2), 3)
+})
+
+test('search finds plural, feminine and elided forms, but not inside quotes', () => {
+  const db = searchDb(['Les chevaux galopent', 'La grande école de la ville', 'Two cities by the river', 'Un chevalier passe'])
+  assert.equal(matchCount(db, 'cheval'), 2, 'chevaux (word form) and chevalier (the last word is also a prefix)')
+  assert.equal(matchCount(db, 'cheval galopent'), 1, 'only the last word is a prefix: cheval finds chevaux, not chevalier')
+  assert.equal(matchCount(db, 'grand ecoles'), 1, 'grand → grande, ecoles → école')
+  assert.equal(matchCount(db, "l'école"), 1)
+  assert.equal(matchCount(db, 'city'), 1)
+  assert.equal(matchCount(db, '"cheval"'), 0, 'quotes search the exact word')
+})
+
+test('spelling suggestions come from words in the library', () => {
+  const db = searchDb(['Les chevaux galopent dans la prairie', 'Documentation technique'])
+  const [term] = parseTerms('prarie')
+  assert.equal(spellingSuggestion(db, term, false), 'prairie')
+  assert.equal(spellingSuggestion(db, parseTerms('documentaiton')[0], true), 'documentation')
+  assert.equal(spellingSuggestion(db, parseTerms('prairie')[0], false), null, 'existing words need no suggestion')
+  assert.equal(spellingSuggestion(db, parseTerms('docu')[0], true), null, 'a word still being typed is not corrected')
+  assert.equal(spellingSuggestion(db, parseTerms('xyzzyq')[0], false), null)
+})
+
+test('year and description are read from file metadata', () => {
+  assert.equal(yearFrom('1862'), '1862')
+  assert.equal(yearFrom('2005-06-01T00:00:00Z'), '2005')
+  assert.equal(yearFrom('D:20210512093000Z'), '2021')
+  assert.equal(yearFrom('June 1999'), '1999')
+  assert.equal(yearFrom('12345678'), null)
+  assert.equal(yearFrom('no date'), null)
+  assert.equal(yearFrom(undefined), null)
+  assert.equal(descriptionFrom('<p>A <b>great</b> novel &amp; more.</p><p>Second&#160;part</p>'), 'A great novel & more.\nSecond part')
+  assert.equal(descriptionFrom('<script>x()</script>  '), null)
+  assert.equal(descriptionFrom('x'.repeat(9000))!.length, 5000)
+})
+
+test('Word core properties are read with any namespace prefix; placeholders are ignored', () => {
+  const core = (body: string): string =>
+    `<?xml version="1.0"?><cp:coreProperties xmlns:cp="x" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="y">${body}</cp:coreProperties>`
+  assert.deepEqual(
+    docxCoreProperties(core('<dc:title>Rapport annuel</dc:title><dc:creator>Capitainerie</dc:creator><dc:language>fr</dc:language><dc:description>Résumé &amp; notes</dc:description>')),
+    { title: 'Rapport annuel', author: 'Capitainerie', language: 'fr', description: 'Résumé & notes' }
+  )
+  assert.deepEqual(docxCoreProperties(core('<dc:creator>Administrator</dc:creator><dc:title>Document1</dc:title><dc:subject>Sujet</dc:subject>')), {
+    title: null,
+    author: null,
+    language: null,
+    description: 'Sujet'
+  })
+  assert.equal(docxCoreProperties('<coreProperties><creator>Ada</creator></coreProperties>').author, 'Ada', 'no prefix')
+})
+
+test('edited metadata values are cleaned', async () => {
+  const { cleanMetadataValue } = await import('../electron/main/services/documents')
+  assert.equal(cleanMetadataValue('title', '  Les   Misérables \n'), 'Les Misérables')
+  assert.equal(cleanMetadataValue('description', 'First  line\r\n\r\n\r\n\r\nSecond   para  '), 'First line\n\nSecond para')
+  assert.equal(cleanMetadataValue('year', '   '), null)
+  assert.equal(cleanMetadataValue('year', '1'.repeat(100))!.length, 32)
 })
 
 test('metadata edited in Shelf wins over the file values and survives re-indexing', async () => {

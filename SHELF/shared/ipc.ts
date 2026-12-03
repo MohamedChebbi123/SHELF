@@ -78,6 +78,8 @@ export interface InvokeMap {
   'docs:details': (id: number) => DocumentDetails
   'docs:favorite': (ids: number[], value: boolean) => void
   'docs:setMetadata': (id: number, patch: Partial<DocumentMetadata>) => DocumentDetails
+  /** Writes the document's edited metadata into the file itself (EPUB, PDF, Word). */
+  'docs:writeMetadataToFile': (id: number) => DocumentDetails
   'docs:remove': (ids: number[]) => void
   'docs:reindex': (ids: number[]) => void
   'docs:reindexAll': () => void
@@ -172,7 +174,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
   'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:setSidecar',
   'scan:cancel', 'scan:status',
-  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
+  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
   'docs:pdfData', 'docs:content', 'docs:epubData',
   'progress:get', 'progress:clearAll', 'history:clearRecent',

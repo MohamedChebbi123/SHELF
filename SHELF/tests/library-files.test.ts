@@ -81,7 +81,7 @@ test('tag file: written from the database, imported only into documents without 
       format: 'shelf-sidecar',
       version: 1,
       documents: {
-        'A.PDF': { tags: ['From file'], favorite: true, author: 'Ada' },
+        'A.PDF': { tags: ['From file'], favorite: true, author: 'Ada', year: '1843', description: 'Notes on\nthe engine' },
         'b.pdf': { tags: ['Ignored'] },
         'other.pdf': { tags: ['Keep me'] }
       }
@@ -98,10 +98,14 @@ test('tag file: written from the database, imported only into documents without 
   assert.deepEqual(tagsOf(b), ['Mine'])
   assert.equal(getDb().prepare('SELECT favorite FROM documents WHERE id = ?').pluck().get(a), 1)
   assert.equal(getDb().prepare('SELECT user_author FROM documents WHERE id = ?').pluck().get(a), 'Ada')
+  assert.deepEqual(getDb().prepare('SELECT user_year, user_description FROM documents WHERE id = ?').get(a), {
+    user_year: '1843',
+    user_description: 'Notes on\nthe engine'
+  })
 
   const root = JSON.parse(readFileSync(join(lib, SIDECAR_NAME), 'utf8'))
   assert.equal(root.format, 'shelf-sidecar')
-  assert.deepEqual(root.documents['a.pdf'], { tags: ['From file'], favorite: true, author: 'Ada' })
+  assert.deepEqual(root.documents['a.pdf'], { tags: ['From file'], favorite: true, author: 'Ada', year: '1843', description: 'Notes on\nthe engine' })
   assert.deepEqual(root.documents['b.pdf'], { tags: ['Mine'] })
   assert.deepEqual(root.documents['other.pdf'], { tags: ['Keep me'] }, 'entries for files Shelf does not know are kept')
   assert.ok(!existsSync(join(lib, 'sub', SIDECAR_NAME)), 'no empty tag file is created')

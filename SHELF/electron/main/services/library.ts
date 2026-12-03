@@ -645,7 +645,7 @@ class LibraryScanner {
       })
       db.prepare(
         `UPDATE documents SET index_status = ?, index_error = ?, page_count = COALESCE(?, page_count), title = ?,
-           author = ?, language = ?, publisher = ?,
+           author = ?, language = ?, publisher = ?, year = ?, description = ?,
            text_length = ?, indexed_mtime = modified_at, thumb = CASE WHEN ? THEN ? ELSE thumb END WHERE id = ?`
       ).run(
         len > 0 ? 'indexed' : 'empty',
@@ -661,6 +661,8 @@ class LibraryScanner {
         r.author ?? null,
         r.language ?? null,
         r.publisher ?? null,
+        r.year ?? null,
+        r.description ?? null,
         len,
         r.thumb ? 1 : 0,
         Date.now(),

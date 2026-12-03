@@ -63,6 +63,7 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
   const restoreActive = useRef<number | null>(last?.active ?? null)
   const [hits, setHits] = useState<SearchHit[]>([])
   const [took, setTook] = useState<number | null>(null)
+  const [suggestion, setSuggestion] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -72,6 +73,7 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
     if (!query) {
       setHits([])
       setTook(null)
+      setSuggestion(null)
       return
     }
     let alive = true
@@ -82,6 +84,7 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
         if (!alive) return
         setHits(res.hits)
         setTook(res.tookMs)
+        setSuggestion(res.suggestion ?? null)
         // First results after reopening: select the result that was opened last time.
         setActive(restoreActive.current !== null ? Math.min(restoreActive.current, Math.max(0, res.hits.length - 1)) : 0)
         restoreActive.current = null
@@ -227,13 +230,29 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
             )}
             <p className={cn('px-1 text-[12.5px] leading-relaxed text-subtle', recent.length > 0 && 'mt-4')}>
               {tx('Search looks inside PDFs, Word, text and Markdown files — not just file names. Use quotes for an exact phrase, e.g.')}{' '}
-              <span className="text-muted">{tx('"container networking"')}</span>. {tx('Accents and capitalization are ignored.')}
+              <span className="text-muted">{tx('"container networking"')}</span>. {tx('Accents and capitalization are ignored.')}{' '}
+              {tx('Plural and feminine forms are found too (cheval finds chevaux), except inside quotes.')}
             </p>
           </div>
         ) : hits.length === 0 && !busy ? (
           <div className="flex flex-col items-center py-14 text-center">
             <FileSearch size={22} className="text-subtle" />
             <p className="mt-3 text-[13px] text-fg">{tx('No documents found for “{query}”', { query: q.trim() })}</p>
+            {suggestion && (
+              <p className="mt-2 text-[13px] text-muted">
+                {tx('Did you mean {query}?')
+                  .split(/(\{query\})/)
+                  .map((part, i) =>
+                    part === '{query}' ? (
+                      <button key={i} onClick={() => setQ(suggestion)} className="font-medium text-accent underline-offset-2 hover:underline">
+                        {suggestion}
+                      </button>
+                    ) : (
+                      <Fragment key={i}>{part}</Fragment>
+                    )
+                  )}
+              </p>
+            )}
             <p className="mt-1 text-xs text-subtle">{tx('Scanned PDFs without a text layer can’t be searched.')}</p>
           </div>
         ) : (

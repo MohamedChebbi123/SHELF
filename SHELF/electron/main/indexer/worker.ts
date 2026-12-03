@@ -6,6 +6,8 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { decodeText } from '../services/text'
 import { EpubError, indexEpub } from './epub'
 import type { IndexJob, IndexResult } from './protocol'
+import JSZip from 'jszip'
+import { cleanAuthor, cleanTitle, descriptionFrom, docxCoreProperties, type DocxProperties } from './meta'
 
 const MAX_CHARS = 6_000_000
 
@@ -23,13 +25,6 @@ async function loadPdfJs(): Promise<PdfJs> {
   // The legacy build ships the Node-compatible code path.
   pdfjs ??= (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs
   return pdfjs
-}
-
-function cleanTitle(t: unknown): string | null {
-  if (typeof t !== 'string') return null
-  const s = t.replace(/^Microsoft (Word|PowerPoint) - /i, '').replace(/\s+/g, ' ').trim()
-  if (!s || s.length > 200 || /^(untitled( document)?|sans titre|document ?\d*|slide \d+|powerpoint presentation)$/i.test(s)) return null
-  return s
 }
 
 const normalizeSpace = (s: string): string =>
@@ -71,14 +66,18 @@ async function indexPdf(job: IndexJob, data: Uint8Array): Promise<IndexResult> {
       page.cleanup()
     }
     let title: string | null = null
+    let author: string | null = null
+    let description: string | null = null
     try {
-      const meta = await doc.getMetadata()
-      title = cleanTitle((meta.info as Record<string, unknown> | undefined)?.Title)
+      const info = (await doc.getMetadata()).info as Record<string, unknown> | undefined
+      title = cleanTitle(info?.Title)
+      author = cleanAuthor(info?.Author)
+      description = descriptionFrom(info?.Subject)
     } catch {
       /* metadata is optional */
     }
     const thumb = await renderThumb(doc, job.thumbPath).catch(() => false)
-    return { id: job.id, ok: true, pages, pageCount: doc.numPages, title, thumb, truncated }
+    return { id: job.id, ok: true, pages, pageCount: doc.numPages, title, author, description, thumb, truncated }
   } finally {
     await task.destroy()
   }
@@ -113,8 +112,16 @@ async function indexDocx(job: IndexJob): Promise<IndexResult> {
   const truncated = text.length > MAX_CHARS
   if (truncated) text = text.slice(0, MAX_CHARS)
   const first = text.split('\n').find((l) => l.trim().length > 0)
-  const title = first && first.length < 120 ? first.trim() : null
-  return { id: job.id, ok: true, pages: [text], pageCount: null, title, thumb: false, truncated }
+  const props = await docxProperties(job.path).catch(() => null)
+  // The document's own title property when it has a real one, otherwise its first line.
+  const title = props?.title ?? (first && first.length < 120 ? first.trim() : null)
+  return { id: job.id, ok: true, pages: [text], pageCount: null, ...props, title, thumb: false, truncated }
+}
+
+/** Title, author, language and description from a Word file's core properties, when it has them. */
+async function docxProperties(path: string): Promise<DocxProperties | null> {
+  const core = await (await JSZip.loadAsync(await readFile(path))).file('docProps/core.xml')?.async('string')
+  return core ? docxCoreProperties(core) : null
 }
 
 function indexPlain(job: IndexJob, data: Uint8Array): IndexResult {

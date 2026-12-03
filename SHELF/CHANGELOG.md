@@ -2,6 +2,33 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.6.0
+
+### Added
+
+- **Search finds other forms of a word**: plural and feminine forms in English and French (`cheval` also finds
+  `chevaux`, `grand` finds `grandes`, `city` finds `cities`). Only inflections are matched, never derived
+  words (`nation` does not find `national`), and words in quotes are still matched exactly. Nothing is
+  re-indexed: forms are looked up among the words already in your library.
+- **"Did you mean…?"**: when a search finds nothing and a word looks misspelled, Shelf suggests a close word
+  from your library (`prarie` → `prairie`); one click runs the corrected search.
+- **French elision** in searches: `l'école`, `d'eau`, `qu'il`… search for the word itself.
+- **Year and description** metadata. They are read from EPUB files (date, description), PDFs (subject) and
+  Word files (description), can be edited in Details like the other fields, and travel in `.shelf.json` tag files.
+- **Write to file** (Details, opt-in, one document at a time): saves your edited metadata inside the document
+  so other programs see it too. EPUB: title, author, publisher, year, language and description. PDF: title,
+  author and description. Word: title, author, language and description. Shelf asks first, saying exactly
+  what changes. It builds the new file, reads it back and checks it, and only then replaces the original;
+  otherwise the original stays as it was. A PDF gets an incremental update, so its original bytes are kept
+  unchanged and signatures stay verifiable. In an EPUB or Word file, only the metadata part changes.
+  Encrypted PDFs and DRM-protected EPUBs are refused.
+- PDFs: the author is now read from the file (placeholders such as "Administrator" are ignored).
+- Word: title, author and language are read from the document properties when the file has them.
+
+### Fixed
+
+- Searching for several Arabic words at once failed with "Search expression could not be processed."
+
 ## 0.5.1
 
 ### Added

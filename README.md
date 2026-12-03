@@ -66,8 +66,9 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **One library for everything.** Add any number of folders (subfolders included) and browse them as folders
   or as one collection. Grid and list views, sorting, filters, multi-select, and drag and drop from Explorer.
   Shelf notices files that are added, changed, moved or deleted, and lets you relink a moved file.
-- **Full-text search** across the names and contents of every document. Accent- and case-insensitive, with
-  phrase and prefix matching and Arabic support.
+- **Full-text search** across the names and contents of every document. Accent- and case-insensitive, finds
+  plural and feminine forms in English and French (*cheval* also finds *chevaux*), suggests a correction when a
+  misspelled word finds nothing, with phrase and prefix matching and Arabic support.
 - **A reader for each format.**
   - **PDF:** continuous or single page, zoom, outline, text selection
   - **EPUB:** paginated or scrolled, table of contents, fonts and spacing, right-to-left books
@@ -82,8 +83,10 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
   restore them on this or another computer.
 - **Export highlights and notes** as Markdown, ready for Obsidian, Notion or any text editor.
-- **Edit metadata.** Correct a document's title, author, publisher or language in Shelf. The file itself is
-  never modified, and clearing a field brings back the value read from the file.
+- **Edit metadata.** Correct a document's title, author, publisher, year, language or description in Shelf.
+  Edits stay in Shelf, and clearing a field brings back the value read from the file. If you want other
+  programs to see them too, **Write to file** (PDF, EPUB and Word) saves them inside that one file, after a
+  confirmation and a check of the result.
 - **Tags that travel with your files** (optional, per folder). Shelf can keep a small `.shelf.json` file in each
   folder with the tags, favorites, edited metadata and notes of its documents, so they follow the files to
   another computer.
@@ -127,10 +130,14 @@ Eleven built-in themes, live color, font and density controls, custom background
 > **Your files never leave your computer.** Shelf makes no network requests: no telemetry, no update checks,
 > no remote fonts or images.
 
-- Your documents are only ever **read**. Shelf never moves, renames, edits or deletes them. Removing a folder or
-  document from Shelf leaves the original file untouched. The only file Shelf ever writes in your folders is
-  the optional `.shelf.json` tag file, and only for folders where you turn it on; Shelf never overwrites or
-  deletes a `.shelf.json` file that it did not write itself.
+- Your documents are **read, not changed**. Shelf never moves, renames or deletes them. Removing a folder or
+  document from Shelf leaves the original file untouched. Shelf writes in your folders only when you ask it to:
+  - the optional `.shelf.json` tag file, for folders where you turn it on. Shelf never overwrites or deletes a
+    `.shelf.json` file that it did not write itself.
+  - **Write to file** in a document's details, which stores your edited metadata inside that one document. For
+    a PDF, an update is appended and the original content stays byte for byte in front of it. For EPUB and Word
+    files, only the metadata part of the file changes. The new file is checked before it replaces the original;
+    if anything fails, the original is left as it was.
 - The library index, thumbnails, highlights and settings are stored in `%APPDATA%\Shelf` on Windows and
   `~/.config/Shelf` on Linux.
 - Every non-local request is blocked by the app itself. OCR language data is bundled or installed from a file
@@ -194,6 +201,11 @@ report helps a lot. It contains file paths from your library, so review it first
 - A file moved or renamed outside Shelf appears as a new document; its tags, notes and highlights stay with the
   old entry (shown as missing) until you relink it.
 - Arabic search matches attached articles and prepositions, but there is no full morphological stemming.
+- Plural and feminine forms are matched for English and French only; other languages match exact words and
+  prefixes. Spelling suggestions only consider words that start with the same letter.
+- Write to file: PDFs hold title, author and description (subject), Word files hold title, author, language
+  and description, and EPUBs hold every field. Other edits stay in Shelf. Encrypted PDFs are refused. Some
+  programs prefer a PDF's XMP metadata over its document information, which is what Shelf updates.
 - Reading statistics do not count "pages read" for EPUB books (pagination depends on the window size).
 
 ## Development

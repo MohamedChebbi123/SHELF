@@ -20,7 +20,9 @@ export interface SidecarEntry {
   title?: string
   author?: string
   publisher?: string
+  year?: string
   language?: string
+  description?: string
   notes?: string[]
 }
 
@@ -64,6 +66,10 @@ export function parseSidecar(text: string): Record<string, SidecarEntry> | null 
     }
     const lang = str(e.language, 64)
     if (lang) entry.language = lang
+    const year = str(e.year, 32)
+    if (year) entry.year = year
+    const description = str(e.description, 5000)
+    if (description) entry.description = description
     if (Array.isArray(e.notes)) {
       const notes = e.notes.map((n) => str(n, 20_000)).filter((n): n is string => Boolean(n)).slice(0, 200)
       if (notes.length) entry.notes = notes
@@ -103,6 +109,8 @@ interface DocRow {
   user_author: string | null
   user_publisher: string | null
   user_language: string | null
+  user_year: string | null
+  user_description: string | null
 }
 
 function entryFromDb(d: DocRow): SidecarEntry | null {
@@ -121,13 +129,15 @@ function entryFromDb(d: DocRow): SidecarEntry | null {
   if (d.user_author) e.author = d.user_author
   if (d.user_publisher) e.publisher = d.user_publisher
   if (d.user_language) e.language = d.user_language
+  if (d.user_year) e.year = d.user_year
+  if (d.user_description) e.description = d.user_description
   if (notes.length) e.notes = notes
   return Object.keys(e).length ? e : null
 }
 
 /** True when Shelf holds nothing of its own for the document (only then is a sidecar applied to it). */
 function hasNoShelfData(d: DocRow): boolean {
-  if (d.favorite || d.user_title || d.user_author || d.user_publisher || d.user_language) return false
+  if (d.favorite || d.user_title || d.user_author || d.user_publisher || d.user_language || d.user_year || d.user_description) return false
   const db = getDb()
   if (db.prepare('SELECT 1 FROM document_tags WHERE document_id = ? LIMIT 1').get(d.id)) return false
   if (db.prepare('SELECT 1 FROM document_notes WHERE document_id = ? LIMIT 1').get(d.id)) return false
@@ -142,15 +152,16 @@ function applyEntry(docId: number, e: SidecarEntry): void {
     db.prepare('INSERT OR IGNORE INTO document_tags (document_id, tag_id) VALUES (?, ?)').run(docId, tagId)
   }
   db.prepare(
-    `UPDATE documents SET favorite = ?, user_title = ?, user_author = ?, user_publisher = ?, user_language = ? WHERE id = ?`
-  ).run(e.favorite ? 1 : 0, e.title ?? null, e.author ?? null, e.publisher ?? null, e.language ?? null, docId)
+    `UPDATE documents SET favorite = ?, user_title = ?, user_author = ?, user_publisher = ?, user_language = ?, user_year = ?,
+       user_description = ? WHERE id = ?`
+  ).run(e.favorite ? 1 : 0, e.title ?? null, e.author ?? null, e.publisher ?? null, e.language ?? null, e.year ?? null, e.description ?? null, docId)
   const now = Date.now()
   for (const body of e.notes ?? []) {
     db.prepare('INSERT INTO document_notes (document_id, body, created_at, updated_at) VALUES (?, ?, ?, ?)').run(docId, body, now, now)
   }
 }
 
-const DOC_COLS = 'id, name, favorite, user_title, user_author, user_publisher, user_language'
+const DOC_COLS = 'id, name, favorite, user_title, user_author, user_publisher, user_language, user_year, user_description'
 
 function folderRoot(folderId: number): { path: string; sidecar: boolean } | null {
   const r = getDb().prepare('SELECT path, sidecar FROM folders WHERE id = ?').get(folderId) as { path: string; sidecar: number } | undefined

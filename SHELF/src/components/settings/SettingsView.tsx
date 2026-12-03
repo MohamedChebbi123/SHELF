@@ -332,7 +332,7 @@ export function SettingsView() {
                 <p className="mt-1">{tx('Drop your documents into Shelf. Find anything. Open everything. Read without distractions.')}</p>
                 <p className="mt-3">
                   <span className="font-medium text-fg">{tx('Private by design.')}</span>{' '}
-                  {tx('Shelf works entirely on this computer: no account, no analytics, no cloud and no network requests. Your files are never moved, renamed, modified or uploaded — Shelf only keeps its own index, thumbnails and reading data in its local database, and, only if you turn it on for a folder, a small “.shelf.json” file with your tags.')}
+                  {tx('Shelf works entirely on this computer: no account, no analytics, no cloud and no network requests. Your files are never moved, renamed or uploaded, and never modified unless you choose “Write to file” for a document — Shelf only keeps its own index, thumbnails and reading data in its local database, and, only if you turn it on for a folder, a small “.shelf.json” file with your tags.')}
                 </p>
                 <p className="mt-3 text-xs text-subtle">
                   Electron {info?.electron} · Chromium {info?.chrome} · Node {info?.node} · SQLite FTS5 · PDF.js · Mammoth
