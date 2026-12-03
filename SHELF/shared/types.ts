@@ -70,6 +70,18 @@ export interface FolderRecord {
   /** Opt-in: Shelf keeps a ".shelf.json" file next to the documents (tags, favorites, metadata, notes). */
   sidecar: boolean
   docCount: number
+  /** Files removed from Shelf that scans of this folder skip (see folders:excluded). */
+  excludedCount: number
+}
+
+/** A file the user removed from a library folder; scans skip it until it is restored. */
+export interface ExcludedFile {
+  path: string
+  /** Path inside the library folder, with "/" separators. */
+  relPath: string
+  excludedAt: number
+  /** Whether the file is still on disk. */
+  exists: boolean
 }
 
 /** An immediate subfolder while browsing a library folder. */

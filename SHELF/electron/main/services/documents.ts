@@ -348,9 +348,23 @@ export function markOpened(id: number): void {
   getDb().prepare('UPDATE documents SET last_opened_at = ? WHERE id = ?').run(Date.now(), id)
 }
 
+/**
+ * Forgets documents. A file inside a library folder is also excluded from that folder, so the next scan does not
+ * add it back (Settings → Library can restore it); a standalone file needs no exclusion.
+ */
 export function removeDocuments(ids: number[]): void {
-  const stmt = getDb().prepare('DELETE FROM documents WHERE id = ?')
-  getDb().transaction(() => ids.forEach((id) => stmt.run(id)))()
+  const db = getDb()
+  const row = db.prepare('SELECT path, folder_id FROM documents WHERE id = ?')
+  const exclude = db.prepare('INSERT OR REPLACE INTO excluded_paths (path, folder_id, excluded_at) VALUES (?, ?, ?)')
+  const del = db.prepare('DELETE FROM documents WHERE id = ?')
+  const now = Date.now()
+  db.transaction(() =>
+    ids.forEach((id) => {
+      const r = row.get(id) as { path: string; folder_id: number | null } | undefined
+      if (r?.folder_id != null) exclude.run(r.path, r.folder_id, now)
+      del.run(id)
+    })
+  )()
   ids.forEach(removeThumb)
 }
 

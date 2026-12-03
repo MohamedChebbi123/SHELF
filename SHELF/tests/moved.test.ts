@@ -95,3 +95,15 @@ test('nothing is merged when the match is uncertain or the old file still exists
   assert.deepEqual(ids(db), before)
   done()
 })
+
+test('a file at a path the user removed from the library is never merged into an old entry', () => {
+  const { db, dir, done } = setup()
+  oldDoc(db, join(dir, 'old.pdf'), { size: 500, mtime: 42 })
+  const to = join(dir, 'removed.pdf')
+  writeFileSync(to, 'x'.repeat(500))
+  const fresh = newDoc(db, to, 500, 42)
+  db.prepare('INSERT INTO excluded_paths (path, folder_id, excluded_at) VALUES (?, NULL, 1)').run(to.toUpperCase())
+  assert.deepEqual(reconcileMoved(db, SCAN, () => null), [])
+  assert.ok(ids(db).includes(fresh))
+  done()
+})

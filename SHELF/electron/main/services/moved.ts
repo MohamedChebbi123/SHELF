@@ -41,7 +41,8 @@ export function reconcileMoved(db: Database.Database, since: number, fingerprint
   const fresh = db
     .prepare(
       `SELECT id, path, type, size, modified_at FROM documents
-       WHERE added_at >= ? AND index_status = 'pending' AND indexed_mtime IS NULL AND missing = 0 AND size > 0`
+       WHERE added_at >= ? AND index_status = 'pending' AND indexed_mtime IS NULL AND missing = 0 AND size > 0
+         AND NOT EXISTS (SELECT 1 FROM excluded_paths e WHERE e.path = documents.path)`
     )
     .all(since) as NewRow[]
   if (!fresh.length) return []

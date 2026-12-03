@@ -16,7 +16,7 @@ import { getOcrRow } from './ocrJobs'
 import { importSidecars, markDocsDirty } from './sidecar'
 import { reconcileMoved } from './moved'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
-import type { DocType, DocumentRecord, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
+import type { DocType, DocumentRecord, ExcludedFile, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const IGNORED_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', '__pycache__', '.git', '.svn'])
@@ -76,12 +76,14 @@ interface FolderRow {
   missing: number
   sidecar: number
   doc_count: number
+  excluded_count: number
 }
 
 export function listFolders(): FolderRecord[] {
   const rows = getDb()
     .prepare(
-      `SELECT f.*, (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) AS doc_count
+      `SELECT f.*, (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) AS doc_count,
+         (SELECT COUNT(*) FROM excluded_paths e WHERE e.folder_id = f.id) AS excluded_count
        FROM folders f ORDER BY fold(f.name)`
     )
     .all() as FolderRow[]
@@ -93,7 +95,8 @@ export function listFolders(): FolderRecord[] {
     lastScannedAt: r.last_scanned_at,
     missing: r.missing === 1,
     sidecar: r.sidecar === 1,
-    docCount: r.doc_count
+    docCount: r.doc_count,
+    excludedCount: r.excluded_count
   }))
 }
 
@@ -127,6 +130,7 @@ export function addFolder(rawPath: string): FolderRecord {
     // Absorb previously imported subfolders: keep their documents (and history), re-parent them.
     for (const c of children) {
       db.prepare('UPDATE documents SET folder_id = ? WHERE folder_id = ?').run(newId, c.id)
+      db.prepare('UPDATE excluded_paths SET folder_id = ? WHERE folder_id = ?').run(newId, c.id) // keep removed files out
       db.prepare('DELETE FROM folders WHERE id = ?').run(c.id)
     }
     // Adopt standalone files that live inside the new folder.
@@ -190,6 +194,40 @@ export function folderPath(id: number): string {
   return getFolder(id).path
 }
 
+/** Files the user removed from a library folder (the next scans skip them), most recent first. */
+export function listExcluded(folderId: number): ExcludedFile[] {
+  const folder = getFolder(folderId)
+  const rows = getDb()
+    .prepare('SELECT path, excluded_at FROM excluded_paths WHERE folder_id = ? ORDER BY excluded_at DESC, path')
+    .all(folderId) as { path: string; excluded_at: number }[]
+  return rows.map((r) => ({
+    path: r.path,
+    relPath: isInside(r.path, folder.path) ? relative(folder.path, r.path).split(sep).join('/') : r.path,
+    excludedAt: r.excluded_at,
+    exists: existsSync(r.path)
+  }))
+}
+
+/**
+ * Lets removed files of a folder back into the library (all of them when `paths` is null) and rescans the folder.
+ * `paths` only select exclusion records of that folder; they are never opened. Returns how many were restored.
+ */
+export function unexclude(folderId: number, paths: string[] | null): number {
+  getFolder(folderId) // throws when the folder does not exist
+  const db = getDb()
+  let n: number
+  if (paths === null) n = db.prepare('DELETE FROM excluded_paths WHERE folder_id = ?').run(folderId).changes
+  else {
+    const del = db.prepare('DELETE FROM excluded_paths WHERE folder_id = ? AND path = ?')
+    n = db.transaction(() => paths.reduce((sum, p) => sum + del.run(folderId, p).changes, 0))()
+  }
+  if (n) {
+    notifyChanged(['folders'], true)
+    scanner.enqueueScan(folderId)
+  }
+  return n
+}
+
 /* ---------------------------------------------------------- Standalone files */
 
 export function addFiles(paths: string[]): DocumentRecord[] {
@@ -202,6 +240,7 @@ export function addFiles(paths: string[]): DocumentRecord[] {
      ON CONFLICT(path) DO UPDATE SET missing = 0
      RETURNING id`
   )
+  const unexcludePath = db.prepare('DELETE FROM excluded_paths WHERE path = ?')
   for (const raw of paths) {
     const path = norm(raw)
     const type = docTypeFor(basename(path))
@@ -214,6 +253,7 @@ export function addFiles(paths: string[]): DocumentRecord[] {
     }
     if (!st.isFile()) continue
     const folder = folders.find((f) => isInside(path, f.path))
+    unexcludePath.run(path) // the user is adding it on purpose: future scans keep it
     const row = upsert.get({
       folderId: folder?.id ?? null,
       path,
@@ -243,6 +283,7 @@ export function relinkDocument(id: number, newPathRaw: string): DocumentRecord {
   if (clash) throw new Error(tx('That file is already in your library.'))
   const st = statSync(newPath)
   const folder = listFolders().find((f) => isInside(newPath, f.path))
+  db.prepare('DELETE FROM excluded_paths WHERE path = ?').run(newPath) // chosen by the user: keep it in the library
   db.prepare(
     `UPDATE documents SET path = ?, name = ?, folder_id = ?, rel_dir = ?, size = ?, modified_at = ?, missing = 0,
        index_status = 'pending' WHERE id = ?`
@@ -486,6 +527,10 @@ export class LibraryScanner {
       known.set(lower(r.path), r)
     }
     const seen = new Set<string>()
+    // Files the user removed from this folder stay out until they are added back.
+    const excluded = new Set(
+      (db.prepare('SELECT path FROM excluded_paths WHERE folder_id = ?').pluck().all(folder.id) as string[]).map(lower)
+    )
     const upsert = db.prepare(
       `INSERT INTO documents (folder_id, path, rel_dir, name, type, size, created_at, modified_at, added_at, index_status)
        VALUES (@folderId, @path, @relDir, @name, @type, @size, @createdAt, @modifiedAt, @now, 'pending')
@@ -549,6 +594,7 @@ export class LibraryScanner {
           if (!ent.isFile()) continue
           const type = docTypeFor(ent.name)
           if (!type) continue
+          if (excluded.has(lower(full))) continue
           this.progress.discovered++
           this.progress.currentFile = ent.name
           let st

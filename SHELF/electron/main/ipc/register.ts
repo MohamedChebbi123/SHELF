@@ -274,6 +274,9 @@ export function registerIpc(): void {
   handle('folders:refreshAll', null, () => lib.scanner.enqueueAll())
   handle('folders:tree', z.tuple([id]), (_e, fid) => lib.folderTree(fid))
   handle('folders:children', z.tuple([id, z.string().max(4096)]), (_e, fid, dir) => lib.folderChildren(fid, dir))
+  handle('folders:excluded', z.tuple([id]), (_e, fid) => lib.listExcluded(fid))
+  // The paths only select this folder's exclusion records (as listed by folders:excluded); nothing is opened.
+  handle('folders:unexclude', z.tuple([id, z.array(absPath).max(100_000).nullable()]), (_e, fid, paths) => lib.unexclude(fid, paths))
   handle('folders:setSidecar', z.tuple([id, z.boolean()]), (_e, fid, on) => {
     const r = sidecar.setFolderSidecar(fid, on)
     notifyChanged(['folders', 'documents', 'tags', 'notes'], true)

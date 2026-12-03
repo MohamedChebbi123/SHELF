@@ -8,7 +8,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Kbd, Segmented, Switch } from '@/components/ui/misc'
-import { SORT_KEYS, SORT_LABELS, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats } from '@shared/types'
+import { SORT_KEYS, SORT_LABELS, type ExcludedFile, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
 
@@ -59,6 +59,7 @@ export function SettingsView() {
   const folders = useApp((x) => x.folders)
   const tags = useApp((x) => x.tags)
   const [stats, setStats] = useState<StorageStats | null>(null)
+  const [openExcluded, setOpenExcluded] = useState<number | null>(null)
   const [section, setSection] = useState<string>('Language')
 
   const loadStats = (): void => {
@@ -166,7 +167,8 @@ export function SettingsView() {
               </div>
               {folders.length === 0 && <p className="text-xs text-subtle">{tx('No folders yet.')}</p>}
               {folders.map((f) => (
-                <div key={f.id} className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-hover">
+                <div key={f.id}>
+                <div className="group flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-hover">
                   <FolderOpen size={15} className={f.missing ? 'text-danger' : 'text-muted'} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] text-fg">{f.path}</p>
@@ -174,6 +176,14 @@ export function SettingsView() {
                       {plural(f.docCount, 'document')} · {tx('scanned {when}', { when: timeAgo(f.lastScannedAt) })}
                       {f.missing && <span className="text-danger"> · {tx('folder not found')}</span>}
                       {f.sidecar && <span> · {tx('tags saved next to files')}</span>}
+                      {f.excludedCount > 0 && (
+                        <>
+                          {' · '}
+                          <button className="underline decoration-dotted underline-offset-2 hover:text-fg" onClick={() => setOpenExcluded(openExcluded === f.id ? null : f.id)}>
+                            {tx('{count} removed from Shelf', { count: plural(f.excludedCount, 'file') })}
+                          </button>
+                        </>
+                      )}
                     </p>
                   </div>
                   <SidecarToggle folder={f} />
@@ -183,6 +193,8 @@ export function SettingsView() {
                   <Button size="icon-sm" variant="ghost" title={tx('Remove from Shelf')} className="hover:text-danger" onClick={() => removeFolder(f.id, f.name)}>
                     <Trash2 size={14} />
                   </Button>
+                </div>
+                {openExcluded === f.id && f.excludedCount > 0 && <ExcludedFiles folder={f} />}
                 </div>
               ))}
             </div>
@@ -504,6 +516,55 @@ function TagRow({ id, name, color, count }: { id: number; name: string; color: s
       >
         <Trash2 size={14} />
       </Button>
+    </div>
+  )
+}
+
+/** Files removed from a library folder: scans skip them until they are restored here. */
+function ExcludedFiles({ folder }: { folder: FolderRecord }) {
+  const [files, setFiles] = useState<ExcludedFile[] | null>(null)
+  const { excludedCount } = folder
+  useEffect(() => {
+    let live = true
+    void api('folders:excluded', folder.id).then(
+      (list) => live && setFiles(list),
+      (e) => toast.error(errorMessage(e))
+    )
+    return () => {
+      live = false
+    }
+  }, [folder.id, excludedCount])
+  const restore = (paths: string[] | null): void => {
+    void api('folders:unexclude', folder.id, paths).then(
+      (n) => toast.success(tx('{count} will be added back to your library', { count: plural(n, 'file') })),
+      (e) => toast.error(errorMessage(e))
+    )
+  }
+  return (
+    <div className="mb-2 ml-9 mr-2 rounded-md border border-line bg-elevated p-2">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <p className="text-2xs text-subtle">{tx('Scans of this folder skip these files. Restore a file to add it to your library again.')}</p>
+        <Button size="sm" variant="ghost" onClick={() => restore(null)}>
+          <RotateCcw size={13} /> {tx('Restore all')}
+        </Button>
+      </div>
+      {files === null ? (
+        <p className="px-1 text-2xs text-subtle">…</p>
+      ) : (
+        <ul className="max-h-56 overflow-y-auto">
+          {files.map((x) => (
+            <li key={x.path} className="flex items-center gap-2 rounded px-1 py-0.5 hover:bg-hover">
+              <span className={cn('min-w-0 flex-1 truncate text-xs', x.exists ? 'text-fg' : 'text-subtle line-through')} title={x.path}>
+                {x.relPath}
+              </span>
+              {!x.exists && <span className="text-2xs text-subtle">{tx('not found')}</span>}
+              <Button size="sm" variant="ghost" onClick={() => restore([x.path])}>
+                {tx('Restore')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

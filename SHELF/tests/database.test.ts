@@ -77,6 +77,42 @@ test('upgrading a version-1 (Shelf 0.1.0) library keeps every user record and ma
   }
 })
 
+test('upgrading a version-6 (Shelf 0.7.0 before exclusions) library keeps its data and adds removed-file exclusions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shelf-migrate7-'))
+  const file = join(dir, 'shelf.db')
+  try {
+    const v6 = new Database(file)
+    for (const m of MIGRATIONS.slice(0, 6)) v6.exec(m)
+    v6.pragma('user_version = 6')
+    v6.prepare('INSERT INTO folders (path, name, added_at) VALUES (?, ?, ?)').run('C:/Library', 'Library', 1)
+    v6.prepare(
+      "INSERT INTO documents (folder_id, path, rel_dir, name, type, size, modified_at, added_at, index_status, fingerprint) VALUES (1, 'C:/Library/a.pdf', '', 'a.pdf', 'pdf', 10, 1, 1, 'indexed', 'fp')"
+    ).run()
+    v6.prepare("INSERT INTO tags (name) VALUES ('Keep')").run()
+    v6.prepare('INSERT INTO document_tags (document_id, tag_id) VALUES (1, 1)').run()
+    v6.close()
+
+    const db = new Database(file)
+    db.pragma('foreign_keys = ON')
+    migrate(db, file)
+    assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length)
+    assert.ok(existsSync(`${file}.v6.bak`))
+    integrity(db)
+    const one = (sql: string): unknown => db.prepare(sql).pluck().get()
+    assert.equal(one('SELECT fingerprint FROM documents WHERE id = 1'), 'fp')
+    assert.equal(one('SELECT COUNT(*) FROM document_tags'), 1)
+    // The new table: paths compare case-insensitively, and go away with their folder.
+    db.prepare("INSERT INTO excluded_paths (path, folder_id, excluded_at) VALUES ('C:/Library/b.pdf', 1, 1)").run()
+    assert.throws(() => db.prepare("INSERT INTO excluded_paths (path, folder_id, excluded_at) VALUES ('c:/library/B.PDF', 1, 2)").run())
+    db.prepare('DELETE FROM folders WHERE id = 1').run()
+    assert.equal(one('SELECT COUNT(*) FROM excluded_paths'), 0)
+    integrity(db)
+    db.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('migrating an up-to-date database is a no-op', () => {
   const db = new Database(':memory:')
   migrate(db, join(tmpdir(), 'unused'))
