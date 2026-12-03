@@ -140,7 +140,7 @@ export function LibraryView() {
     return docs.length
       ? tx('{folders} · {docs} here · {total} in total', { folders: plural(subfolders.length, 'folder'), docs: n, total: inside.toLocaleString(getLocale()) })
       : tx('{folders} · {docs} inside', { folders: plural(subfolders.length, 'folder'), docs: plural(inside, 'document') })
-  }, [loaded, docs.length, text, filterCount, subfolders.length])
+  }, [loaded, docs.length, text, filterCount, subfolders])
 
   return (
     <div className="flex h-full flex-col bg-bg">

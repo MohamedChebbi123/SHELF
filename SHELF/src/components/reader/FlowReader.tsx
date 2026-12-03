@@ -240,7 +240,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         find: () => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 })),
         addBookmark: () => void cmds.current.addBookmark()
       }),
-    []
+    [tab.id]
   )
 
   // Ctrl + wheel adjusts the font size.
