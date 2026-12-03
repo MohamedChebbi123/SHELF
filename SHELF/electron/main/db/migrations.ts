@@ -232,5 +232,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE documents ADD COLUMN description TEXT;
   ALTER TABLE documents ADD COLUMN user_year TEXT;
   ALTER TABLE documents ADD COLUMN user_description TEXT;
+  `,
+  /* 6 — content fingerprint (size + first/last 64 KB), to recognize documents moved or renamed outside Shelf. */ `
+  ALTER TABLE documents ADD COLUMN fingerprint TEXT;
+  CREATE INDEX idx_documents_type_size ON documents(type, size);
   `
 ]

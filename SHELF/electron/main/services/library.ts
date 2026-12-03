@@ -12,7 +12,8 @@ import { SUPPORTED_EXT } from './text'
 import { getDocuments, removeThumb } from './documents'
 import { getSettings } from './settings'
 import { getOcrRow } from './ocrJobs'
-import { importSidecars } from './sidecar'
+import { importSidecars, markDocsDirty } from './sidecar'
+import { reconcileMoved } from './moved'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
 import type { DocType, DocumentRecord, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
@@ -415,6 +416,7 @@ class LibraryScanner {
 
   private async scanFolder(folder: FolderRecord): Promise<void> {
     const db = getDb()
+    const scanStart = Date.now()
     const root = folder.path
     this.progress.phase = 'scanning'
     this.progress.currentFolder = root
@@ -561,6 +563,14 @@ class LibraryScanner {
       const gone = !existsSync(r.path)
       if (gone !== (r.missing === 1)) setMissing.run(gone ? 1 : 0, r.id)
     }
+    // Files moved or renamed outside Shelf: the old entry (tags, notes, highlights, progress) follows the file.
+    try {
+      const moved = reconcileMoved(db, scanStart)
+      for (const m of moved) trace(`moved: document ${m.id} ${m.from} -> ${m.to}`)
+      if (moved.length) markDocsDirty(moved.map((m) => m.id))
+    } catch (e) {
+      trace(`move detection failed: ${(e as Error).message}`)
+    }
     notifyChanged(['documents', 'folders'])
     // Opt-in ".shelf.json" files: documents new to Shelf pick up the tags, metadata and notes kept next to them.
     if (folder.sidecar) {
@@ -646,7 +656,8 @@ class LibraryScanner {
       db.prepare(
         `UPDATE documents SET index_status = ?, index_error = ?, page_count = COALESCE(?, page_count), title = ?,
            author = ?, language = ?, publisher = ?, year = ?, description = ?,
-           text_length = ?, indexed_mtime = modified_at, thumb = CASE WHEN ? THEN ? ELSE thumb END WHERE id = ?`
+           text_length = ?, indexed_mtime = modified_at, fingerprint = COALESCE(?, fingerprint),
+           thumb = CASE WHEN ? THEN ? ELSE thumb END WHERE id = ?`
       ).run(
         len > 0 ? 'indexed' : 'empty',
         len > 0
@@ -664,6 +675,7 @@ class LibraryScanner {
         r.year ?? null,
         r.description ?? null,
         len,
+        r.fingerprint ?? null,
         r.thumb ? 1 : 0,
         Date.now(),
         r.id

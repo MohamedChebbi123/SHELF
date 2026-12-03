@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { existsSync, writeFileSync } from 'node:fs'
 import { decodeText } from '../services/text'
+import { fingerprintFile } from '../services/fingerprint'
 import { EpubError, indexEpub } from './epub'
 import type { IndexJob, IndexResult } from './protocol'
 import JSZip from 'jszip'
@@ -170,5 +171,6 @@ parentPort?.on('message', async (job: IndexJob) => {
   }
   beat()
   const result = await run(job)
+  if (result.ok) result.fingerprint = fingerprintFile(job.path)
   parentPort?.postMessage(result)
 })
