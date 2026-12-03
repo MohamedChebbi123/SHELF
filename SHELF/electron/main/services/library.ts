@@ -3,6 +3,7 @@ import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'node:f
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { availableParallelism } from 'node:os'
 import { getDb } from '../db/database'
 import { notifyChanged, broadcast } from '../events'
 import { pdfjsDataDir, thumbPath } from '../paths'
@@ -24,6 +25,11 @@ const INDEX_TIMEOUT_MS = 10 * 60_000
 /** A worker silent for this long is considered stuck. */
 const STALL_MS = 20_000
 const STALLED = '__stalled__'
+/**
+ * Documents indexed at the same time, each in its own worker thread. Extraction is CPU-bound; one core is left
+ * free for the interface, and the count is capped because every worker holds a document (and pdf.js) in memory.
+ */
+const INDEX_WORKERS = Math.min(3, Math.max(1, availableParallelism() - 1))
 /** A single file-system call slower than this is treated as unresponsive (see fsGuard). */
 const FS_OP_TIMEOUT_MS = 15_000
 /** A scan with no progress for this long writes a diagnostics report. */
@@ -284,8 +290,8 @@ class LibraryScanner {
   private cancelRequested = false
   private progress: ScanProgress = emptyProgress()
   private emitTimer: NodeJS.Timeout | null = null
-  private worker: Worker | null = null
-  private pendingJob: { resolve: (r: IndexResult) => void; timer: NodeJS.Timeout; alive: () => void } | null = null
+  /** Indexing workers; each runs one job at a time with its own stall watchdog. */
+  private slots: Slot[] = Array.from({ length: INDEX_WORKERS }, (_, i) => ({ n: i + 1, worker: null, pendingJob: null }))
 
   status(): ScanProgress {
     return { ...this.progress }
@@ -299,8 +305,8 @@ class LibraryScanner {
       queue: [...this.queue],
       runSeq: this.runSeq,
       msSinceProgress: Date.now() - this.lastProgressAt,
-      hasWorker: Boolean(this.worker),
-      pendingJob: Boolean(this.pendingJob),
+      workers: this.slots.filter((s) => s.worker).length,
+      pendingJobs: this.slots.filter((s) => s.pendingJob).length,
       progress: this.status()
     }
   }
@@ -331,9 +337,7 @@ class LibraryScanner {
     this.progress.operation = 'Cancelling…'
     this.emit(true)
     // Abort a long-running extraction immediately.
-    if (this.pendingJob) {
-      this.terminateWorker()
-    }
+    this.terminateWorkers()
   }
 
   private emit(immediate = false): void {
@@ -592,33 +596,47 @@ class LibraryScanner {
     this.progress.indexTotal = total
     this.progress.indexDone = 0
     this.emit(true)
-    const next = db.prepare(
-      "SELECT id, path, type, name FROM documents WHERE index_status = 'pending' AND missing = 0 ORDER BY (type = 'pdf') DESC, id LIMIT 1"
+    // Documents the user opened recently come first, then the smallest files: most of a new library becomes
+    // searchable early, and the large books are indexed last.
+    const candidates = db.prepare(
+      `SELECT id, path, type, name FROM documents WHERE index_status = 'pending' AND missing = 0
+       ORDER BY last_opened_at IS NULL, last_opened_at DESC, size, id LIMIT ?`
     )
+    const inFlight = new Set<number>()
     const failedThisRun = new Set<number>()
-    while (!this.cancelRequested) {
-      const doc = next.get() as { id: number; path: string; type: DocType; name: string } | undefined
-      if (!doc || failedThisRun.has(doc.id)) break
-      this.progress.currentFile = doc.name
-      this.progress.operation = `Indexing ${doc.name}`
-      this.emit()
-      trace(`index start ${doc.id} ${doc.type}`)
-      const result = await this.extract({ id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
-      this.touch()
-      trace(`index end ${doc.id} ok=${result.ok}`)
-      if (this.cancelRequested) break
-      this.store(result)
-      if (!result.ok) {
-        failedThisRun.add(doc.id)
-        this.progress.failed++
+    const take = (): { id: number; path: string; type: DocType; name: string } | undefined =>
+      (candidates.all(INDEX_WORKERS * 2 + failedThisRun.size) as { id: number; path: string; type: DocType; name: string }[]).find(
+        (d) => !inFlight.has(d.id) && !failedThisRun.has(d.id)
+      )
+
+    const work = async (slot: Slot): Promise<void> => {
+      while (!this.cancelRequested) {
+        const doc = take()
+        if (!doc) return
+        inFlight.add(doc.id)
+        this.progress.currentFile = doc.name
+        this.progress.operation = `Indexing ${doc.name}`
+        this.emit()
+        trace(`index start ${doc.id} ${doc.type} (worker slot ${slot.n})`)
+        const result = await this.extract(slot, { id: doc.id, path: doc.path, type: doc.type, thumbPath: thumbPath(doc.id), pdfjsDir: pdfjsDataDir() })
+        this.touch()
+        trace(`index end ${doc.id} ok=${result.ok}`)
+        if (this.cancelRequested) return
+        this.store(result)
+        inFlight.delete(doc.id)
+        if (!result.ok) {
+          failedThisRun.add(doc.id)
+          this.progress.failed++
+        }
+        this.progress.indexDone++
+        total = this.progress.indexDone + countPending() // still pending, including the documents in other workers
+        this.progress.indexTotal = total
+        this.emit()
+        notifyChanged(['documents'])
       }
-      this.progress.indexDone++
-      const remaining = countPending()
-      total = this.progress.indexDone + remaining
-      this.progress.indexTotal = total
-      this.emit()
-      notifyChanged(['documents'])
     }
+    // Small jobs do not need several workers (each costs a thread and memory).
+    await Promise.all(this.slots.slice(0, Math.max(1, Math.min(this.slots.length, total))).map(work))
   }
 
   private store(r: IndexResult): void {
@@ -683,71 +701,71 @@ class LibraryScanner {
     })()
   }
 
-  private ensureWorker(): Worker {
-    if (this.worker) return this.worker
+  private ensureWorker(slot: Slot): Worker {
+    if (slot.worker) return slot.worker
     const w = new Worker(join(__dirname, 'indexer.js'))
-    trace(`worker ${w.threadId} created`)
+    trace(`worker ${w.threadId} created (slot ${slot.n})`)
     w.on('message', (msg: WorkerMessage) => {
-      const job = this.pendingJob
-      if (!('kind' in msg)) trace(`worker ${w.threadId} result id=${msg.id} ok=${msg.ok} current=${this.worker === w} pending=${Boolean(job)}`)
-      if (!job) return
+      const job = slot.pendingJob
+      if (!('kind' in msg)) trace(`worker ${w.threadId} result id=${msg.id} ok=${msg.ok} current=${slot.worker === w} pending=${Boolean(job)}`)
+      if (!job || slot.worker !== w) return
       if ('kind' in msg) {
         job.alive() // heartbeat: the worker is making progress
         return
       }
       clearTimeout(job.timer)
-      this.pendingJob = null
+      slot.pendingJob = null
       job.resolve(msg)
     })
-    // Only react when the *current* worker dies: a terminated stalled worker exits asynchronously,
+    // Only react when the slot's *current* worker dies: a terminated stalled worker exits asynchronously,
     // after its replacement may already be processing the retry.
     w.on('error', (err) => {
       trace(`worker ${w.threadId} error ${String(err)}`)
       console.error('[shelf] indexer worker error', err)
-      if (this.worker !== w) return
-      this.worker = null
-      this.failPending('The indexer crashed while reading this file.')
+      if (slot.worker !== w) return
+      slot.worker = null
+      this.failPending(slot, 'The indexer crashed while reading this file.')
     })
     w.on('exit', (code) => {
-      trace(`worker ${w.threadId} exit code=${code} current=${this.worker === w}`)
-      if (this.worker !== w) return
-      this.worker = null
-      this.failPending('Indexing was interrupted.')
+      trace(`worker ${w.threadId} exit code=${code} current=${slot.worker === w}`)
+      if (slot.worker !== w) return
+      slot.worker = null
+      this.failPending(slot, 'Indexing was interrupted.')
     })
-    this.worker = w
+    slot.worker = w
     return w
   }
 
-  private failPending(error: string): void {
-    const job = this.pendingJob
+  private failPending(slot: Slot, error: string): void {
+    const job = slot.pendingJob
     if (!job) return
     clearTimeout(job.timer)
-    this.pendingJob = null
+    slot.pendingJob = null
     job.resolve({ id: -1, ok: false, error })
   }
 
   /** Runs one job with a stall watchdog: a silent worker is restarted and the job retried once. */
-  private async extract(job: IndexJob): Promise<IndexResult> {
-    const first = await this.extractOnce(job)
+  private async extract(slot: Slot, job: IndexJob): Promise<IndexResult> {
+    const first = await this.extractOnce(slot, job)
     if (!first.ok && first.error === STALLED && !this.cancelRequested) {
       console.warn(`[shelf] indexer stalled on ${job.path}; restarting worker and retrying`)
-      const second = await this.extractOnce(job)
+      const second = await this.extractOnce(slot, job)
       return !second.ok && second.error === STALLED ? { ...second, error: 'Indexing stalled repeatedly on this file and was skipped.' } : second
     }
     return first
   }
 
-  private extractOnce(job: IndexJob): Promise<IndexResult> {
+  private extractOnce(slot: Slot, job: IndexJob): Promise<IndexResult> {
     if (this.stopTimer) clearTimeout(this.stopTimer)
-    const w = this.ensureWorker()
+    const w = this.ensureWorker(slot)
     return new Promise((resolveJob) => {
       const started = Date.now()
       const arm = (): NodeJS.Timeout =>
         setTimeout(() => {
-          const w2 = this.worker
+          const w2 = slot.worker
           trace(`job ${job.id} watchdog fired after ${Date.now() - started} ms (worker ${w2?.threadId})`)
-          this.worker = null
-          this.failPending(Date.now() - started > INDEX_TIMEOUT_MS ? 'Indexing took too long and was stopped.' : STALLED)
+          slot.worker = null
+          this.failPending(slot, Date.now() - started > INDEX_TIMEOUT_MS ? 'Indexing took too long and was stopped.' : STALLED)
           void w2?.terminate()
         }, Math.min(STALL_MS, Math.max(1000, INDEX_TIMEOUT_MS - (Date.now() - started))))
       const pending = {
@@ -758,35 +776,45 @@ class LibraryScanner {
           pending.timer = arm()
         }
       }
-      this.pendingJob = pending
+      slot.pendingJob = pending
       trace(`job ${job.id} posted to worker ${w.threadId}`)
       w.postMessage(job)
     })
   }
 
-  private terminateWorker(): void {
-    const w = this.worker
-    this.worker = null
-    this.failPending('Indexing was cancelled.')
-    void w?.terminate()
+  private terminateWorkers(): void {
+    for (const slot of this.slots) {
+      const w = slot.worker
+      slot.worker = null
+      this.failPending(slot, 'Indexing was cancelled.')
+      void w?.terminate()
+    }
   }
 
   private stopTimer: NodeJS.Timeout | null = null
   private stopWorkerSoon(): void {
     if (this.stopTimer) clearTimeout(this.stopTimer)
-    // Free the worker's memory when idle.
+    // Free the workers' memory when idle.
     this.stopTimer = setTimeout(() => {
-      if (!this.running && this.worker) {
-        void this.worker.terminate()
-        this.worker = null
+      if (this.running) return
+      for (const slot of this.slots) {
+        void slot.worker?.terminate()
+        slot.worker = null
       }
     }, 30_000)
   }
 
   shutdown(): void {
     this.cancelRequested = true
-    void this.worker?.terminate()
+    for (const slot of this.slots) void slot.worker?.terminate()
   }
+}
+
+interface Slot {
+  /** 1-based, for diagnostics. */
+  n: number
+  worker: Worker | null
+  pendingJob: { resolve: (r: IndexResult) => void; timer: NodeJS.Timeout; alive: () => void } | null
 }
 
 export const scanner = new LibraryScanner()

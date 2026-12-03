@@ -185,8 +185,9 @@ const COMMANDS = {
     const r = await page.evaluate(([c, a]) => window.shelf.invoke(c, ...a), [channel, args])
     console.log(`invoke ${channel} ->`, JSON.stringify(r)?.slice(0, 1500))
   },
-  async idle(timeout = '120000') {
-    // Wait until scanning/indexing has finished.
+  async idle(timeout) {
+    // Wait until scanning/indexing has finished. A bare "idle" line passes '' (not undefined): default it here.
+    const limit = Number(timeout) || 120_000
     const start = Date.now()
     await page.waitForTimeout(800)
     for (;;) {
@@ -195,7 +196,7 @@ const COMMANDS = {
         console.log('idle after', Date.now() - start, 'ms', JSON.stringify(s))
         return
       }
-      if (Date.now() - start > Number(timeout)) {
+      if (Date.now() - start > limit) {
         // Diagnostics: what the main process is still waiting on (fs requests, timers, workers…).
         const info = await app.evaluate(() => {
           const counts = {}
