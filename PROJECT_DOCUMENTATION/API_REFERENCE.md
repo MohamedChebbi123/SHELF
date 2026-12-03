@@ -53,15 +53,17 @@ Shelf has **no HTTP API**. Its "API" is the Electron IPC contract between render
 ### Folders and scanning
 | Channel | Args | Returns | Side effects |
 |---|---|---|---|
-| `folders:list` | – | `FolderRecord[]` (with docCount) | |
+| `folders:list` | – | `FolderRecord[]` (with docCount, excludedCount) | |
 | `folders:pick` | – | last added `FolderRecord` or null | dialog, multi-select |
-| `folders:add` | absPath | `FolderRecord` | N, scan, watch |
+| `folders:add` | absPath | `FolderRecord` | N, scan, watch. Refused unless the path was granted by a drop (see `paths:grant`) |
 | `folders:remove` | id | void | N; DB rows only |
 | `folders:refresh` / `folders:refreshAll` | id / – | void | queue scan |
 | `folders:tree` | id | string[] (rel dirs) | |
 | `folders:children` | id, dir ≤4096 | `SubfolderEntry[]` {name, path, docCount} | |
 | `folders:open` | id | void | `shell.openPath` |
 | `folders:setSidecar` | id, boolean | `SidecarResult` {imported, written, failed} | N |
+| `folders:excluded` | id | `ExcludedFile[]` {path, relPath, excludedAt, exists} | files removed from the library (m7) |
+| `folders:unexclude` | id, absPath[] ≤100 000 \| null | void | N, rescan; null = restore all |
 | `scan:cancel` | – | void | terminates workers |
 | `scan:status` | – | `ScanProgress` | |
 
@@ -86,7 +88,7 @@ Shelf has **no HTTP API**. Its "API" is the Electron IPC contract between render
 | `docs:showInFolder` | id | void | |
 | `docs:copyPath` | ids | void | CRLF-joined paths to clipboard |
 | `docs:pickFiles` | – | `DocumentRecord[]` | dialog, adds files |
-| `docs:addFiles` | absPath[] ≤500 | `DocumentRecord[]` | throws on unsupported type/missing file |
+| `docs:addFiles` | absPath[] ≤500 | `DocumentRecord[]` | throws on unsupported type/missing file, and unless every path was granted by a drop |
 | `docs:pdfData` | id | Uint8Array | PDF only, ≤ 1 GB |
 | `docs:epubData` | id | Uint8Array | EPUB only, ≤ 1 GB |
 | `docs:content` | id | `DocContent` {kind: html (DOCX, + warnings) \| markdown \| text (+encoding)} | text ≤ 64 MB |
@@ -162,6 +164,12 @@ matchCount, ocr}.
 ## Preload bridge (`window.shelf`)
 `invoke(channel, …args)`, `send(channel, …args)`, `on(channel, listener) → unsubscribe`, `pathForFile(File)`
 (Electron `webUtils`, for drag-and-drop), `platform`. Channels not in the whitelists are rejected in the preload.
+
+**Path grants (0.7.0, S1).** `pathForFile` also sends the resolved path to main on `paths:grant`
+(`PATH_GRANT_CHANNEL`, synchronous, origin-checked). It is in no whitelist, so the renderer cannot send it through
+`send`/`invoke`. `folders:add` and `docs:addFiles` accept a path only if it was granted: each grant is single-use,
+expires after 60 s, and a call is refused as a whole if any path lacks one (`electron/main/pathGrants.ts`). Dialog
+channels (`folders:pick`, `docs:pickFiles`) do not need grants: the path comes from main.
 `tests/ipc-channels.test.ts` checks that the whitelist and handlers agree.
 
 ## `shelf://` protocol

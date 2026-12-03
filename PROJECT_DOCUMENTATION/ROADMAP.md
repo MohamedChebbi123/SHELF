@@ -15,13 +15,13 @@ Sections 1–3 describe the **existing state and the project's own plans** (from
 | 0.5.0 | 2026-12-02 | Metadata editing, "← Results", Open with…, 5 UI languages, `.shelf.json` tag files, packaging fix |
 | 0.5.1 | 2026-12-02 | "Not searchable" markers and filter |
 | 0.6.0 | 2026-12-03 (`0c3fade`, HEAD) | Word forms, "Did you mean", French elision, year/description, Write to file |
-| **0.7.0** | **uncommitted** | Author/language/year filters & sorts, search operators, bulk metadata edit, ES/IT/DE word forms, PDF links, moved-file detection, parallel indexing, XMP writing, accent-insensitive sort, code-signing workflow |
+| **0.7.0** | **committed on `release/0.7.0`, not released** | Author/language/year filters & sorts, search operators, bulk metadata edit, ES/IT/DE word forms, PDF links, moved-file detection, parallel indexing, XMP writing, accent-insensitive sort, code-signing workflow |
 
 The git history starts at "Initial commit" (2026-12-01) with 16 commits; several early commit messages are
 placeholders ("your commit message", "md change").
 
 ## 2. What works today (verified)
-All features listed as ✅ in [FEATURES.md](FEATURES.md). Unit tests 78/78 and typecheck pass on the current working
+All features listed as ✅ in [FEATURES.md](FEATURES.md). Unit tests 120/120, typecheck and lint pass on the current working
 tree. TODO.md records manual/automated verification in the real app for 0.2.0, 0.3.0 and 0.3.1 features
 (not re-run during this investigation).
 
@@ -30,7 +30,7 @@ tree. TODO.md records manual/automated verification in the real app for 0.2.0, 0
 ### Open (SHELF/TODO.md)
 - [ ] **Intermittent indexing stall** (once in ~40 runs under heavy load; diagnostics added; a later suspected repeat
   was a driver bug). Needs `logs/diagnostics.log` from a recurrence.
-- [ ] **No linter** configured.
+- [x] ESLint configured (0.7.0, `npm run lint`).
 - [ ] **Code-sign the installer** — workflow ready (0.7.0); requires buying a certificate and adding secrets.
 
 ### Ideas / later (TODO.md) — not implemented
@@ -63,7 +63,7 @@ theme fonts limited to installed fonts; custom CSS cannot use images.
    PDF links; signing workflow) rather than one large commit.
 
 ### 4.2 Quality
-- Add ESLint (typescript-eslint, react-hooks rules) as TODO.md already plans.
+- Done in 0.7.0: ESLint (typescript-eslint, react-hooks rules) in `tools/lint/`.
 - Add `"type": "module"` or rename tests to `.mts` to remove the warnings (check the build first).
 - Add unit tests for `LibraryScanner` orchestration (stall retry, cancellation, per-folder failure), the OCR queue and
   sidecar writing (temp dirs make this feasible), and a small i18n check that every `t('…')` literal exists in

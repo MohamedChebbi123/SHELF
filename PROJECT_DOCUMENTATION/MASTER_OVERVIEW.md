@@ -6,7 +6,7 @@
 |---|---|
 | Name | **Shelf** (`productName` Shelf, npm name `shelf`, appId `app.shelf.desktop`) |
 | Tagline | "A private, local-first library and reader for PDFs, EPUB books and documents." |
-| Version | `0.7.0` in `SHELF/package.json` (uncommitted); last tagged release `v0.6.0` |
+| Version | `0.7.0` in `SHELF/package.json` (branch `release/0.7.0`, unreleased); last tagged release `v0.6.0` |
 | License | MIT (`LICENSE`, `SHELF/LICENSE`); third-party notices in `THIRD_PARTY_NOTICES.md` |
 | Author | Mohamed Chebbi |
 | Repository | `https://github.com/MohamedChebbi123/SHELF` (git remote `origin`) |
@@ -73,7 +73,7 @@ search, French elision and stemming, French UI).
 
 - **Active**, mature for its age: first commit 2026-12-01, 16 commits, tags v0.3.1/0.4.0/0.5.0/0.5.1/0.6.0.
   (CHANGELOG describes 0.1.0–0.3.0 which predate the public git history: the initial commit already contained them.)
-- Working tree contains the **unreleased 0.7.0** (uncommitted). Unit tests 78/78 pass; typecheck clean.
+- Branch `release/0.7.0` holds the **unreleased 0.7.0**. Unit tests 120/120 pass; typecheck and lint clean.
 - No TODO/FIXME comments in source. Open items tracked in `SHELF/TODO.md` (see [ROADMAP.md](ROADMAP.md)).
 - Local `SHELF/release/` holds old locally built installers (0.2.0–0.4.0 Windows, 0.3.1 `.deb`); whether GitHub
   releases exist for each tag was **not verified** (no network check performed).

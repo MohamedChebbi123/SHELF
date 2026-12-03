@@ -54,12 +54,12 @@ Output folders are gitignored. Add them in Shelf as library folders.
 npm run typecheck   # tsc --noEmit for tsconfig.node.json and tsconfig.web.json
 npm test            # node --import ./tests/support/register.mjs --test "tests/**/*.test.ts"
 ```
-Status on 2026-12-03 (working tree incl. uncommitted 0.7.0): typecheck clean; **78 tests, 78 pass, ~1.4 s**.
+Status on 2026-12-03 (branch `release/0.7.0`): typecheck and lint clean; **120 tests, 120 pass** (78 before the 0.7.0 fixes).
 Node prints harmless `MODULE_TYPELESS_PACKAGE_JSON` warnings for each test file (package.json has no `"type"`).
 
 Test infrastructure: tests import TypeScript directly (Node type stripping) via `tests/support/hooks.mjs`, which
 resolves the `@shared`/`@` aliases and replaces `electron` with `electron-stub.mjs`. Database tests use in-memory or
-temp SQLite databases. No linter is configured (TODO.md).
+temp SQLite databases. ESLint: `npm run lint:install` once, then `npm run lint` (config in `tools/lint/`).
 
 ### End-to-end driver
 ```bash

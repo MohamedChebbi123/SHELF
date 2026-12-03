@@ -1,12 +1,12 @@
 # Shelf — Feature Inventory
 
 Status legend: **✅ Implemented** (verified in source) · **🟡 Partial** · **📋 Planned** (in TODO/CHANGELOG ideas only) ·
-**⚪ Unused**. "0.7.0" marks features present only in the **uncommitted** working tree.
+**⚪ Unused**. "0.7.0" marks features new in the unreleased 0.7.0 (branch `release/0.7.0`).
 Paths are relative to `SHELF/`. IPC channel details: [API_REFERENCE.md](API_REFERENCE.md). Tables: [DATABASE.md](DATABASE.md).
 
 Summary: **35 user-facing features implemented** (sections A–F), plus developer tooling (G). **2** have partial
 aspects (C5 find highlighting in flow documents; C8 highlights limited to PDF/EPUB). **6** planned items, 0
-deprecated. Wholly new in the uncommitted 0.7.0: A3 (moved files) and B5 (field operators); 0.7.0 also extends
+deprecated. Wholly new in the unreleased 0.7.0: A3 (moved files) and B5 (field operators); 0.7.0 also extends
 A2, A5, A8, A9, B2 and C3.
 
 ---

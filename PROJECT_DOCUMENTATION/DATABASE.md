@@ -1,8 +1,8 @@
 # Shelf — Database
 
-Source of truth: `SHELF/electron/main/db/migrations.ts` (6 migrations) and `SHELF/electron/main/db/database.ts`.
-Engine: SQLite via better-sqlite3, file `<userData>/shelf.db`. Current schema version: **6** (`PRAGMA user_version`).
-Migration 6 exists only in the uncommitted 0.7.0 working tree; released v0.6.0 is at version 5.
+Source of truth: `SHELF/electron/main/db/migrations.ts` (7 migrations) and `SHELF/electron/main/db/database.ts`.
+Engine: SQLite via better-sqlite3, file `<userData>/shelf.db`. Current schema version: **7** (`PRAGMA user_version`).
+Migrations 6 and 7 ship with 0.7.0; released v0.6.0 is at version 5.
 
 ## Connection settings
 `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`. Custom SQL function
@@ -26,6 +26,7 @@ erDiagram
   documents ||--o{ document_notes : "CASCADE"
   documents ||--o{ reading_sessions : "document_id (SET NULL)"
   documents ||--o| ocr_jobs : "document_id (CASCADE)"
+  folders ||--o{ excluded_paths : "folder_id (CASCADE), m7"
 
   folders { INTEGER id PK
     TEXT path "UNIQUE NOCASE"
@@ -63,6 +64,9 @@ erDiagram
     INTEGER document_id FK }
   ocr_jobs { INTEGER document_id PK
     TEXT status "CHECK" }
+  excluded_paths { TEXT path "PK NOCASE"
+    INTEGER folder_id FK
+    INTEGER excluded_at }
   settings { TEXT key PK
     TEXT value "JSON" }
 ```
@@ -148,6 +152,22 @@ Indexes `(document_id, page)`, `(created_at)`.
 `started_at`, `ended_at`, `active_ms`, `pages_read`, `start_percent`, `end_percent`. Upsert keeps the max of
 `active_ms`/`pages_read`.
 
+### `excluded_paths` (m7)
+Files the user removed from the library with "Remove from library". Scans of the folder skip them, so the removal
+sticks (bug B4).
+
+| Column | Type | Notes |
+|---|---|---|
+| path | TEXT PRIMARY KEY COLLATE NOCASE | absolute path of the removed file |
+| folder_id | INTEGER → folders(id) ON DELETE CASCADE | the folder that contained it; removing the folder forgets its exclusions |
+| excluded_at | INTEGER NOT NULL | ms epoch |
+
+Index `idx_excluded_paths_folder(folder_id)`. Written by `removeDocuments` (only for documents inside a folder;
+standalone files have nothing to exclude them from). Deleted by `unexclude` (Settings → Library → "N removed from
+Shelf" → Restore), by `addFiles` and `relinkDocument` when the user adds the same path back explicitly, and by the
+folder cascade. When a new parent folder absorbs a child folder, the child's exclusions are re-parented. Moved-file
+detection (`reconcileMoved`) ignores fresh rows whose path is excluded.
+
 ### `ocr_jobs` (m2)
 `document_id` PK CASCADE, `status CHECK IN (queued, running, done, failed, cancelled)`, `language`, `pages_total`,
 `pages_done`, `error`, `file_mtime` (to invalidate OCR text when the file changes), `created_at`, `updated_at`.
@@ -161,7 +181,8 @@ Indexes `(document_id, page)`, `(created_at)`.
 | Edit metadata | `setMetadataMany` | `user_*` set; values cleaned (`cleanMetadataValue`, per-field max `METADATA_MAX`) |
 | Move detected | `reconcileMoved` | delete fresh row, old row takes path; `indexed_mtime` refreshed |
 | Missing | scan / `resolveDoc` | `missing=1`; data kept |
-| Remove | `removeDocuments` / `removeFolder` | DELETE → cascades to all children; sessions set NULL; thumbnail deleted |
+| Remove | `removeDocuments` / `removeFolder` | DELETE → cascades to all children; sessions set NULL; thumbnail deleted; `removeDocuments` records the path in `excluded_paths` |
+| Restore removed file | `unexclude` | delete from `excluded_paths`, then rescan the folder |
 | Clear stats | `clearStats` | delete sessions, null `completed_at` |
 
 ## Validation layers
@@ -176,4 +197,4 @@ Indexes `(document_id, page)`, `(created_at)`.
 - Before migrating an existing DB: `VACUUM INTO shelf.db.v<current>.bak`.
 - A DB with `user_version` greater than known migrations is **refused** with a "created by a newer version" error.
 - Restored backups with an older schema are migrated on next open; newer ones are rejected at staging.
-- Tests: `tests/database.test.ts` (17 tests) covers upgrades with data.
+- Tests: `tests/database.test.ts` (18 tests) covers upgrades with data, including 6 → 7.

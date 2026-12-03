@@ -46,7 +46,7 @@ Trigger: push of a tag `v*`.
 
 `release-notes.yml` (manual, input `tag`) regenerates notes for an existing release from its uploaded files.
 
-The signing steps in `release.yml` and the signing paragraphs of CONTRIBUTING.md are **uncommitted (0.7.0) changes**.
+The signing steps in `release.yml` and the signing paragraphs of CONTRIBUTING.md are 0.7.0 changes (branch `release/0.7.0`, not yet released).
 
 ## How to release (from `release.yml` header)
 1. Set `version` in `SHELF/package.json`; add `## <version>` to `SHELF/CHANGELOG.md`.

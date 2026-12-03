@@ -38,8 +38,8 @@ library through `shelf://` or IPC, script execution from document content, custo
 
 | # | Finding | Label | Notes |
 |---|---|---|---|
-| S1 | `folders:add` and `docs:addFiles` accept absolute paths from the renderer (drag-and-drop). A compromised renderer could add any supported-type file on disk to the library and then read it through `docs:*Data`/`docs:content`. | [Potential] | Requires renderer code execution first (CSP + sandbox make that hard). Restricted to supported extensions. By design for drop import. |
-| S2 | `shelf://asset` confinement uses `path.resolve` + prefix check; it does not resolve symlinks/junctions, so a link inside a Markdown document's folder pointing elsewhere could serve an image file from outside. | [Potential] | Image extensions only; scanner itself never follows symlinks. |
+| S1 | `folders:add` and `docs:addFiles` accept absolute paths from the renderer (drag-and-drop). A compromised renderer could add any supported-type file on disk to the library and then read it through `docs:*Data`/`docs:content`. | **Fixed in 0.7.0** | Paths must now be granted by the preload's `pathForFile` (a real drop) over `paths:grant`; grants are single-use, expire after 60 s, all-or-nothing (`electron/main/pathGrants.ts`, `tests/path-grants.test.ts`). Verified in Electron: direct `invoke` calls are refused, a real drop still imports. A renderer that runs code could still grant a path by calling the preload with a forged `File`, but Electron returns `''` for files that did not come from the OS. |
+| S2 | `shelf://asset` confinement uses `path.resolve` + prefix check; it does not resolve symlinks/junctions, so a link inside a Markdown document's folder pointing elsewhere could serve an image file from outside. | **Fixed in 0.7.0** | `resolveAsset` (`electron/main/assetPath.ts`) checks the lexical path, then the real paths of both the document folder and the file, and the image extension (`tests/asset-path.test.ts`). |
 | S3 | Production CSP allows `style-src 'unsafe-inline'` (needed for theming and epub.js). | [Confirmed] design trade-off | Mitigated by script restrictions and the CSS guard. |
 | S4 | Installers are not code-signed. | [Confirmed] | SmartScreen warning; integrity relies on GitHub + published SHA-256 checksums. |
 | S5 | `asar: false`: app files are plain on disk, so other local software can modify them. | [Confirmed] config | Ordinary for per-user installs; mention for hardening. |
@@ -62,36 +62,76 @@ No secrets, credentials or API keys exist in the repository's source. `.gitignor
 |---|---|---|
 | Indexing | Up to `min(3, cores−1)` worker threads; recent/small documents first; 6 M char and 300 MB caps; workers stopped after 30 s idle | [Confirmed] |
 | Scan | Batched upserts (100), throttled progress events (120 ms), coalesced change events (700 ms) | [Confirmed] |
-| Library lists | `queryDocuments` returns all matching rows with correlated subqueries (`EXISTS ocr`, `group_concat` tags) per row; no pagination. The list view is virtualized; the SQL is not. | [Potential] bottleneck for very large libraries; `--many 3000` sample exists for testing; no measurements found |
-| Name search | `LIKE '%term%'` on name/title/author: full scan per query | [Potential] at large scale |
+| Library lists | `queryDocuments` returns all matching rows with correlated subqueries (`EXISTS ocr`, `group_concat` tags) per row; no pagination. The list view is virtualized; the SQL is not. | [Measured] fine at 3,000 documents (below) |
+| Name search | `LIKE '%term%'` on name/title/author: full scan per query | [Measured] 29 ms at 3,000 documents |
 | Spelling suggestion | Scans up to 200,000 vocab terms with the same first letter, only when there are no hits | [Potential] |
 | Reader data | `docs:pdfData`/`docs:epubData` send the whole file (≤ 1 GB) over IPC into renderer memory | [Potential] memory pressure with very large files or many tabs |
 | PDF canvases | Released when pages leave the view (fixed 0.3.1 leak) | [Confirmed] |
 | EPUB | epub.js listener leaks patched (`epubLeakFix.ts`) | [Confirmed] |
 | OCR | One job at a time, one page image in memory, ~200 dpi, max side 3400 px | [Confirmed] |
 
+### Measurements (0.7.0, December 2026)
+Windows 11, development build (`npm run dev` output run by Electron), library = `seed-sample.mjs --many 3000`
+(3,023 documents, all indexed). Times are the median of 7 `window.shelf.invoke` round trips from the renderer,
+including IPC and JSON serialization.
+
+| Query | Rows | Payload | Median |
+|---|---|---|---|
+| `docs:query` All documents (any sort: added, name, author, year, size) | 3,023 | 1.73 MB | 26–30 ms |
+| `docs:query` Type = Markdown | | | 15 ms |
+| `docs:query` other filters (PDF, author, language, decade, not searchable) | 0–few | | 1–2 ms |
+| `docs:query` name filter "note" (library search box) | | | 29 ms |
+| `search:query` "note" / "cloud" (full text) | | | 28 ms / 17 ms |
+| `docs:facets` | | | 1.6 ms |
+
+The sample has no author, language or year metadata, so those filters return no rows; their cost with real
+metadata is not measured. Indexing 3,023 documents from scratch with 3 workers took 6–6.5 s (stress runs below).
+
+**Memory** (working set of all processes, `app.getAppMetrics()`), opening five 41 MB, 1,000-page PDFs at once
+with an image every 20 pages, then visiting and scrolling each tab: 620 MB before, peak about 1,415 MB while the
+index workers read the new PDFs (main process ≈ 790 MB, renderer peak 428 MB), 666 MB after settling. No leak seen;
+no change made.
+
+**Scanner stress** (Phase 4): 5 cold runs of the 3,023-document sample through the real Electron app: every run
+reached idle in 5.9–6.4 s with the same result (3,021 indexed, 1 failed = the deliberately corrupted PDF, 1 empty).
+With `SHELF_TEST_STALL_ONCE` (a worker hangs once), the watchdog replaced the worker and the retry succeeded (21 s).
+The intermittent stall in TODO.md did not reproduce; `diagnostics.log` was never written.
+
 ## 6. Confirmed bugs and inconsistencies (from code)
 | # | Issue | Location | Impact |
 |---|---|---|---|
-| B1 | Settings → "Default sorting" offers 6 sort keys; `author` and `year` (0.7.0) are missing although valid | `src/components/settings/SettingsView.tsx` ~L148 | Cosmetic/feature gap |
-| B2 | Theme preview bar text "Previewing" is hard-coded English (not passed through `t()`) | `src/app/App.tsx` `PreviewBar` | i18n gap |
-| B3 | `resetSettings()` does not call `applyLanguage()` (unlike `setSettings`), so main-process dialogs may keep the previous language until restart after a reset | `electron/main/services/settings.ts` | Minor; not runtime-tested |
-| B4 | "Remove from library" deletes the row, but there is no exclusion list: a removed file inside a library folder will be found again by the next scan and re-added as a new, empty-history document | `services/documents.ts` `removeDocuments`, `library.ts` `scanFolder` | Behavior inferred from code, **not runtime-tested**; the confirmation text does not mention it |
-| B5 | TODO.md "Ideas" still lists "Export highlights and notes (Markdown)", which is implemented (0.4.0) | `SHELF/TODO.md` | Docs only |
-| B6 | Each test file triggers a `MODULE_TYPELESS_PACKAGE_JSON` warning | `package.json` (no `"type"`) | Noise only |
+All six were fixed in 0.7.0.
 
-Known open issue (from TODO.md): intermittent indexing stall seen once in ~40 runs under heavy parallel load,
-unreproduced since diagnostics were added. [Unverified]
+| # | Issue | Status |
+|---|---|---|
+| B1 | Settings → "Default sorting" was missing `author` and `year` | **Fixed**: options come from `SORT_KEYS` / `SORT_LABELS` (`shared/types.ts`), shared with the library view |
+| B2 | Theme preview bar text "Previewing" was hard-coded English | **Fixed**: `tx('Previewing')`, translated in fr/es/it/de |
+| B3 | `resetSettings()` did not call `applyLanguage()` | **Fixed**, with `tests/settings.test.ts` |
+| B4 | "Remove from library" did not stick: the next scan re-added the file | **Fixed**: confirmed by a failing test first; `excluded_paths` (migration 7), skipped by scans and moved-file detection, restorable in Settings → Folders (`tests/exclusions.test.ts`). The confirmation text now says scans will skip the files and that Settings → Library can restore them. |
+| B5 | TODO.md listed an implemented idea | **Fixed** |
+| B6 | `MODULE_TYPELESS_PACKAGE_JSON` warning per test file | **Fixed**: the test loader hook (`tests/support/hooks.mjs`) gives `.ts` files the `module-typescript` format |
+
+Also fixed while testing the scanner (Phase 4): a worker that failed to start rejected the whole pool; a result
+for a document that was relinked or modified while it was being indexed overwrote the newer state (now discarded
+and re-queued); a Refresh requested during a cancel was lost; the fingerprint backfill was not rescheduled when
+stopped mid-pass; the OCR progress timer could fire after quit.
+
+Known open issue (from TODO.md): intermittent indexing stall seen once in ~40 runs under heavy parallel load. Not
+reproduced in the Phase 4 stress runs; the watchdog recovers from a forced stall. [Unverified]
 
 ## 7. Technical debt and quality
-- **No linter/formatter** configured (TODO.md). TypeScript strict + tests are the only static checks.
+- **Linter**: ESLint (`npm run lint`, zero warnings allowed; run in CI). It lives in its own package `tools/lint/`
+  (`npm run lint:install`) because typescript-eslint does not support TypeScript 7 yet; it brings its own
+  TypeScript 5.9. No formatter.
 - **No renderer/component tests**; UI behavior relies on manual runs and the Playwright driver script (not in CI).
-- **E2E not in CI**; CI does not build installers (only release does) and runs only on Windows.
+- **E2E not in CI**; CI does not build installers (only release does). CI runs typecheck, lint, tests and the
+  build on Windows and Ubuntu (the Ubuntu job was added in 0.7.0 and has not run yet).
 - Large components (`PdfReader.tsx` 796 lines, `EpubReader.tsx` 782, `LibraryView.tsx` 560, `SettingsView.tsx` 536)
   and `ipc/register.ts` (651) concentrate a lot of logic.
 - `shared/i18n` dictionaries are large hand-maintained files (~1,000 lines each); English text is the key, so
-  editing an English string silently orphans its translations (fallback to English). `tests/i18n.test.ts` has 4 tests.
-- The whole 0.7.0 feature set is uncommitted: a single large commit/PR risk; consider committing in reviewable steps.
+  editing an English string silently orphans its translations (fallback to English). `tests/i18n-keys.test.ts`
+  now fails when a `t()`/`tx()` text or `plural()` noun is missing from any dictionary.
+- Indexing errors (`index_error`) from the workers are stored in English and not all are in the dictionaries.
 - Zero TODO/FIXME comments in source (open items are tracked in TODO.md instead).
 
 ## 8. Test coverage map
@@ -103,4 +143,13 @@ unreproduced since diagnostics were added. [Unverified]
 | Moved files | `moved.test.ts` | multi-folder moves |
 | CSS guard, theme import | `css-guard.test.ts`, `appearance.test.ts` | – |
 | fs guard, backup, links, open files, export, text decoding, IPC whitelist, i18n, search badge | respective tests | – |
-| Scanner/worker orchestration, OCR queue, sidecar writing, readers, stores, UI | — | **untested by unit tests** (manually/E2E verified per TODO.md) |
+| Scanner pool: stall recovery, heartbeats, cancel, failing folder, exactly-once indexing, worker start failure, relink during indexing, refresh during cancel | `scanner.test.ts` (fake workers) | real worker threads (covered by the stress run only) |
+| Remove from library / restore | `exclusions.test.ts` | – |
+| Fingerprint backfill | `fingerprint-backfill.test.ts` | – |
+| Path grants, asset confinement | `path-grants.test.ts`, `asset-path.test.ts` | – |
+| OCR queue | `ocr-queue.test.ts` (fake worker) | tesseract itself |
+| Sidecar writing | `sidecar-writing.test.ts` | – |
+| Translations complete | `i18n-keys.test.ts` | dynamic keys |
+| Readers, stores, UI | — | **untested by unit tests** (manually/E2E verified per TODO.md) |
+
+Test count: 78 before 0.7.0 fixes, 120 after (`npm test`).

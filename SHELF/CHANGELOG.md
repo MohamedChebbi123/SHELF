@@ -28,6 +28,12 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - **Faster first indexing**: several documents are read in parallel (up to 3, depending on your processor), and
   recently opened documents are indexed first.
 - Release builds can be **code-signed** for Windows (see CONTRIBUTING.md).
+- **Removed files stay removed.** "Remove from library" on a file inside one of your folders now also keeps
+  later scans from adding it back. *Settings â†’ Library* shows how many files each folder has removed, and lets you
+  restore them one by one or all at once. Adding the file yourself (drag and drop, *Open with*, *Open documents*)
+  also brings it back.
+- Documents indexed by earlier versions get their content fingerprint in the background while Shelf is idle, so
+  moved files are recognized reliably for them too.
 
 ### Changed
 
@@ -36,6 +42,29 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - **Write to file** for PDFs also updates the PDF's XMP metadata, which most PDF readers show in preference to the
   document information. It is updated in the same incremental update, so the original bytes are still kept
   unchanged. A PDF whose XMP metadata cannot be located safely is refused instead of being half updated.
+- *Settings â†’ Default sorting* offers every sort order, including *Author* and *Year*.
+- Files and folders can only be added from the renderer when the user dropped them; native dialogs and *Open
+  with* are unchanged. A compromised page could otherwise have asked Shelf to add any file on disk.
+
+### Fixed
+
+- Indexing: a worker that could not start no longer stops the whole run; a document relinked or changed while it
+  was being indexed is indexed again instead of keeping the old file's text; *Refresh* clicked while a scan is
+  being cancelled now runs.
+- Images in Markdown documents can no longer be served through a symbolic link or junction that points outside
+  the document's folder.
+- Resetting the settings now also switches dialogs and messages to the reset language right away.
+- The theme preview bar ("Previewing â€¦") is translated.
+- Quitting during OCR could raise a "Database is not open" error from a late progress update.
+- The library subtitle could show stale folder totals; the PDF fit-to-width zoom was recomputed on every render.
+
+### Development
+
+- ESLint (`npm run lint:install`, then `npm run lint`), with typescript-eslint and the React hooks rules; CI runs it
+  and now runs the checks on Ubuntu as well as Windows.
+- New unit tests for the scanner's worker pool, the OCR queue, tag-file writing, removed files, the fingerprint
+  backfill, `shelf://asset` confinement, path grants, and a check that every interface text is translated in
+  each language. No more `MODULE_TYPELESS_PACKAGE_JSON` warnings in tests.
 
 ## 0.6.0
 

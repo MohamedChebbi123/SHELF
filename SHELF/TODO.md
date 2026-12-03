@@ -15,7 +15,14 @@ Open items:
   Note (2026-12-03): a suspected repeat during 0.6.0 testing was a driver bug, not a stall — a bare `idle`
   command in scripts/drive.mjs got a timeout of 0 and gave up after its first poll while indexing was running
   normally (fixed). If an earlier report came from a bare `idle`, it may have been the same thing.
-- [ ] No linter is configured (TypeScript strict mode and the unit tests are the static checks).
+  0.7.0 (2026-12-03): the worker pool now has unit tests (stall/retry, cancellation, per-folder failures, three
+  workers) and three races were fixed (pool rejected by one failing slot, stale results after a relink, refresh
+  lost during cancel). Stress runs with 3,000 documents: 7 fresh indexings (one with SHELF_TEST_STALL_ONCE), all
+  complete in ~6 s (21 s with the forced stall), no diagnostics.log written.
+- [x] ESLint configured (0.7.0): `npm run lint:install` once, then `npm run lint`; runs in CI.
+- [x] "Remove from library" sticks (0.7.0): exclusion list, restorable in Settings â†’ Library.
+- [ ] Stored indexing errors (`index_error`, e.g. "Indexing stalled repeatedlyâ€¦") are English sentences shown as
+  is; they are not translated in the interface.
 - [ ] Code-sign the installer before wide distribution (SmartScreen). The release workflow is ready (0.7.0): add the
   `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets once a certificate is bought (see CONTRIBUTING.md).
 - [x] PDF link annotations are rendered (0.7.0): internal links, named actions, web/email links via the confirmation.
