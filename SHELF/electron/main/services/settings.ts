@@ -2,9 +2,9 @@ import { app } from 'electron'
 import { z } from 'zod'
 import { getDb } from '../db/database'
 import { resolveLanguage, setLanguage } from '../../../shared/i18n'
-import { DEFAULT_SETTINGS, type SessionState, type Settings } from '../../../shared/types'
+import { DEFAULT_SETTINGS, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
 
-const sortKey = z.enum(['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size'])
+const sortKey = z.enum(SORT_KEYS)
 
 export const settingsPatchSchema = z
   .object({

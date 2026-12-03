@@ -76,7 +76,7 @@ export function listFolders(): FolderRecord[] {
   const rows = getDb()
     .prepare(
       `SELECT f.*, (SELECT COUNT(*) FROM documents d WHERE d.folder_id = f.id) AS doc_count
-       FROM folders f ORDER BY f.name COLLATE NOCASE`
+       FROM folders f ORDER BY fold(f.name)`
     )
     .all() as FolderRow[]
   return rows.map((r) => ({

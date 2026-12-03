@@ -12,7 +12,7 @@ import type {
   ReadingProgress,
   SortKey
 } from '../../../shared/types'
-import { METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
+import { METADATA_FIELDS, METADATA_MAX, languageKey, type LibraryFacets } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 interface DocRow {
@@ -26,6 +26,7 @@ interface DocRow {
   author: string | null
   language: string | null
   publisher: string | null
+  year: string | null
   type: DocType
   size: number
   created_at: number | null
@@ -47,7 +48,7 @@ interface DocRow {
 export const DOC_SELECT = `
   SELECT d.id, d.folder_id, f.name AS folder_name, d.path, d.rel_dir, d.name, COALESCE(d.user_title, d.title) AS title,
          COALESCE(d.user_author, d.author) AS author, COALESCE(d.user_language, d.language) AS language,
-         COALESCE(d.user_publisher, d.publisher) AS publisher,
+         COALESCE(d.user_publisher, d.publisher) AS publisher, COALESCE(d.user_year, d.year) AS year,
          d.type, d.size, d.created_at, d.modified_at, d.added_at, d.last_opened_at, d.completed_at, d.page_count, d.favorite, d.missing,
          d.index_status, d.index_error, d.thumb, rp.percent AS progress,
          EXISTS (SELECT 1 FROM doc_pages op WHERE op.doc_id = d.id AND op.source = 'ocr') AS ocr_text,
@@ -68,6 +69,7 @@ export function mapDoc(r: DocRow): DocumentRecord {
     author: r.author,
     language: r.language,
     publisher: r.publisher,
+    year: r.year,
     type: r.type,
     size: r.size,
     createdAt: r.created_at,
@@ -93,13 +95,24 @@ export function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (c) => '\\' + c)
 }
 
+/** Effective values (the user's edit, else the file's), as SQL expressions. */
+export const AUTHOR = 'COALESCE(d.user_author, d.author)'
+/** The year as a number: the first four characters of the year field ("1862", "1862-05-01"). */
+export const YEAR = 'CAST(NULLIF(substr(COALESCE(d.user_year, d.year), 1, 4), \'\') AS INTEGER)'
+/** Same as languageKey(): primary subtag, lowercased. */
+export const LANG_KEY = `lower(CASE WHEN instr(replace(replace(COALESCE(d.user_language, d.language), '_', '-'), ' ', '-'), '-') > 0
+  THEN substr(COALESCE(d.user_language, d.language), 1, instr(replace(replace(COALESCE(d.user_language, d.language), '_', '-'), ' ', '-'), '-') - 1)
+  ELSE COALESCE(d.user_language, d.language) END)`
+
 const ORDER: Record<SortKey, string> = {
-  'name-asc': 'd.name COLLATE NOCASE ASC',
-  'name-desc': 'd.name COLLATE NOCASE DESC',
-  added: 'd.added_at DESC, d.name COLLATE NOCASE ASC',
-  opened: 'd.last_opened_at IS NULL, d.last_opened_at DESC, d.name COLLATE NOCASE ASC',
+  'name-asc': 'fold(d.name) ASC, d.name ASC',
+  'name-desc': 'fold(d.name) DESC, d.name DESC',
+  added: 'd.added_at DESC, fold(d.name) ASC, d.name ASC',
+  opened: 'd.last_opened_at IS NULL, d.last_opened_at DESC, fold(d.name) ASC, d.name ASC',
   modified: 'd.modified_at DESC',
-  size: 'd.size DESC'
+  size: 'd.size DESC',
+  author: `${AUTHOR} IS NULL, fold(${AUTHOR}) ASC, fold(d.name) ASC, d.name ASC`,
+  year: `${YEAR} IS NULL, ${YEAR} DESC, fold(d.name) ASC, d.name ASC`
 }
 
 export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
@@ -141,6 +154,22 @@ export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
     }
   }
   if (q.favoritesOnly) where.push('d.favorite = 1')
+  if (q.author) {
+    where.push(`fold(${AUTHOR}) = fold(?)`)
+    params.push(q.author)
+  }
+  if (q.language) {
+    where.push(`${LANG_KEY} = ?`)
+    params.push(languageKey(q.language))
+  }
+  if (q.yearFrom != null) {
+    where.push(`${YEAR} >= ?`)
+    params.push(q.yearFrom)
+  }
+  if (q.yearTo != null) {
+    where.push(`${YEAR} <= ?`)
+    params.push(q.yearTo)
+  }
   // Same rule as isSearchable() in the renderer: indexed with text, or text recognized by OCR.
   if (q.unsearchableOnly)
     where.push(
@@ -167,6 +196,26 @@ export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
   }
   const sql = `${DOC_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order}`
   return (getDb().prepare(sql).all(...params) as DocRow[]).map(mapDoc)
+}
+
+/** Authors, languages and decades present in the library (documents still on disk), most frequent first. */
+export function getFacets(): LibraryFacets {
+  const db = getDb()
+  const rows = <T,>(sql: string): T[] => db.prepare(sql).all() as T[]
+  return {
+    authors: rows<{ value: string; count: number }>(
+      `SELECT ${AUTHOR} AS value, COUNT(*) AS count FROM documents d WHERE d.missing = 0 AND ${AUTHOR} IS NOT NULL
+       GROUP BY fold(${AUTHOR}) ORDER BY count DESC, fold(value) LIMIT 200`
+    ),
+    languages: rows<{ value: string; count: number }>(
+      `SELECT ${LANG_KEY} AS value, COUNT(*) AS count FROM documents d WHERE d.missing = 0 AND COALESCE(d.user_language, d.language) IS NOT NULL
+       GROUP BY 1 HAVING value <> '' ORDER BY count DESC, value LIMIT 50`
+    ),
+    decades: rows<{ value: number; count: number }>(
+      `SELECT (${YEAR} / 10) * 10 AS value, COUNT(*) AS count FROM documents d WHERE d.missing = 0 AND ${YEAR} BETWEEN 1000 AND 2199
+       GROUP BY 1 ORDER BY value DESC`
+    )
+  }
 }
 
 export function getDocuments(ids: number[]): DocumentRecord[] {
@@ -214,13 +263,13 @@ export function getDetails(id: number): DocumentDetails {
   const tags = db
     .prepare(
       `SELECT t.id, t.name, t.color, 0 AS count FROM tags t JOIN document_tags dt ON dt.tag_id = t.id
-       WHERE dt.document_id = ? ORDER BY t.name COLLATE NOCASE`
+       WHERE dt.document_id = ? ORDER BY fold(t.name)`
     )
     .all(id) as DocumentDetails['tags']
   const collections = db
     .prepare(
       `SELECT c.id, c.name, c.created_at AS createdAt, 0 AS count FROM collections c
-       JOIN collection_documents cd ON cd.collection_id = c.id WHERE cd.document_id = ? ORDER BY c.name COLLATE NOCASE`
+       JOIN collection_documents cd ON cd.collection_id = c.id WHERE cd.document_id = ? ORDER BY fold(c.name)`
     )
     .all(id) as DocumentDetails['collections']
   const textLength = (db.prepare('SELECT text_length FROM documents WHERE id = ?').get(id) as { text_length: number }).text_length
@@ -269,6 +318,14 @@ export function cleanMetadataValue(field: keyof DocumentMetadata, value: string 
  */
 export function setMetadata(id: number, patch: Partial<DocumentMetadata>): void {
   getDocument(id) // throws when the document does not exist
+  setMetadataMany([id], patch)
+}
+
+/**
+ * Applies the same edits to several documents. Only the fields present in `patch` change; a null or empty value
+ * removes the edit, so each document shows its file's own value again. Returns the number of documents updated.
+ */
+export function setMetadataMany(ids: number[], patch: Partial<DocumentMetadata>): number {
   const sets: string[] = []
   const params: (string | null)[] = []
   for (const key of METADATA_FIELDS) {
@@ -276,8 +333,10 @@ export function setMetadata(id: number, patch: Partial<DocumentMetadata>): void 
     sets.push(`user_${key} = ?`)
     params.push(cleanMetadataValue(key, patch[key]))
   }
-  if (!sets.length) return
-  getDb().prepare(`UPDATE documents SET ${sets.join(', ')} WHERE id = ?`).run(...params, id)
+  if (!sets.length || !ids.length) return 0
+  const db = getDb()
+  const stmt = db.prepare(`UPDATE documents SET ${sets.join(', ')} WHERE id = ?`)
+  return db.transaction(() => ids.reduce((n, id) => n + stmt.run(...params, id).changes, 0))()
 }
 
 export function setFavorite(ids: number[], value: boolean): void {

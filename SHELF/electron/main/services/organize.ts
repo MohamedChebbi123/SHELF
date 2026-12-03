@@ -13,7 +13,7 @@ export function listTags(): Tag[] {
   return getDb()
     .prepare(
       `SELECT t.id, t.name, t.color, COUNT(dt.document_id) AS count FROM tags t
-       LEFT JOIN document_tags dt ON dt.tag_id = t.id GROUP BY t.id ORDER BY t.name COLLATE NOCASE`
+       LEFT JOIN document_tags dt ON dt.tag_id = t.id GROUP BY t.id ORDER BY fold(t.name)`
     )
     .all() as Tag[]
 }
@@ -54,7 +54,7 @@ export function listCollections(): Collection[] {
   return getDb()
     .prepare(
       `SELECT c.id, c.name, c.created_at AS createdAt, COUNT(cd.document_id) AS count FROM collections c
-       LEFT JOIN collection_documents cd ON cd.collection_id = c.id GROUP BY c.id ORDER BY c.name COLLATE NOCASE`
+       LEFT JOIN collection_documents cd ON cd.collection_id = c.id GROUP BY c.id ORDER BY fold(c.name)`
     )
     .all() as Collection[]
 }

@@ -231,7 +231,8 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
             <p className={cn('px-1 text-[12.5px] leading-relaxed text-subtle', recent.length > 0 && 'mt-4')}>
               {tx('Search looks inside PDFs, Word, text and Markdown files — not just file names. Use quotes for an exact phrase, e.g.')}{' '}
               <span className="text-muted">{tx('"container networking"')}</span>. {tx('Accents and capitalization are ignored.')}{' '}
-              {tx('Plural and feminine forms are found too (cheval finds chevaux), except inside quotes.')}
+              {tx('Plural and feminine forms are found too (cheval finds chevaux), except inside quotes.')}{' '}
+              {tx('Narrow results with author:hugo, year:1850-1870 or lang:fr.')}
             </p>
           </div>
         ) : hits.length === 0 && !busy ? (

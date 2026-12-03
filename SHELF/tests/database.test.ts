@@ -9,7 +9,7 @@ import { migrate } from '../electron/main/db/database'
 import { MIGRATIONS } from '../electron/main/db/migrations'
 import { ftsTerm, parseTerms, spellingSuggestion, wordVariants } from '../electron/main/services/search'
 import { descriptionFrom, docxCoreProperties, yearFrom } from '../electron/main/indexer/meta'
-import { editDistance, sameWordForm, stemEn, stemFr, stripElision } from '../electron/main/services/wordForms'
+import { editDistance, sameWordForm, stemEn, stemFr, stemPrefix, stripElision } from '../electron/main/services/wordForms'
 
 function integrity(db: Database.Database): void {
   assert.equal(db.pragma('integrity_check', { simple: true }), 'ok')
@@ -148,6 +148,37 @@ test('light stemmers reduce English and French inflections only', () => {
   assert.equal(editDistance('chevak', 'cheval', 1), 1)
   assert.equal(editDistance('chveal', 'cheval', 1), 1, 'swapped letters count once')
   assert.equal(editDistance('abcdef', 'uvwxyz', 2), 3)
+})
+
+test('Spanish, Italian and German forms are recognized only when those languages are in use', () => {
+  const pairs: Record<'es' | 'it' | 'de', string[][]> = {
+    es: [['libros', 'libro'], ['nuevas', 'nuevo'], ['ciudades', 'ciudad'], ['canciones', 'cancion'], ['luces', 'luz'], ['calles', 'calle'], ['dulces', 'dulce']],
+    it: [['libri', 'libro'], ['pagine', 'pagina'], ['amiche', 'amica'], ['luoghi', 'luogo'], ['stazioni', 'stazione']],
+    de: [['kinder', 'kind'], ['kindern', 'kind'], ['frauen', 'frau'], ['hauser', 'haus'], ['hunde', 'hund'], ['lehrerinnen', 'lehrerin'], ['autos', 'auto']]
+  }
+  for (const [lang, list] of Object.entries(pairs) as ['es' | 'it' | 'de', string[][]][])
+    for (const [a, b] of list) {
+      assert.ok(sameWordForm(a, b, [lang]), `${lang}: ${a} ~ ${b}`)
+      const p = stemPrefix(a, [lang])
+      assert.ok(b.startsWith(p) && a.startsWith(p), `${lang}: both ${a} and ${b} start with the search prefix "${p}"`)
+    }
+  // Off by default: German endings must not change English words.
+  assert.ok(!sameWordForm('mother', 'moth'))
+  assert.ok(!sameWordForm('kinder', 'kind'))
+  assert.ok(!sameWordForm('nation', 'national', ['es', 'it', 'de']), 'still no derivations')
+})
+
+test('library languages turn on Spanish, Italian and German forms in search', async () => {
+  const { stemLanguages } = await import('../electron/main/services/search')
+  const db = searchDb(['Las ciudades nuevas', 'Die Kinder spielen'])
+  const variants = (w: string, langs: ('es' | 'it' | 'de')[]): string[] => wordVariants(db, parseTerms(w)[0], langs)
+  assert.deepEqual(variants('nuevo', []), [], 'not without Spanish')
+  assert.deepEqual(variants('nuevo', ['es']), ['nuevas'])
+  assert.deepEqual(variants('kind', ['de']), ['kinder'])
+  assert.deepEqual(stemLanguages(db), [], 'no document declares a language yet')
+  const fresh = searchDb(['x'])
+  fresh.prepare("UPDATE documents SET language = 'de' WHERE id = 1").run()
+  assert.deepEqual(stemLanguages(fresh), ['de'])
 })
 
 test('search finds plural, feminine and elided forms, but not inside quotes', () => {

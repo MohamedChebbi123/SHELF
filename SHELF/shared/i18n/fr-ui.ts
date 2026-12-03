@@ -525,6 +525,7 @@ export const frUi: Record<string, string> = {
   "Profiles": "Profils",
   "Progress": "Progression",
   "Publisher": "Éditeur",
+  "Narrow results with author:hugo, year:1850-1870 or lang:fr.": "Affinez avec auteur:hugo, année:1850-1870 ou langue:fr.",
   "Write to file…": "Écrire dans le fichier…",
   "Write to file": "Écrire dans le fichier",
   "Write metadata into “{name}”?": "Écrire les métadonnées dans « {name} » ?",

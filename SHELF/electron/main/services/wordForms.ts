@@ -1,9 +1,14 @@
-// Word forms for search: light English and French stemming, French elision and spelling distance.
+// Word forms for search: light stemming (English, French, Spanish, Italian, German), French elision and spelling
+// distance.
 //
 // Shelf does not store stems in the index. A query word is stemmed at search time and matched against the words
 // the index already contains (fts5vocab), so plurals and feminine forms are found ("cheval" ↔ "chevaux",
 // "grand" ↔ "grandes") without re-indexing anything. The stemmers are deliberately "light": they only remove
 // inflection (plural, feminine), never derivation, so "nation" does not match "national".
+//
+// English and French are always on. Spanish, Italian and German endings would also apply to words of other
+// languages ("mother" would match "moth" with German rules), so those are only used when the library or the
+// interface is in that language (see `extra`).
 //
 // Every function here works on words as the index stores them: lowercase, without diacritics
 // (unicode61 remove_diacritics 2).
@@ -41,21 +46,60 @@ export function stemFr(w: string): string {
   return s
 }
 
+/** Spanish: plural "-s/-es", gender "-o/-a" and "-z" ↔ "-ces" (libros → libr = libro, luces → luc = luz). */
+export function stemEs(w: string): string {
+  if (!/^[a-z]{3,}$/.test(w)) return w
+  let s = w
+  if (s.length > 4 && /[^aeiou]es$/.test(s)) s = s.slice(0, -2) // ciudades → ciudad, luces → luc
+  else if (s.length > 4 && /[aeiou]s$/.test(s)) s = s.slice(0, -1) // libros → libro
+  if (s.length >= 5 && /[aoe]$/.test(s)) s = s.slice(0, -1) // libro → libr, nueva → nuev, calle → call
+  if (s.endsWith('z')) s = s.slice(0, -1) + 'c' // luz → luc (= luces)
+  return s
+}
+
+/** Italian: the final vowel carries number and gender (libro/libri, casa/case), with "-che/-chi" ↔ "-ca/-co". */
+export function stemIt(w: string): string {
+  if (!STEMMABLE.test(w)) return w
+  if (w.length >= 5 && /[cg]h[ie]$/.test(w)) return w.slice(0, -2) // amiche → amic, luoghi → luog
+  if (w.length >= 5 && /[aeio]$/.test(w)) return w.slice(0, -1) // libri → libr, stazione → stazion
+  return w
+}
+
+/** German: plural and case endings (Kinder, Kindern, Frauen, Hauses, Lehrerinnen); umlauts are already folded. */
+export function stemDe(w: string): string {
+  if (!STEMMABLE.test(w)) return w
+  if (w.length > 6 && w.endsWith('innen')) return w.slice(0, -3) // lehrerinnen → lehrerin
+  if (w.endsWith('in')) return w // lehrerin (the -n is part of the word)
+  if (w.length > 5 && w.endsWith('ern')) return w.slice(0, -3) // kindern → kind
+  if (w.length > 4 && /(?:em|en|er|es)$/.test(w)) return w.slice(0, -2) // frauen → frau, häuser → haus
+  if (w.length > 4 && /[ens]$/.test(w)) return w.slice(0, -1) // hunde → hund, autos → auto
+  return w
+}
+
+/** Languages whose stemmers are only used when the library or interface is in that language. */
+export type ExtraStemLanguage = 'es' | 'it' | 'de'
+export const EXTRA_STEM_LANGUAGES: readonly ExtraStemLanguage[] = ['es', 'it', 'de']
+const EXTRA_STEMMERS: Record<ExtraStemLanguage, (w: string) => string> = { es: stemEs, it: stemIt, de: stemDe }
+
+function stemmers(extra: readonly ExtraStemLanguage[]): ((w: string) => string)[] {
+  return [stemEn, stemFr, ...extra.map((l) => EXTRA_STEMMERS[l])]
+}
+
 /**
  * The shortest prefix every word sharing a stem with `word` starts with. Endings change at most the last letter
- * of a stem (cheval ↔ chevaux, city ↔ cities), so the stem minus one letter is a safe lower bound.
+ * of a stem (cheval ↔ chevaux, city ↔ cities, luz ↔ luces), so the stem minus one letter is a safe lower bound.
  */
-export function stemPrefix(word: string): string {
-  const stems = [stemEn(word), stemFr(word)].map((s) => s.slice(0, -1))
+export function stemPrefix(word: string, extra: readonly ExtraStemLanguage[] = []): string {
+  const stems = stemmers(extra).map((stem) => stem(word).slice(0, -1))
   let p = stems[0]
-  while (!stems[1].startsWith(p)) p = p.slice(0, -1)
+  while (!stems.every((s) => s.startsWith(p))) p = p.slice(0, -1)
   return p
 }
 
-/** True when `candidate` is another form of `word` in English or French. */
-export function sameWordForm(word: string, candidate: string): boolean {
+/** True when `candidate` is another form of `word` in English, French or one of the `extra` languages. */
+export function sameWordForm(word: string, candidate: string, extra: readonly ExtraStemLanguage[] = []): boolean {
   if (word === candidate) return true
-  return stemEn(word) === stemEn(candidate) || stemFr(word) === stemFr(candidate)
+  return stemmers(extra).some((stem) => stem(word) === stem(candidate))
 }
 
 /** French elided articles and pronouns: l', d', qu', jusqu'… (straight or typographic apostrophe). */

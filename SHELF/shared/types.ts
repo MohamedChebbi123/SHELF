@@ -25,6 +25,8 @@ export interface DocumentRecord {
   author: string | null
   language: string | null
   publisher: string | null
+  /** Publication year as written ("1862"), from the user or the file. */
+  year: string | null
   type: DocType
   size: number
   createdAt: number | null
@@ -211,7 +213,8 @@ export interface ReadingProgress {
   updatedAt: number
 }
 
-export type SortKey = 'name-asc' | 'name-desc' | 'added' | 'opened' | 'modified' | 'size'
+export const SORT_KEYS = ['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size', 'author', 'year'] as const
+export type SortKey = (typeof SORT_KEYS)[number]
 export type NavKey = 'all' | 'recent' | 'favorites' | 'reading' | 'missing'
 
 export interface DocumentQuery {
@@ -227,8 +230,28 @@ export interface DocumentQuery {
   favoritesOnly?: boolean
   /** Only documents whose content cannot be searched (see isSearchable). */
   unsearchableOnly?: boolean
+  /** Exact author (as listed by docs:facets), case-insensitive. */
+  author?: string | null
+  /** Primary language code ("fr" also matches "fr-FR"), see languageKey(). */
+  language?: string | null
+  /** Publication years, inclusive. */
+  yearFrom?: number | null
+  yearTo?: number | null
   text?: string
   sort: SortKey
+}
+
+/** What the library contains, to offer as filters. */
+export interface LibraryFacets {
+  authors: { value: string; count: number }[]
+  languages: { value: string; count: number }[]
+  /** Decades with at least one dated document, e.g. 1860 for 1860–1869. */
+  decades: { value: number; count: number }[]
+}
+
+/** The primary subtag of a language code, lowercased: "fr-FR" → "fr", "EN_us" → "en". */
+export function languageKey(lang: string): string {
+  return lang.trim().toLowerCase().split(/[-_\s]/)[0]
 }
 
 /** Descriptive fields a user can edit. Shelf keeps edits in its own database; the file itself is never changed. */

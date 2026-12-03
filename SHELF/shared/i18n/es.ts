@@ -589,6 +589,7 @@ export const es: Record<string, string> = {
   "Profiles": "Perfiles",
   "Progress": "Progreso",
   "Publisher": "Editorial",
+  "Narrow results with author:hugo, year:1850-1870 or lang:fr.": "Acote los resultados con autor:hugo, año:1850-1870 o idioma:fr.",
   "Write to file…": "Escribir en el archivo…",
   "Write to file": "Escribir en el archivo",
   "Write metadata into “{name}”?": "¿Escribir los metadatos en «{name}»?",

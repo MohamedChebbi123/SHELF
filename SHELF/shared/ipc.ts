@@ -18,6 +18,7 @@ import type {
   ReadingStats,
   DocumentDetails,
   DocumentMetadata,
+  LibraryFacets,
   DocumentQuery,
   DocumentRecord,
   FolderRecord,
@@ -74,6 +75,8 @@ export interface InvokeMap {
   'scan:status': () => ScanProgress
 
   'docs:query': (query: DocumentQuery) => DocumentRecord[]
+  /** Authors, languages and decades in the library, for the filter menu. */
+  'docs:facets': () => LibraryFacets
   'docs:get': (ids: number[]) => DocumentRecord[]
   'docs:details': (id: number) => DocumentDetails
   'docs:favorite': (ids: number[], value: boolean) => void
@@ -174,7 +177,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
   'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:setSidecar',
   'scan:cancel', 'scan:status',
-  'docs:query', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
+  'docs:query', 'docs:facets', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
   'docs:pdfData', 'docs:content', 'docs:epubData',
   'progress:get', 'progress:clearAll', 'history:clearRecent',

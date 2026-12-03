@@ -6,7 +6,7 @@ import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
 import type { AppInfo, StorageStats } from '../../../shared/types'
-import { METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
+import { METADATA_FIELDS, METADATA_MAX, SORT_KEYS } from '../../../shared/types'
 import { dbPath, getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { thumbsDir } from '../paths'
@@ -34,7 +34,7 @@ const name = z.string().trim().min(1, 'Name cannot be empty.').max(120)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable()
 const docType = z.enum(['pdf', 'docx', 'txt', 'md', 'epub'])
 const hlColor = z.enum(['yellow', 'blue', 'green', 'pink'])
-const sortKey = z.enum(['name-asc', 'name-desc', 'added', 'opened', 'modified', 'size'])
+const sortKey = z.enum(SORT_KEYS)
 const absPath = z.string().min(3).max(4096)
 
 const documentQuery = z.object({
@@ -47,6 +47,10 @@ const documentQuery = z.object({
   collectionId: id.nullable().optional(),
   favoritesOnly: z.boolean().optional(),
   unsearchableOnly: z.boolean().optional(),
+  author: z.string().max(500).nullable().optional(),
+  language: z.string().max(64).nullable().optional(),
+  yearFrom: z.number().int().min(0).max(9999).nullable().optional(),
+  yearTo: z.number().int().min(0).max(9999).nullable().optional(),
   text: z.string().max(300).optional(),
   sort: sortKey
 })
@@ -286,6 +290,7 @@ export function registerIpc(): void {
 
   /* Documents */
   handle('docs:query', z.tuple([documentQuery]), (_e, q) => docs.queryDocuments(q))
+  handle('docs:facets', null, () => docs.getFacets())
   handle('docs:get', z.tuple([ids]), (_e, list) => docs.getDocuments(list))
   handle('docs:details', z.tuple([id]), (_e, d) => docs.getDetails(d))
   handle('docs:favorite', z.tuple([ids, z.boolean()]), (_e, list, v) => {
