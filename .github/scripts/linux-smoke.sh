@@ -2,7 +2,7 @@
 # Starts a built Linux copy of Shelf and checks, after a while, that it is still running (a sandbox or library
 # problem makes Electron exit within seconds), that it printed no FATAL error so far and that it opened its library
 # database. Then it stops Shelf; what Electron prints while it is being stopped is not checked.
-# Usage: linux-smoke.sh <name> <command...>      e.g. linux-smoke.sh AppImage ./Shelf-0.11.0-Linux-x64.AppImage
+# Usage: linux-smoke.sh <name> <command...>      e.g. linux-smoke.sh AppImage ./Shelf-0.11.1-x86_64.AppImage
 # Starts its own Xvfb unless DISPLAY is set.
 set -uo pipefail
 

@@ -22,7 +22,8 @@ Key settings:
 - **Windows**: NSIS, x64, not one-click, per-user (no admin), install directory selectable, desktop shortcut.
   File associations with Shelf-specific ProgIDs: `Shelf.PDF`, `Shelf.EPUB`, `Shelf.DOCX`, `Shelf.Markdown`
   (`.md`, `.markdown`), `Shelf.Text` (role Viewer).
-- **Linux**: `deb`, `AppImage` and `rpm` (0.11.0), x64. AppImage uses `toolsets.appimage: 1.0.3` (static runtime, no
+- **Linux**: `deb`, `AppImage` and `rpm` (0.11.0), x64. The AppImage is named `Shelf-<version>-x86_64.AppImage`
+  (0.11.1; the AppImage catalog expects no "Linux" in the name), the others `Shelf-<version>-Linux-x64.<ext>`. AppImage uses `toolsets.appimage: 1.0.3` (static runtime, no
   libfuse2; its launcher adds `--no-sandbox` only when `unshare -Ur true` fails, e.g. Ubuntu 24.04's AppArmor
   rule). RPM: `--rpm-rpmbuild-define=_build_id_links none` (avoids file conflicts with other Electron apps).
   Category Office, MIME types for PDF/EPUB/DOCX/Markdown/text listed in the `.desktop` entry

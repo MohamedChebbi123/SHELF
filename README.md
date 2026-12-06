@@ -204,8 +204,8 @@ sudo apt install ./Shelf-<version>-Linux-x64.deb
 Start Shelf from your applications menu, or run `shelf`. These packages add Shelf to "Open with" in your file
 manager. When a new version is out, *Settings → Updates* tells you and links to its download.
 
-**AppImage (any distribution, no install):** download `Shelf-<version>-Linux-x64.AppImage`, make it executable
-(`chmod +x Shelf-<version>-Linux-x64.AppImage`) and run it. It updates itself from *Settings → Updates*: the new
+**AppImage (any distribution, no install):** download `Shelf-<version>-x86_64.AppImage`, make it executable
+(`chmod +x Shelf-<version>-x86_64.AppImage`) and run it. It updates itself from *Settings → Updates*: the new
 version replaces the file. Keep it in a folder you own, such as `~/Applications`. It does not add a menu entry or
 file associations by itself.
 

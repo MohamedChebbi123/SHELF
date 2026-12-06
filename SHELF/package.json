@@ -2,7 +2,7 @@
   "name": "shelf",
   "productName": "Shelf",
   "desktopName": "shelf.desktop",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
   "main": "out/main/index.js",
@@ -259,7 +259,7 @@
       ]
     },
     "appImage": {
-      "artifactName": "Shelf-${version}-Linux-x64.${ext}"
+      "artifactName": "Shelf-${version}-x86_64.${ext}"
     },
     "rpm": {
       "artifactName": "Shelf-${version}-Linux-x64.${ext}",

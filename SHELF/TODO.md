@@ -27,6 +27,13 @@ Open items:
   `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets once a certificate is bought (see CONTRIBUTING.md).
 - [x] PDF link annotations are rendered (0.7.0): internal links, named actions, web/email links via the confirmation.
 
+## 0.11.1 — Small fixes (done)
+
+- [x] Empty library folders explain what they hold; new installs follow the system theme; AppImage renamed
+  `Shelf-<version>-x86_64.AppImage` (suggestions from the AppImage catalog test, PR AppImage/appimage.github.io#13203).
+- [ ] Optional: open source-code files (`.java`, `.py`, `.js`…) as plain text, off by default like pictures.
+- [ ] AppImage catalog: embedded `.zsync` update information was suggested; not needed for Shelf's own updater.
+
 ## 0.11.0 — Linux AppImage and RPM (done)
 
 - [x] AppImage (self-updating, static runtime: no libfuse2) and `.rpm` next to the `.deb`; release job that starts

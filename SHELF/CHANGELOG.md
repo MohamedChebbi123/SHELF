@@ -2,6 +2,28 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.11.1
+
+### Changed
+
+- **Shelf follows your system's light or dark mode** on a new install, instead of always starting dark. If you
+  already use Shelf, nothing changes: the theme you see stays as it is. You can still pick light, dark or system in
+  *Settings → Appearance*.
+- The Linux AppImage is now called `Shelf-<version>-x86_64.AppImage`, as AppImage tools expect. AppImages from
+  0.11.0 still update to it from *Settings → Updates*.
+
+### Fixed
+
+- **A library folder with no documents now says why.** Instead of an empty page, Shelf tells you what the folder
+  holds, for example *"only 38 files of other kinds (.java, .class, .iml)"*, which kinds of documents Shelf opens,
+  and whether pictures, web pages or CSV files there are waiting to be turned on in *Settings → Library*.
+
+### Development
+
+- New IPC channel `folders:otherFiles` (read-only, bounded to 20,000 entries, same rules as folder scans, refuses
+  paths outside the library folder). `settleDefaultTheme()` runs once at startup and keeps `dark` for libraries
+  from before 0.11.1 that never stored a theme. 171 tests; both checked in the real app.
+
 ## 0.11.0
 
 This release brings together the work planned for 0.9.0 and 0.10.0, which were not published on their own.
