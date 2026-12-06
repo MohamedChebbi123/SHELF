@@ -1,14 +1,68 @@
 // Types shared between the Electron main process and the React renderer.
 
-export type DocType = 'pdf' | 'docx' | 'txt' | 'md' | 'epub'
-export const DOC_TYPES: DocType[] = ['pdf', 'epub', 'docx', 'txt', 'md']
+export type DocType =
+  | 'pdf'
+  | 'docx'
+  | 'txt'
+  | 'md'
+  | 'epub'
+  // 0.10.0
+  | 'html'
+  | 'odt'
+  | 'rtf'
+  | 'fb2'
+  | 'mobi'
+  | 'csv'
+  | 'xlsx'
+  | 'pptx'
+  | 'image'
+  | 'cbz'
+export const DOC_TYPES: DocType[] = ['pdf', 'epub', 'mobi', 'fb2', 'docx', 'odt', 'rtf', 'pptx', 'xlsx', 'csv', 'html', 'md', 'txt', 'image', 'cbz']
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
   pdf: 'PDF',
   epub: 'EPUB',
   docx: 'Word',
   txt: 'Text',
-  md: 'Markdown'
+  md: 'Markdown',
+  html: 'Web page',
+  odt: 'OpenDocument',
+  rtf: 'RTF',
+  fb2: 'FictionBook',
+  mobi: 'Kindle (MOBI)',
+  csv: 'CSV',
+  xlsx: 'Excel',
+  pptx: 'PowerPoint',
+  image: 'Image',
+  cbz: 'Comic (CBZ)'
 }
+/** Plural titles: the sidebar's Library section and the library view's heading. */
+export const DOC_TYPE_TITLE: Record<DocType, string> = {
+  pdf: 'PDFs',
+  epub: 'EPUB Books',
+  docx: 'Word Documents',
+  txt: 'Text Files',
+  md: 'Markdown',
+  html: 'Web Pages',
+  odt: 'OpenDocument Texts',
+  rtf: 'RTF Documents',
+  fb2: 'FictionBook Books',
+  mobi: 'Kindle Books',
+  csv: 'CSV Files',
+  xlsx: 'Spreadsheets',
+  pptx: 'Presentations',
+  image: 'Images',
+  cbz: 'Comics'
+}
+/** Always listed in the sidebar; the other types appear once the library holds one. */
+export const CLASSIC_TYPES: readonly DocType[] = ['pdf', 'epub', 'docx', 'txt', 'md']
+/** Shown as pages of pictures (ImageReader) rather than as flowing text. */
+export const IMAGE_TYPES: readonly DocType[] = ['image', 'cbz']
+/**
+ * Types that folder scans skip unless turned on in Settings → Library: folders often hold photos, saved web pages or
+ * data files that are not documents to read. Files of these types can always be added one by one.
+ */
+export const OPTIONAL_SCAN_TYPES = ['image', 'html', 'csv'] as const
+export type OptionalScanType = (typeof OPTIONAL_SCAN_TYPES)[number]
 
 export type IndexStatus = 'pending' | 'indexed' | 'empty' | 'failed' | 'skipped'
 
@@ -446,6 +500,8 @@ export interface Settings {
   recentSearches: string[]
   /** Ask GitHub for a newer Shelf now and then (off unless the user turns it on: the only network access). */
   checkUpdates: boolean
+  /** Optional types that folder scans also pick up (see OPTIONAL_SCAN_TYPES). */
+  scanOptionalTypes: OptionalScanType[]
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -476,7 +532,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarCollapsed: false,
   sidebarWidth: 248,
   recentSearches: [],
-  checkUpdates: false
+  checkUpdates: false,
+  scanOptionalTypes: []
 }
 
 /**
@@ -560,6 +617,8 @@ export interface StorageStats {
   thumbBytes: number
   missing: number
   failed: number
+  /** Types of the documents in the library. */
+  types: DocType[]
 }
 
 export type DocContent =

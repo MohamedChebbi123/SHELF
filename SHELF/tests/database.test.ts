@@ -113,6 +113,60 @@ test('upgrading a version-6 (Shelf 0.7.0 before exclusions) library keeps its da
   }
 })
 
+test('upgrading a version-7 (Shelf 0.9.0) library keeps every document, column and attached record, and accepts the new formats', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shelf-migrate8-'))
+  const file = join(dir, 'shelf.db')
+  try {
+    const v7 = new Database(file)
+    for (const m of MIGRATIONS.slice(0, 7)) v7.exec(m)
+    v7.pragma('user_version = 7')
+    v7.prepare('INSERT INTO folders (path, name, added_at) VALUES (?, ?, ?)').run('C:/Library', 'Library', 1)
+    v7.prepare(
+      `INSERT INTO documents (id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at, modified_at,
+         added_at, last_opened_at, completed_at, page_count, favorite, missing, index_status, index_error, indexed_mtime, text_length, thumb,
+         user_title, user_author, user_publisher, user_language, year, description, user_year, user_description, fingerprint)
+       VALUES (42, 1, 'C:/Library/a.pdf', 'sub', 'a.pdf', 't', 'au', 'fr', 'pub', 'pdf', 10, 2, 3, 4, 5, 6, 7, 1, 0, 'indexed', NULL, 3, 99, 8,
+         'ut', 'ua', 'up', 'ul', '1999', 'd', '2001', 'ud', 'fp')`
+    ).run()
+    v7.prepare("INSERT INTO tags (name) VALUES ('Keep')").run()
+    v7.prepare('INSERT INTO document_tags (document_id, tag_id) VALUES (42, 1)').run()
+    v7.prepare("INSERT INTO collections (name, created_at) VALUES ('C', 1)").run()
+    v7.prepare('INSERT INTO collection_documents (collection_id, document_id, added_at) VALUES (1, 42, 1)').run()
+    v7.prepare("INSERT INTO doc_pages (doc_id, page, content) VALUES (42, 1, 'searchable words')").run()
+    v7.prepare("INSERT INTO highlights (document_id, page, location, text, color, created_at, updated_at) VALUES (42, 1, '{}', 'x', 'yellow', 1, 1)").run()
+    v7.prepare("INSERT INTO bookmarks (document_id, page, created_at) VALUES (42, 1, 1)").run()
+    v7.prepare("INSERT INTO document_notes (document_id, body, created_at, updated_at) VALUES (42, 'n', 1, 1)").run()
+    v7.prepare('INSERT INTO reading_progress (document_id, page, scroll, percent, updated_at) VALUES (42, 3, 0.5, 0.2, 1)').run()
+    v7.close()
+
+    const db = new Database(file)
+    db.pragma('foreign_keys = ON')
+    migrate(db, file)
+    assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length)
+    assert.ok(existsSync(`${file}.v7.bak`))
+    integrity(db)
+    const row = db.prepare('SELECT * FROM documents WHERE id = 42').get() as Record<string, unknown>
+    assert.deepEqual(
+      [row.title, row.author, row.user_title, row.user_description, row.year, row.fingerprint, row.thumb, row.text_length, row.rel_dir],
+      ['t', 'au', 'ut', 'ud', '1999', 'fp', 8, 99, 'sub']
+    )
+    const one = (sql: string): unknown => db.prepare(sql).pluck().get()
+    for (const t of ['document_tags', 'collection_documents', 'doc_pages', 'highlights', 'bookmarks', 'document_notes', 'reading_progress'])
+      assert.equal(one(`SELECT COUNT(*) FROM ${t}`), 1, t)
+    assert.equal(one("SELECT COUNT(*) FROM fts_pages WHERE fts_pages MATCH 'searchable'"), 1, 'full-text index intact')
+    // New formats are accepted, unknown ones still refused, and removing the document still cascades.
+    const add = db.prepare("INSERT INTO documents (path, rel_dir, name, type, size, modified_at, added_at) VALUES (?, '', ?, ?, 1, 1, 1)")
+    for (const t of ['html', 'odt', 'rtf', 'fb2', 'mobi', 'csv', 'xlsx', 'pptx', 'image', 'cbz']) add.run(`C:/x.${t}`, `x.${t}`, t)
+    assert.throws(() => add.run('C:/x.exe', 'x.exe', 'exe'), /CHECK/)
+    db.prepare('DELETE FROM documents WHERE id = 42').run()
+    assert.equal(one('SELECT COUNT(*) FROM highlights') as number, 0)
+    integrity(db)
+    db.close()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('migrating an up-to-date database is a no-op', () => {
   const db = new Database(':memory:')
   migrate(db, join(tmpdir(), 'unused'))

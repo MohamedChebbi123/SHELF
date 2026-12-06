@@ -2,7 +2,7 @@ import { app } from 'electron'
 import { z } from 'zod'
 import { getDb } from '../db/database'
 import { resolveLanguage, setLanguage } from '../../../shared/i18n'
-import { DEFAULT_SETTINGS, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
+import { DEFAULT_SETTINGS, OPTIONAL_SCAN_TYPES, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
 
 const sortKey = z.enum(SORT_KEYS)
 
@@ -35,7 +35,8 @@ export const settingsPatchSchema = z
     sidebarCollapsed: z.boolean(),
     sidebarWidth: z.number().min(200).max(420),
     recentSearches: z.array(z.string().max(200)).max(12),
-    checkUpdates: z.boolean()
+    checkUpdates: z.boolean(),
+    scanOptionalTypes: z.array(z.enum(OPTIONAL_SCAN_TYPES)).max(OPTIONAL_SCAN_TYPES.length)
   })
   .partial()
   .strict()

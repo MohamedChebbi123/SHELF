@@ -244,5 +244,62 @@ export const MIGRATIONS: string[] = [
     excluded_at INTEGER NOT NULL
   );
   CREATE INDEX idx_excluded_paths_folder ON excluded_paths(folder_id);
+  `,
+  /* 8 — Shelf 0.10.0: more formats (web pages, OpenDocument, RTF, FictionBook, Kindle, CSV, Excel, PowerPoint, images,
+     comics). The documents table is rebuilt as in migration 2 because its CHECK constraint lists the types; every
+     column and id is copied, and foreign keys are off while this runs, so child rows stay attached. */ `
+  CREATE TABLE documents_v8 (
+    id               INTEGER PRIMARY KEY,
+    folder_id        INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+    path             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    rel_dir          TEXT NOT NULL DEFAULT '',
+    name             TEXT NOT NULL,
+    title            TEXT,
+    author           TEXT,
+    language         TEXT,
+    publisher        TEXT,
+    type             TEXT NOT NULL CHECK (type IN ('pdf','docx','txt','md','epub','html','odt','rtf','fb2','mobi','csv','xlsx','pptx','image','cbz')),
+    size             INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER,
+    modified_at      INTEGER NOT NULL DEFAULT 0,
+    added_at         INTEGER NOT NULL,
+    last_opened_at   INTEGER,
+    completed_at     INTEGER,
+    page_count       INTEGER,
+    favorite         INTEGER NOT NULL DEFAULT 0,
+    missing          INTEGER NOT NULL DEFAULT 0,
+    index_status     TEXT NOT NULL DEFAULT 'pending',
+    index_error      TEXT,
+    indexed_mtime    INTEGER,
+    text_length      INTEGER NOT NULL DEFAULT 0,
+    thumb            INTEGER,
+    user_title       TEXT,
+    user_author      TEXT,
+    user_publisher   TEXT,
+    user_language    TEXT,
+    year             TEXT,
+    description      TEXT,
+    user_year        TEXT,
+    user_description TEXT,
+    fingerprint      TEXT
+  );
+  INSERT INTO documents_v8 (id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
+                            modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
+                            index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
+                            user_publisher, user_language, year, description, user_year, user_description, fingerprint)
+    SELECT id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
+           modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
+           index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
+           user_publisher, user_language, year, description, user_year, user_description, fingerprint
+    FROM documents;
+  DROP TABLE documents;
+  ALTER TABLE documents_v8 RENAME TO documents;
+  CREATE INDEX idx_documents_folder ON documents(folder_id, rel_dir);
+  CREATE INDEX idx_documents_type ON documents(type);
+  CREATE INDEX idx_documents_added ON documents(added_at);
+  CREATE INDEX idx_documents_opened ON documents(last_opened_at);
+  CREATE INDEX idx_documents_status ON documents(index_status);
+  CREATE INDEX idx_documents_favorite ON documents(favorite) WHERE favorite = 1;
+  CREATE INDEX idx_documents_type_size ON documents(type, size);
   `
 ]

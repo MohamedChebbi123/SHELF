@@ -31,7 +31,7 @@ import { FolderTree } from './FolderTree'
 import { SidebarItem } from './SidebarItem'
 import { LibraryStatus } from './LibraryStatus'
 import { TagMenuItems } from './TagMenu'
-import type { DocType, NavKey } from '@shared/types'
+import { CLASSIC_TYPES, DOC_TYPES, DOC_TYPE_TITLE, type DocType, type NavKey } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 const NAV: Array<{ key: NavKey; label: string; icon: ReactNode }> = [
@@ -39,13 +39,6 @@ const NAV: Array<{ key: NavKey; label: string; icon: ReactNode }> = [
   { key: 'recent', label: 'Recently Opened', icon: <Clock /> },
   { key: 'favorites', label: 'Favorites', icon: <Star /> },
   { key: 'reading', label: 'Reading Now', icon: <BookOpen /> }
-]
-const TYPES: Array<{ type: DocType; label: string }> = [
-  { type: 'pdf', label: 'PDFs' },
-  { type: 'epub', label: 'EPUB Books' },
-  { type: 'docx', label: 'Word Documents' },
-  { type: 'txt', label: 'Text Files' },
-  { type: 'md', label: 'Markdown' }
 ]
 
 function sameSource(a: Source, b: Source): boolean {
@@ -104,6 +97,7 @@ export function Sidebar() {
   const collapsed = settings.sidebarCollapsed
   const [width, setWidth] = useState(settings.sidebarWidth)
   const [missingCount, setMissingCount] = useState(0)
+  const [present, setPresent] = useState<DocType[]>([])
   const resizing = useRef(false)
 
   useEffect(() => setWidth(settings.sidebarWidth), [settings.sidebarWidth])
@@ -111,7 +105,13 @@ export function Sidebar() {
 
   useEffect(() => {
     let alive = true
-    void api('app:stats').then((s) => alive && setMissingCount(s.missing)).catch(() => undefined)
+    void api('app:stats')
+      .then((s) => {
+        if (!alive) return
+        setMissingCount(s.missing)
+        setPresent(s.types)
+      })
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -235,14 +235,15 @@ export function Sidebar() {
 
         <Section title={tx('Library')} collapsed={collapsed}>
           <div className="space-y-px">
-            {TYPES.map((t) => (
+            {/* The classic types always; the others once the library holds one. */}
+            {DOC_TYPES.filter((t) => CLASSIC_TYPES.includes(t) || present.includes(t)).map((t) => (
               <SidebarItem
-                key={t.type}
+                key={t}
                 collapsed={collapsed}
-                icon={<DocIcon type={t.type} size={16} />}
-                label={tx(t.label)}
-                active={isActive({ kind: 'type', type: t.type })}
-                onClick={() => goTo({ kind: 'type', type: t.type })}
+                icon={<DocIcon type={t} size={16} />}
+                label={tx(DOC_TYPE_TITLE[t])}
+                active={isActive({ kind: 'type', type: t })}
+                onClick={() => goTo({ kind: 'type', type: t })}
               />
             ))}
           </div>

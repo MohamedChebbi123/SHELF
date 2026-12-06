@@ -8,7 +8,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Kbd, Segmented, Switch } from '@/components/ui/misc'
-import { SORT_KEYS, SORT_LABELS, type ExcludedFile, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats, type UpdateStatus } from '@shared/types'
+import { OPTIONAL_SCAN_TYPES, SORT_KEYS, SORT_LABELS, type ExcludedFile, type OptionalScanType, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats, type UpdateStatus } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
 
@@ -23,6 +23,28 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
       </div>
       <div className="shrink-0">{children}</div>
     </div>
+  )
+}
+
+const OPTIONAL_SCAN_TEXT: Record<OptionalScanType, { label: string; hint: string }> = {
+  image: { label: 'Include images in folder scans', hint: 'Photos and scans (JPEG, PNG, TIFF…). Text in them can be found once you run OCR.' },
+  html: { label: 'Include web pages in folder scans', hint: 'Saved web pages (.html, .htm).' },
+  csv: { label: 'Include CSV files in folder scans', hint: 'Tables saved as .csv.' }
+}
+
+/** Folders often hold photos, web pages or data files that are not documents: scans add them only when asked. */
+function OptionalScanRows({ types, onChange }: { types: OptionalScanType[]; onChange: (types: OptionalScanType[]) => void }) {
+  return (
+    <>
+      {OPTIONAL_SCAN_TYPES.map((t) => (
+        <Row key={t} label={tx(OPTIONAL_SCAN_TEXT[t].label)} hint={tx(OPTIONAL_SCAN_TEXT[t].hint)}>
+          <Switch
+            checked={types.includes(t)}
+            onCheckedChange={(on) => onChange(on ? [...types.filter((x) => x !== t), t] : types.filter((x) => x !== t))}
+          />
+        </Row>
+      ))}
+    </>
   )
 }
 
@@ -152,6 +174,7 @@ export function SettingsView() {
             <Row label={tx('Automatic folder refresh')} hint={tx('Watch library folders for changes and rescan at startup.')}>
               <Switch checked={s.autoRefresh} onCheckedChange={(autoRefresh) => void set({ autoRefresh })} />
             </Row>
+            <OptionalScanRows types={s.scanOptionalTypes} onChange={(scanOptionalTypes) => void set({ scanOptionalTypes })} />
             <Row label={tx('Restore tabs on launch')}>
               <Switch checked={s.restoreTabs} onCheckedChange={(restoreTabs) => void set({ restoreTabs })} />
             </Row>

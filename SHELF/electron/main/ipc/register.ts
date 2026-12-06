@@ -5,8 +5,9 @@ import { execFile } from 'node:child_process'
 import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
-import type { AppInfo, StorageStats } from '../../../shared/types'
-import { METADATA_FIELDS, METADATA_MAX, SORT_KEYS } from '../../../shared/types'
+import type { AppInfo, DocType, StorageStats } from '../../../shared/types'
+import { DOC_TYPES, METADATA_FIELDS, METADATA_MAX, SORT_KEYS } from '../../../shared/types'
+import { extensionsFor } from '../services/text'
 import { dbPath, getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { thumbsDir } from '../paths'
@@ -35,7 +36,7 @@ const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
 const name = z.string().trim().min(1, 'Name cannot be empty.').max(120)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable()
-const docType = z.enum(['pdf', 'docx', 'txt', 'md', 'epub'])
+const docType = z.enum(DOC_TYPES)
 const hlColor = z.enum(['yellow', 'blue', 'green', 'pink'])
 const sortKey = z.enum(SORT_KEYS)
 const absPath = z.string().min(3).max(4096)
@@ -138,7 +139,8 @@ export function registerIpc(): void {
       dbBytes,
       thumbBytes: dirSize(thumbsDir()),
       missing: one('SELECT COUNT(*) AS n FROM documents WHERE missing = 1'),
-      failed: one("SELECT COUNT(*) AS n FROM documents WHERE index_status = 'failed'")
+      failed: one("SELECT COUNT(*) AS n FROM documents WHERE index_status = 'failed'"),
+      types: db.prepare('SELECT DISTINCT type FROM documents').pluck().all() as DocType[]
     }
   })
   handle('app:titlebar', z.tuple([z.object({ color: z.string().max(32), symbolColor: z.string().max(32) })]), (e, c) => {
@@ -249,6 +251,8 @@ export function registerIpc(): void {
     const next = setSettings(patch)
     if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
     if (before.checkUpdates !== next.checkUpdates) scheduleUpdateChecks(true)
+    // A type turned on in Settings → Library: rescan the folders to pick up those files.
+    if (next.scanOptionalTypes.some((t) => !before.scanOptionalTypes.includes(t))) lib.scanner.enqueueAll()
     return next
   })
   handle('settings:reset', null, () => {
@@ -364,7 +368,7 @@ export function registerIpc(): void {
   handle('docs:relink', z.tuple([id]), async (e, d) => {
     const doc = docs.getDocument(d)
     const win = windowOf(e)
-    const ext = doc.type === 'md' ? ['md', 'markdown'] : [doc.type]
+    const ext = extensionsFor(doc.type)
     const opts: Electron.OpenDialogOptions = {
       title: tx('Locate “{name}”', { name: doc.name }),
       properties: ['openFile'],
@@ -399,7 +403,7 @@ export function registerIpc(): void {
     const opts: Electron.OpenDialogOptions = {
       title: tx('Open documents'),
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Documents', extensions: ['pdf', 'epub', 'docx', 'txt', 'md', 'markdown'] }]
+      filters: [{ name: 'Documents', extensions: extensionsFor() }]
     }
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled) return []

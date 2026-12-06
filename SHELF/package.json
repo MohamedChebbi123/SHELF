@@ -21,6 +21,7 @@
     "dist:linux": "node scripts/third-party-notices.mjs && electron-vite build && electron-builder --linux deb --x64 --publish never"
   },
   "dependencies": {
+    "@lingo-reader/mobi-parser": "^0.4.7",
     "@napi-rs/canvas": "^1.2.1",
     "@tesseract.js-data/ara": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
@@ -28,10 +29,12 @@
     "@xmldom/xmldom": "^0.8.15",
     "better-sqlite3": "^13.2.0",
     "electron-updater": "^6.8.11",
+    "htmlparser2": "^12.0.0",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.5.438",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "utif2": "^4.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

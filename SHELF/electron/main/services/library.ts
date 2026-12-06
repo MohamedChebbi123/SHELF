@@ -17,7 +17,7 @@ import { getOcrRow } from './ocrJobs'
 import { importSidecars, markDocsDirty } from './sidecar'
 import { reconcileMoved } from './moved'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
-import type { DocType, DocumentRecord, ExcludedFile, FolderRecord, ScanProgress, SubfolderEntry } from '../../../shared/types'
+import { OPTIONAL_SCAN_TYPES, type DocType, type DocumentRecord, type ExcludedFile, type FolderRecord, type ScanProgress, type SubfolderEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const IGNORED_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', '__pycache__', '.git', '.svn'])
@@ -60,6 +60,12 @@ const norm = (p: string): string => resolve(p).replace(/[\\/]+$/, '')
 const lower = (p: string): string => p.toLowerCase()
 const isInside = (child: string, parent: string): boolean => lower(child).startsWith(lower(parent) + sep)
 const relDirOf = (root: string, file: string): string => relative(root, dirname(file)).split(sep).join('/')
+
+/** Optional types (OPTIONAL_SCAN_TYPES) that folder scans leave out with the current settings. */
+export function skippedScanTypes(): Set<DocType> {
+  const on = new Set<DocType>(getSettings().scanOptionalTypes)
+  return new Set(OPTIONAL_SCAN_TYPES.filter((t) => !on.has(t)))
+}
 
 export function docTypeFor(name: string): DocType | null {
   if (name.startsWith('~$')) return null // Office lock files
@@ -550,6 +556,7 @@ export class LibraryScanner {
       known.set(lower(r.path), r)
     }
     const seen = new Set<string>()
+    const optionalSkipped = skippedScanTypes()
     // Files the user removed from this folder stay out until they are added back.
     const excluded = new Set(
       (db.prepare('SELECT path FROM excluded_paths WHERE folder_id = ?').pluck().all(folder.id) as string[]).map(lower)
@@ -617,6 +624,12 @@ export class LibraryScanner {
           if (!ent.isFile()) continue
           const type = docTypeFor(ent.name)
           if (!type) continue
+          // Photos, saved web pages and data files only when the user asked for them (Settings → Library).
+          // Entries already in the library stay as they are (not "missing") while the type is turned off.
+          if (optionalSkipped.has(type)) {
+            seen.add(lower(full))
+            continue
+          }
           if (excluded.has(lower(full))) continue
           this.progress.discovered++
           this.progress.currentFile = ent.name
