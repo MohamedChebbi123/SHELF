@@ -2,6 +2,7 @@
 import type { AppearanceState } from './appearance'
 import type {
   AppInfo,
+  UpdateStatus,
   BackupSummary,
   SidecarResult,
   Bookmark,
@@ -157,6 +158,12 @@ export interface InvokeMap {
 
   'search:query': (q: SearchQuery) => SearchResponse
   'search:rebuild': () => void
+
+  /** In-app updates (0.9.0): see electron/main/services/updater.ts. */
+  'update:status': () => UpdateStatus
+  'update:check': () => UpdateStatus
+  'update:install': () => void
+  'update:openPage': () => void
 }
 
 /** Fire-and-forget messages (renderer → main), used where a reply is unnecessary. */
@@ -174,6 +181,7 @@ export interface EventMap {
   'ocr:progress': OcrJob
   /** Documents opened from the operating system ("Open with", double-click) while Shelf is running. */
   'app:openDocuments': number[]
+  'update:status': UpdateStatus
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -198,7 +206,8 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'notes:list', 'notes:add', 'notes:update', 'notes:remove',
   'ocr:languages', 'ocr:installLanguage', 'ocr:start', 'ocr:cancel', 'ocr:status', 'ocr:pageTexts',
   'stats:get', 'stats:clear',
-  'search:query', 'search:rebuild'
+  'search:query', 'search:rebuild',
+  'update:status', 'update:check', 'update:install', 'update:openPage'
 ]
 export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
 
@@ -207,7 +216,7 @@ export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
  * not in the lists above, so the renderer cannot send it.
  */
 export const PATH_GRANT_CHANNEL = 'paths:grant'
-export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress', 'app:openDocuments']
+export const EVENT_CHANNELS: EventChannel[] = ['scan:progress', 'library:changed', 'app:fullscreen', 'app:toast', 'ocr:progress', 'app:openDocuments', 'update:status']
 
 export interface ShelfBridge {
   invoke<K extends InvokeChannel>(channel: K, ...args: Parameters<InvokeMap[K]>): Promise<ReturnType<InvokeMap[K]>>

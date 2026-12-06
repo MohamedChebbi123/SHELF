@@ -12,6 +12,7 @@ import { resumeOcrJobs, shutdownOcr } from './services/ocr'
 import { backgroundFile } from './services/appearance'
 import { openExternalLink } from './services/links'
 import { applyPendingRestore } from './services/backup'
+import { scheduleUpdateChecks, stopUpdateChecks } from './services/updater'
 import { resolveLanguage, setLanguage, t as tx } from '../../shared/i18n'
 import { openFromOperatingSystem } from './openFiles'
 import { resolveAsset } from './assetPath'
@@ -165,7 +166,8 @@ function hardenWebContents(): void {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission))
   // Documents can contain download links (data:/blob: URLs); Shelf never saves files that way.
   session.defaultSession.on('will-download', (event) => event.preventDefault())
-  // Block every network request that is not local to the app.
+  // Block every network request that is not local to the app. The only exception, the update check the user can turn
+  // on (services/updater.ts), runs in its own sessions ("shelf-updates" and electron-updater's), not in this one.
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
     const u = details.url
     const allowed =
@@ -286,6 +288,7 @@ app.whenReady().then(() => {
     else scanner.kickIndexing()
     applyWatchSetting()
     resumeOcrJobs()
+    scheduleUpdateChecks()
     if (restored) toast('success', tx('Backup restored.'))
   }, 1500)
 
@@ -304,6 +307,7 @@ app.on('before-quit', () => {
   } catch {
     /* best effort: the next change rewrites them */
   }
+  stopUpdateChecks()
   shutdownOcr()
   scanner.shutdown()
   stopAllWatchers()

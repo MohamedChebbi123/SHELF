@@ -444,6 +444,8 @@ export interface Settings {
   sidebarCollapsed: boolean
   sidebarWidth: number
   recentSearches: string[]
+  /** Ask GitHub for a newer Shelf now and then (off unless the user turns it on: the only network access). */
+  checkUpdates: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -473,7 +475,29 @@ export const DEFAULT_SETTINGS: Settings = {
   ocrLanguage: 'eng',
   sidebarCollapsed: false,
   sidebarWidth: 248,
-  recentSearches: []
+  recentSearches: [],
+  checkUpdates: false
+}
+
+/**
+ * In-app updates. Windows downloads and installs newer versions; Linux (.deb) only says a newer version exists and
+ * links to its download page. Older versions are never offered.
+ */
+export type UpdateState = 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
+
+export interface UpdateStatus {
+  state: UpdateState
+  /** The running version. */
+  current: string
+  /** The newer version found, when there is one. */
+  version: string | null
+  /** Download progress 0..100 while downloading. */
+  percent: number | null
+  /** True when Shelf can download and install updates itself (Windows installer); false = download page only. */
+  canInstall: boolean
+  /** When the last check finished (ms epoch). */
+  checkedAt: number | null
+  error: string | null
 }
 
 export interface TabState {

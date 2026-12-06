@@ -34,7 +34,8 @@ export const settingsPatchSchema = z
     ocrLanguage: z.string().regex(/^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$/),
     sidebarCollapsed: z.boolean(),
     sidebarWidth: z.number().min(200).max(420),
-    recentSearches: z.array(z.string().max(200)).max(12)
+    recentSearches: z.array(z.string().max(200)).max(12),
+    checkUpdates: z.boolean()
   })
   .partial()
   .strict()

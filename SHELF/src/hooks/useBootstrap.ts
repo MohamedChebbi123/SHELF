@@ -9,6 +9,9 @@ import { toast, useUi } from '@/stores/ui'
 import { t as tx } from '@shared/i18n'
 
 /** Loads initial state, restores the previous session and keeps stores in sync with main-process events. */
+/** The downloaded update already announced, so a repeated status does not show the notice again. */
+let announcedUpdate: string | null = null
+
 export function useBootstrap(): void {
   useEffect(() => {
     let disposed = false
@@ -49,6 +52,15 @@ export function useBootstrap(): void {
       }),
       window.shelf.on('app:toast', (t) => useUi.getState().toast(t.kind, t.message)),
       window.shelf.on('app:openDocuments', (ids) => openDocIds(ids)),
+      // A downloaded update: say so once, with a way to restart into it now (it is also installed on quit).
+      window.shelf.on('update:status', (u) => {
+        if (u.state !== 'ready' || !u.version || announcedUpdate === u.version) return
+        announcedUpdate = u.version
+        useUi.getState().toast('success', tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version }), {
+          label: tx('Restart now'),
+          run: () => void api('update:install').catch((e) => toast.error(errorMessage(e)))
+        })
+      }),
       window.shelf.on('library:changed', ({ scope }) => {
         const app = useApp.getState()
         if (scope.includes('documents')) {

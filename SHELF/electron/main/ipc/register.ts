@@ -21,6 +21,7 @@ import * as ocr from '../services/ocr'
 import * as appearance from '../services/appearance'
 import { search } from '../services/search'
 import { getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
+import { checkForUpdates, getUpdateStatus, installUpdate, openUpdatePage, scheduleUpdateChecks } from '../services/updater'
 import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments } from '../openFiles'
@@ -247,14 +248,22 @@ export function registerIpc(): void {
     const before = getSettings()
     const next = setSettings(patch)
     if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
+    if (before.checkUpdates !== next.checkUpdates) scheduleUpdateChecks(true)
     return next
   })
   handle('settings:reset', null, () => {
     const before = getSettings()
     const next = resetSettings()
     if (before.autoRefresh !== next.autoRefresh) lib.applyWatchSetting()
+    if (before.checkUpdates !== next.checkUpdates) scheduleUpdateChecks(true)
     return next
   })
+
+  /* In-app updates: the renderer only asks; versions, files and pages come from the updater in main. */
+  handle('update:status', null, () => getUpdateStatus())
+  handle('update:check', null, () => checkForUpdates())
+  handle('update:install', null, () => installUpdate())
+  handle('update:openPage', null, () => openUpdatePage())
   handle('session:get', null, () => getSession())
   handle('session:set', z.tuple([sessionSchema]), (_e, s) => setSession(s))
 

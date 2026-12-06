@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArchiveRestore, BookMarked, FileJson, FolderOpen, FolderPlus, Languages, Palette, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react'
+import { ArchiveRestore, BookMarked, Download, ExternalLink, FileJson, FolderOpen, FolderPlus, Languages, Palette, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { addFolder, newTag, refreshAll, removeFolder, setFolderSidecar } from '@/lib/actions'
 import { cn, formatBytes, plural, timeAgo, TAG_COLORS } from '@/lib/utils'
@@ -8,11 +8,11 @@ import { useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Kbd, Segmented, Switch } from '@/components/ui/misc'
-import { SORT_KEYS, SORT_LABELS, type ExcludedFile, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats } from '@shared/types'
+import { SORT_KEYS, SORT_LABELS, type ExcludedFile, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats, type UpdateStatus } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
 
-const SECTIONS = ['Language', 'Appearance', 'Library', 'Reader', 'OCR', 'Tags', 'Backup', 'Storage', 'Shortcuts', 'About'] as const
+const SECTIONS = ['Language', 'Appearance', 'Library', 'Reader', 'OCR', 'Tags', 'Backup', 'Storage', 'Shortcuts', 'Updates', 'About'] as const
 
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -325,6 +325,8 @@ export function SettingsView() {
             </div>
           </Card>
 
+          <UpdatesCard />
+
           <Card id="About" title={tx('About')}>
             <div className="flex items-start gap-4 py-5">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg">
@@ -337,7 +339,8 @@ export function SettingsView() {
                 <p className="mt-1">{tx('Drop your documents into Shelf. Find anything. Open everything. Read without distractions.')}</p>
                 <p className="mt-3">
                   <span className="font-medium text-fg">{tx('Private by design.')}</span>{' '}
-                  {tx('Shelf works entirely on this computer: no account, no analytics, no cloud and no network requests. Your files are never moved, renamed or uploaded, and never modified unless you choose “Write to file” for a document — Shelf only keeps its own index, thumbnails and reading data in its local database, and, only if you turn it on for a folder, a small “.shelf.json” file with your tags.')}
+                  {tx('Shelf works entirely on this computer: no account, no analytics, no cloud and no network requests. Your files are never moved, renamed or uploaded, and never modified unless you choose “Write to file” for a document — Shelf only keeps its own index, thumbnails and reading data in its local database, and, only if you turn it on for a folder, a small “.shelf.json” file with your tags.')}{' '}
+                  {tx('The only exception is the update check under Updates, which stays off unless you turn it on.')}
                 </p>
                 <p className="mt-3 text-xs text-subtle">
                   Electron {info?.electron} · Chromium {info?.chrome} · Node {info?.node} · SQLite FTS5 · PDF.js · Mammoth
@@ -588,3 +591,87 @@ function SidecarToggle({ folder }: { folder: FolderRecord }) {
   )
 }
 
+
+/** Settings → Updates: automatic checks (off by default), "Check now", and the state of a found update. */
+function UpdatesCard() {
+  const s = useApp((x) => x.settings)
+  const set = useApp((x) => x.updateSettings)
+  const [u, setU] = useState<UpdateStatus | null>(null)
+  useEffect(() => {
+    void api('update:status').then(setU).catch(() => undefined)
+    return window.shelf.on('update:status', setU)
+  }, [])
+
+  const run = (channel: 'update:check' | 'update:install' | 'update:openPage'): void => {
+    void api(channel)
+      .then((r) => r && setU(r))
+      .catch((e) => toast.error(errorMessage(e)))
+  }
+
+  if (u?.state === 'unsupported') {
+    return (
+      <Card id="Updates" title={tx('Updates')}>
+        <Row label={tx('Updates')} hint={tx('This copy of Shelf cannot update itself (it was not installed with the Shelf installer). Download new versions from the releases page.')}>
+          <Button onClick={() => run('update:openPage')}>
+            <ExternalLink size={14} /> {tx('Releases page')}
+          </Button>
+        </Row>
+      </Card>
+    )
+  }
+
+  let line: string
+  switch (u?.state) {
+    case 'checking':
+      line = tx('Checking for updates…')
+      break
+    case 'none':
+      line = tx('Shelf {version} is the latest version.', { version: u.current })
+      break
+    case 'available':
+      line = u.canInstall ? tx('Shelf {version} is available.', { version: u.version ?? '' }) : tx('Shelf {version} is available. Download it from its release page.', { version: u.version ?? '' })
+      break
+    case 'downloading':
+      line = tx('Downloading Shelf {version}… {percent}%', { version: u.version ?? '', percent: u.percent ?? 0 })
+      break
+    case 'ready':
+      line = tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version ?? '' })
+      break
+    case 'error':
+      line = u.error ?? tx('Shelf could not check for updates. Check your internet connection and try again.')
+      break
+    default:
+      line = tx('You are using Shelf {version}.', { version: u?.current ?? '' })
+  }
+  const busy = u?.state === 'checking' || u?.state === 'downloading'
+
+  return (
+    <Card id="Updates" title={tx('Updates')}>
+      <Row
+        label={tx('Check for updates automatically')}
+        hint={tx('Shelf asks GitHub every few hours whether a newer version exists. Nothing about you or your library is sent. Only newer versions are installed.')}
+      >
+        <Switch checked={s.checkUpdates} onCheckedChange={(checkUpdates) => void set({ checkUpdates })} />
+      </Row>
+      <Row label={line} hint={u?.checkedAt ? tx('Last checked {when}', { when: timeAgo(u.checkedAt) }) : undefined}>
+        <div className="flex gap-2">
+          {u?.state === 'ready' && (
+            <Button variant="primary" onClick={() => run('update:install')}>
+              <Download size={14} /> {tx('Restart now')}
+            </Button>
+          )}
+          {u?.state === 'available' && !u.canInstall && (
+            <Button variant="primary" onClick={() => run('update:openPage')}>
+              <ExternalLink size={14} /> {tx('Download')}
+            </Button>
+          )}
+          {u?.state !== 'ready' && (
+            <Button disabled={busy} onClick={() => run('update:check')}>
+              <RefreshCw size={14} className={cn(u?.state === 'checking' && 'animate-spin')} /> {tx('Check now')}
+            </Button>
+          )}
+        </div>
+      </Row>
+    </Card>
+  )
+}
