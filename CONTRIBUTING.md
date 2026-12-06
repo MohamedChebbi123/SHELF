@@ -9,7 +9,7 @@ Shelf is **local-first and private**. Contributions must not add accounts, cloud
 analytics, remote fonts or any other network access at runtime. Shelf must keep working fully offline, and it
 must never modify, move or delete the user's original documents.
 
-The only exception is the update check (`electron/main/services/updater.ts`, 0.9.0): it is off until the user
+The only exception is the update check (`electron/main/services/updater.ts`, 0.11.0): it is off until the user
 turns it on (or clicks *Check now*), contacts only this repository's GitHub releases, sends nothing about the
 user, and runs in its own sessions so the app-wide block on network requests stays in place for everything else.
 Do not add other network access, and do not reuse the update session for anything else.

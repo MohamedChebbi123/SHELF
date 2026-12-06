@@ -4,34 +4,7 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 
 ## 0.11.0
 
-### Added
-
-- **Two more Linux downloads.** Next to the `.deb` (still recommended for Debian, Ubuntu and Mint):
-  - an **AppImage** that runs on any distribution without installing, and **updates itself** from *Settings →
-    Updates*. The new version is downloaded from the GitHub release, its SHA-512 checksum is verified, and it
-    replaces the file when you quit or click *Restart now*. It does not need `libfuse2`.
-  - an **`.rpm`** for Fedora and openSUSE.
-- With the `.deb` and `.rpm`, Shelf still says that a new version exists and opens its download page: it does not
-  replace a system package itself.
-
-### Notes
-
-- On Ubuntu 24.04 and later, the AppImage starts without Chromium's sandbox, because the system does not allow
-  it for AppImages (it would not start at all otherwise). The `.deb` installs a rule that allows the sandbox.
-
-### Development
-
-- `npm run dist:linux` builds the `.deb`, AppImage and `.rpm` (needs `rpm` installed for the `.rpm`). The release
-  also publishes `latest-linux.yml`, which AppImage copies read to update.
-- A new release job starts the AppImage and the installed `.deb` on Ubuntu 24.04 (without `libfuse2`) and fails
-  the release if either does not start (`.github/scripts/linux-smoke.sh`).
-- Tested locally on Ubuntu 26.04 (WSL): all three packages built; the AppImage started without `libfuse2`, with
-  the sandbox, and without it when user namespaces were blocked (the Ubuntu 24.04 situation); an AppImage 0.11.0
-  updated itself to 0.11.1 from a local server, replaced its file and started again; the `.deb` installed, started
-  and links to the download page. The `.rpm` was inspected but not installed (no Fedora system).
-- Unit test for which copies install updates and which link to the download page (168 tests).
-
-## 0.10.0
+This release brings together the work planned for 0.9.0 and 0.10.0, which were not published on their own.
 
 ### Added
 
@@ -56,45 +29,50 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - The sidebar lists each type that your library holds.
 - Kindle books, FictionBook books, comics, OpenDocument texts and RTF documents can be opened with Shelf from
   Explorer or your Linux file manager.
-
-### Changed
-
-- The library database is upgraded to version 8 when you first start 0.10.0 (a backup of the old one is kept
-  next to it). Earlier versions of Shelf cannot open the upgraded library.
-
-### Development
-
-- Converters in `electron/main/formats/` turn each new format into HTML for the reader and text for search; the
-  indexer worker and the reader share them. New libraries: htmlparser2 (web pages), utif2 (TIFF), and
-  @lingo-reader/mobi-parser (Kindle).
-- Unit tests for every converter, including a MOBI book built byte by byte and a DRM-locked one, the optional
-  scan types and migration 8 with data (167 tests). Both groups of formats were also opened in the real app
-  (Electron): reading, metadata, thumbnails, search, picture OCR, multi-page TIFF, comics and the DRM message.
-
-## 0.9.0
-
-### Added
-
 - **In-app updates (optional, off by default).** *Settings → Updates* has *Check for updates automatically* and
-  *Check now*. When a newer version exists, Windows downloads the installer from the GitHub release, verifies its
-  SHA-512 checksum and installs it when you quit, or right away with *Restart now*. On Linux, Shelf says that a
-  newer version exists and opens its download page. Only newer versions are ever installed; Shelf sends nothing
-  about you or your library. This is the only network access in Shelf, and it stays off unless you turn it on.
+  *Check now*. When a newer version exists, Shelf downloads it from the GitHub release, verifies its SHA-512
+  checksum and installs it when you quit, or right away with *Restart now*: on Windows, and with the Linux
+  AppImage. With the `.deb` and `.rpm`, Shelf says that a newer version exists and opens its download page (it does
+  not replace a system package itself). Only newer versions are ever installed; Shelf sends nothing about you or
+  your library. This is the only network access in Shelf, and it stays off unless you turn it on.
+- **Two more Linux downloads.** Next to the `.deb` (still recommended for Debian, Ubuntu and Mint):
+  - an **AppImage** that runs on any distribution without installing and updates itself. It does not need
+    `libfuse2`.
+  - an **`.rpm`** for Fedora and openSUSE.
 
 ### Changed
 
-- Releases also publish `latest.yml` and the installer's blockmap, which installed copies use to update. The
-  checksums in the release notes list only the installers.
+- The library database is upgraded to version 8 when you first start this version (a backup of the old one is
+  kept next to it). Earlier versions of Shelf cannot open the upgraded library.
+- Releases also publish `latest.yml`, `latest-linux.yml` and the Windows installer's blockmap, which installed
+  copies use to update. The checksums in the release notes list only the downloads.
 
 ### Fixed
 
 - Arrows and ellipses that showed as garbled characters in the 0.7.0 changelog (and its release notes).
 
+### Notes
+
+- On Ubuntu 24.04 and later, the AppImage starts without Chromium's sandbox, because the system does not allow
+  it for AppImages (it would not start at all otherwise). The `.deb` installs a rule that allows the sandbox.
+
 ### Development
 
-- Unit tests for the updater: version comparison, check → download → ready → install, errors, the Linux check and
-  the automatic schedule (130 tests). The update flow was also run in Electron against a local server, including a
-  download whose checksum does not match (refused).
+- Converters in `electron/main/formats/` turn each new format into HTML for the reader and text for search; the
+  indexer worker and the reader share them. New libraries: htmlparser2 (web pages), utif2 (TIFF),
+  @lingo-reader/mobi-parser (Kindle) and electron-updater.
+- `npm run dist:linux` builds the `.deb`, AppImage and `.rpm` (needs `rpm` installed for the `.rpm`). A release
+  job starts the AppImage and the installed `.deb` on Ubuntu 24.04 (without `libfuse2`) and stops the release if
+  either does not start (`.github/scripts/linux-smoke.sh`).
+- 168 unit tests: every converter (including a MOBI book built byte by byte and a DRM-locked one), the optional
+  scan types, migration 8 with data, and the updater (version comparison, check → download → ready → install,
+  errors, the Linux page check, which copies install updates, the automatic schedule).
+- Tested in the real app: every new format (reading, metadata, thumbnails, search, picture OCR, multi-page TIFF,
+  comics, the DRM message); the Windows update flow against a local server, including a download whose checksum
+  does not match (refused); on Ubuntu 26.04 (WSL), the three Linux packages: the AppImage started without
+  `libfuse2`, with the sandbox and without it when user namespaces were blocked (the Ubuntu 24.04 situation), and
+  updated itself from 0.11.0 to 0.11.1 from a local server; the `.deb` installed, started and links to the download
+  page. The `.rpm` was inspected but not installed (no Fedora system).
 
 ## 0.8.0
 
