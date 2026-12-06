@@ -1106,5 +1106,9 @@ export const es: Record<string, string> = {
   "Pictures have no text to find. Recognized text (OCR) is found by the library search.": "Las imágenes no tienen texto que buscar aquí. El texto reconocido (OCR) se encuentra con la búsqueda de la biblioteca.",
   "Text in this picture cannot be searched until it is recognized.": "El texto de esta imagen no se puede buscar hasta que se reconozca.",
   "Add a folder and Shelf will find every document inside it that it can read — PDF, EPUB, Word, OpenDocument, text and more — including subfolders. Your files stay exactly where they are. You can also drop folders anywhere in this window.": "Añade una carpeta y Shelf encontrará todos los documentos que sabe leer — PDF, EPUB, Word, OpenDocument, texto y más — incluidas las subcarpetas. Tus archivos se quedan exactamente donde están. También puedes soltar carpetas en cualquier lugar de esta ventana.",
-  "This file is not a valid FictionBook (.fb2) book.": "Este archivo no es un libro FictionBook (.fb2) válido."
+  "This file is not a valid FictionBook (.fb2) book.": "Este archivo no es un libro FictionBook (.fb2) válido.",
+  "Only the first {shown} of {total} rows are shown. All of them can be found by search.": "Solo se muestran las primeras {shown} de {total} filas. Todas se pueden encontrar con la búsqueda.",
+  "This Excel workbook appears to be corrupted or is not a valid .xlsx file.": "Este libro de Excel parece estar dañado o no es un archivo .xlsx válido.",
+  "This workbook has no sheets that can be shown.": "Este libro no tiene hojas que se puedan mostrar.",
+  "This sheet is empty.": "Esta hoja está vacía."
 }

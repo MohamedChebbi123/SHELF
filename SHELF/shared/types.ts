@@ -57,7 +57,10 @@ export const SUPPORTED_EXT: Record<string, DocType> = {
   '.tif': 'image',
   '.tiff': 'image',
   '.cbz': 'cbz',
-  '.fb2': 'fb2'
+  '.fb2': 'fb2',
+  '.csv': 'csv',
+  '.tsv': 'csv',
+  '.xlsx': 'xlsx'
 }
 
 /** The type of a file from its name, or null when Shelf does not read it. */

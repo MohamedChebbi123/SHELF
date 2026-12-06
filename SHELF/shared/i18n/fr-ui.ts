@@ -1042,5 +1042,9 @@ export const frUi: Record<string, string> = {
   "Pictures have no text to find. Recognized text (OCR) is found by the library search.": "Une image n’a pas de texte à rechercher ici. Le texte reconnu (OCR) se trouve avec la recherche de la bibliothèque.",
   "Text in this picture cannot be searched until it is recognized.": "Le texte de cette image ne peut pas être recherché tant qu’il n’a pas été reconnu.",
   "Add a folder and Shelf will find every document inside it that it can read — PDF, EPUB, Word, OpenDocument, text and more — including subfolders. Your files stay exactly where they are. You can also drop folders anywhere in this window.": "Ajoutez un dossier et Shelf trouvera tous les documents qu’il sait lire — PDF, EPUB, Word, OpenDocument, texte et plus — sous-dossiers compris. Vos fichiers restent exactement où ils sont. Vous pouvez aussi déposer des dossiers n’importe où dans cette fenêtre.",
-  "This file is not a valid FictionBook (.fb2) book.": "Ce fichier n’est pas un livre FictionBook (.fb2) valide."
+  "This file is not a valid FictionBook (.fb2) book.": "Ce fichier n’est pas un livre FictionBook (.fb2) valide.",
+  "Only the first {shown} of {total} rows are shown. All of them can be found by search.": "Seules les {shown} premières lignes sur {total} sont affichées. Toutes se retrouvent avec la recherche.",
+  "This Excel workbook appears to be corrupted or is not a valid .xlsx file.": "Ce classeur Excel semble endommagé ou n’est pas un fichier .xlsx valide.",
+  "This workbook has no sheets that can be shown.": "Ce classeur n’a aucune feuille affichable.",
+  "This sheet is empty.": "Cette feuille est vide."
 }
