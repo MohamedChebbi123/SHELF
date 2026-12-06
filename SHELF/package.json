@@ -152,6 +152,45 @@
           "description": "Text document",
           "mimeType": "text/plain",
           "role": "Viewer"
+        },
+        {
+          "ext": [
+            "mobi",
+            "azw3",
+            "azw"
+          ],
+          "name": "Shelf.Kindle",
+          "description": "Kindle book",
+          "mimeType": "application/x-mobipocket-ebook",
+          "role": "Viewer"
+        },
+        {
+          "ext": "fb2",
+          "name": "Shelf.FB2",
+          "description": "FictionBook book",
+          "mimeType": "application/x-fictionbook+xml",
+          "role": "Viewer"
+        },
+        {
+          "ext": "cbz",
+          "name": "Shelf.CBZ",
+          "description": "Comic book",
+          "mimeType": "application/vnd.comicbook+zip",
+          "role": "Viewer"
+        },
+        {
+          "ext": "odt",
+          "name": "Shelf.ODT",
+          "description": "OpenDocument text",
+          "mimeType": "application/vnd.oasis.opendocument.text",
+          "role": "Viewer"
+        },
+        {
+          "ext": "rtf",
+          "name": "Shelf.RTF",
+          "description": "RTF document",
+          "mimeType": "application/rtf",
+          "role": "Viewer"
         }
       ],
       "icon": "build/icon.png",
@@ -186,7 +225,14 @@
         "application/epub+zip",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "text/markdown",
-        "text/plain"
+        "text/plain",
+        "application/x-mobipocket-ebook",
+        "application/vnd.amazon.mobi8-ebook",
+        "application/x-fictionbook+xml",
+        "application/vnd.comicbook+zip",
+        "application/vnd.oasis.opendocument.text",
+        "application/rtf",
+        "text/rtf"
       ],
       "maintainer": "Mohamed Chebbi",
       "synopsis": "A private, local-first library and reader for your documents",
