@@ -79,7 +79,7 @@ echo "<details>"
 echo "<summary>SHA-256 checksums</summary>"
 echo
 echo '```'
-(cd "$dist" && sha256sum -- *)
+(cd "$dist" && sha256sum -- *.exe *.deb)
 echo '```'
 echo
 echo "</details>"

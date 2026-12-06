@@ -37,7 +37,11 @@ jobs:
           - os_name: Windows
             runner: windows-latest
             script: dist
-            files: SHELF/release/*.exe
+            # latest.yml and the blockmap let installed copies of Shelf update themselves (Settings → Updates).
+            files: |
+              SHELF/release/*.exe
+              SHELF/release/*.exe.blockmap
+              SHELF/release/latest.yml
           - os_name: Linux
             runner: ubuntu-latest
             script: dist:linux
