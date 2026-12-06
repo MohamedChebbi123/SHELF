@@ -27,6 +27,16 @@ Open items:
   `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets once a certificate is bought (see CONTRIBUTING.md).
 - [x] PDF link annotations are rendered (0.7.0): internal links, named actions, web/email links via the confirmation.
 
+## 0.11.0 — Linux AppImage and RPM (done)
+
+- [x] AppImage (self-updating, static runtime: no libfuse2) and `.rpm` next to the `.deb`; release job that starts
+  the AppImage and `.deb` on Ubuntu 24.04.
+- [ ] Install and start the `.rpm` on Fedora before announcing it.
+- [ ] Watch the first release run of the `linux-check` job: it is the first test on a real Ubuntu 24.04 with its
+  AppArmor rules (WSL does not have them).
+- [ ] `toolsets.appimage` is `1.0.3`, which electron-builder 26.18 still calls a beta. Move to the stable one when
+  it is released.
+
 ## 0.10.0 — More formats (done)
 
 - [x] Web pages, ODT, RTF, FictionBook, Kindle (MOBI/AZW3 without DRM), CSV/TSV, XLSX, PPTX, pictures (with OCR),

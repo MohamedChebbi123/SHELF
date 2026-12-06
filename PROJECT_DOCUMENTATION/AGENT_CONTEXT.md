@@ -14,7 +14,8 @@ check, 0.9.0, in its own sessions). It never moves, renames or deletes the
 user's files; it writes into user folders only for two opt-in features (`.shelf.json` tag files, "Write to file").
 
 - Repository: `https://github.com/MohamedChebbi123/SHELF` (MIT). Author: Mohamed Chebbi.
-- Platforms: Windows 10/11 x64 (NSIS installer, primary), Debian/Ubuntu x64 (`.deb`).
+- Platforms: Windows 10/11 x64 (NSIS installer, primary), Linux x64 (`.deb`; since 0.11.0 also a self-updating
+  AppImage and an `.rpm`).
 - The app lives in **`SHELF/`**; the repo root holds README, CONTRIBUTING, SECURITY, LICENSE, `.github/`.
 
 ## Feature set (all implemented unless noted)
@@ -96,7 +97,7 @@ npm run typecheck   # tsc for main (tsconfig.node.json) and renderer (tsconfig.w
 npm test            # node --test with tests/support/register.mjs (electron stub + path aliases)
 npm run lint        # ESLint, zero warnings (run npm run lint:install once)
 npm run build       # → out/
-npm run dist        # Windows NSIS installer → release/ ; dist:linux → .deb
+npm run dist        # Windows NSIS installer → release/ ; dist:linux → .deb, .AppImage, .rpm (Linux only)
 node scripts/drive.mjs steps.txt --fresh   # Playwright E2E driver against the built app
 ```
 

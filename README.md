@@ -154,8 +154,8 @@ You can always open or drop them one by one.
 - **Updates (optional, off by default).** In *Settings → Updates* you can turn on automatic update checks or
   click *Check now*. Shelf then asks GitHub whether a newer release exists, and sends nothing about you or your
   library. On Windows the new installer is downloaded, its SHA-512 checksum is verified, and it is installed when
-  you quit or click *Restart now*. On Linux, Shelf only tells you and opens the download page. Shelf never
-  installs an older version.
+  you quit or click *Restart now*. The Linux AppImage updates itself the same way. With the `.deb` and `.rpm`
+  packages, Shelf only tells you and opens the download page. Shelf never installs an older version.
 - Your documents are **read, not changed**. Shelf never moves, renames or deletes them. Removing a folder or
   document from Shelf leaves the original file untouched. Shelf writes in your folders only when you ask it to:
   - the optional `.shelf.json` tag file, for folders where you turn it on. Shelf never overwrites or deletes a
@@ -189,15 +189,32 @@ Download the file for your system from the **[latest release](https://github.com
 
 Uninstalling (Settings → Apps) keeps your library data in `%APPDATA%\Shelf`; delete that folder to remove it too.
 
-### Linux: Debian, Ubuntu, Mint (64-bit)
+### Linux (64-bit)
 
-Download `Shelf-<version>-Linux-x64.deb`, then in a terminal in the same folder:
+**Debian, Ubuntu, Mint (recommended):** download `Shelf-<version>-Linux-x64.deb`, then in a terminal in the same
+folder:
 
 ```bash
 sudo apt install ./Shelf-<version>-Linux-x64.deb
 ```
 
-Start Shelf from your applications menu, or run `shelf`. Library data is kept in `~/.config/Shelf`.
+**Fedora, openSUSE:** download `Shelf-<version>-Linux-x64.rpm`, then `sudo dnf install ./Shelf-<version>-Linux-x64.rpm`
+(or `sudo zypper install …`).
+
+Start Shelf from your applications menu, or run `shelf`. These packages add Shelf to "Open with" in your file
+manager. When a new version is out, *Settings → Updates* tells you and links to its download.
+
+**AppImage (any distribution, no install):** download `Shelf-<version>-Linux-x64.AppImage`, make it executable
+(`chmod +x Shelf-<version>-Linux-x64.AppImage`) and run it. It updates itself from *Settings → Updates*: the new
+version replaces the file. Keep it in a folder you own, such as `~/Applications`. It does not add a menu entry or
+file associations by itself.
+
+> [!NOTE]
+> On Ubuntu 24.04 and later, the system does not let AppImages use Chromium's sandbox, so the AppImage then runs
+> without it (Shelf's own protections still apply). The `.deb` installs a rule that allows the sandbox: prefer it
+> on Ubuntu.
+
+Library data is kept in `~/.config/Shelf`.
 
 ### Updating and moving to a new computer
 
@@ -218,7 +235,8 @@ report helps a lot. It contains file paths from your library, so review it first
 
 ## Known limitations
 
-- Windows and Debian-based Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux build is newer.
+- Windows and Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux builds are newer, and the `.rpm`
+  has not been tested on Fedora yet.
 - Unless a release says it is code-signed, the Windows installer is unsigned (SmartScreen warning on first run).
 - Highlights work in PDF and EPUB only. A PDF highlight can span up to 50 pages, and every page it covers must be
   loaded while you select (scroll through them). Scanned pages are searchable after OCR but cannot be highlighted.

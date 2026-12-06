@@ -2,6 +2,35 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.11.0
+
+### Added
+
+- **Two more Linux downloads.** Next to the `.deb` (still recommended for Debian, Ubuntu and Mint):
+  - an **AppImage** that runs on any distribution without installing, and **updates itself** from *Settings →
+    Updates*. The new version is downloaded from the GitHub release, its SHA-512 checksum is verified, and it
+    replaces the file when you quit or click *Restart now*. It does not need `libfuse2`.
+  - an **`.rpm`** for Fedora and openSUSE.
+- With the `.deb` and `.rpm`, Shelf still says that a new version exists and opens its download page: it does not
+  replace a system package itself.
+
+### Notes
+
+- On Ubuntu 24.04 and later, the AppImage starts without Chromium's sandbox, because the system does not allow
+  it for AppImages (it would not start at all otherwise). The `.deb` installs a rule that allows the sandbox.
+
+### Development
+
+- `npm run dist:linux` builds the `.deb`, AppImage and `.rpm` (needs `rpm` installed for the `.rpm`). The release
+  also publishes `latest-linux.yml`, which AppImage copies read to update.
+- A new release job starts the AppImage and the installed `.deb` on Ubuntu 24.04 (without `libfuse2`) and fails
+  the release if either does not start (`.github/scripts/linux-smoke.sh`).
+- Tested locally on Ubuntu 26.04 (WSL): all three packages built; the AppImage started without `libfuse2`, with
+  the sandbox, and without it when user namespaces were blocked (the Ubuntu 24.04 situation); an AppImage 0.11.0
+  updated itself to 0.11.1 from a local server, replaced its file and started again; the `.deb` installed, started
+  and links to the download page. The `.rpm` was inspected but not installed (no Fedora system).
+- Unit test for which copies install updates and which link to the download page (168 tests).
+
 ## 0.10.0
 
 ### Added
