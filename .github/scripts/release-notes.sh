@@ -10,6 +10,8 @@ version="${tag#v}"
 base="https://github.com/${repo}/releases/download/${tag}"
 exe="Shelf-${version}-Windows-x64.exe"
 deb="Shelf-${version}-Linux-x64.deb"
+rpm="Shelf-${version}-Linux-x64.rpm"
+appimage="Shelf-${version}-Linux-x64.AppImage"
 # SIGNED=true when the Windows build was code-signed (set by the release workflow).
 if [ "${SIGNED:-false}" = "true" ]; then
   smartscreen="2. The installer is signed. On a new release Windows may still show **\"Windows protected your PC\"** until
@@ -37,6 +39,8 @@ cat <<EOF
 | --- | --- | --- |
 | **Windows** 10 / 11 (64-bit) | **[${exe}](${base}/${exe})** | $(size "$exe") |
 | **Linux** Debian / Ubuntu / Mint (64-bit) | **[${deb}](${base}/${deb})** | $(size "$deb") |
+| **Linux** Fedora / openSUSE / RHEL (64-bit) | [${rpm}](${base}/${rpm}) | $(size "$rpm") |
+| **Linux** any distribution, no install (64-bit) | [${appimage}](${base}/${appimage}) | $(size "$appimage") |
 
 <details>
 <summary><b>How to install on Windows</b></summary>
@@ -49,13 +53,21 @@ ${smartscreen}
 <details>
 <summary><b>How to install on Linux</b></summary>
 
-Download **${deb}**, then in a terminal in the same folder:
+**Debian, Ubuntu, Mint (recommended):** download **${deb}**, then in a terminal in the same folder:
 
 \`\`\`bash
 sudo apt install ./${deb}
 \`\`\`
 
-Start Shelf from your applications menu, or run \`shelf\`.
+**Fedora, openSUSE:** download **${rpm}**, then \`sudo dnf install ./${rpm}\` (or \`sudo zypper install ./${rpm}\`).
+
+Start Shelf from your applications menu, or run \`shelf\`. These copies tell you when a new version is out
+(*Settings → Updates*) and link to its download.
+
+**AppImage:** download **${appimage}**, make it executable (\`chmod +x ${appimage}\`) and run it. It updates
+itself from *Settings → Updates*. It has no menu entry and does not open files from your file manager. On
+Ubuntu 24.04 and later it runs without Chromium's extra sandbox (the system does not allow it for AppImages); use
+the .deb for that.
 
 </details>
 
@@ -79,7 +91,7 @@ echo "<details>"
 echo "<summary>SHA-256 checksums</summary>"
 echo
 echo '```'
-(cd "$dist" && sha256sum -- *.exe *.deb)
+(cd "$dist" && sha256sum -- *.exe *.deb *.rpm *.AppImage)
 echo '```'
 echo
 echo "</details>"

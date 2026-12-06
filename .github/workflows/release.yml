@@ -43,9 +43,14 @@ jobs:
               SHELF/release/*.exe.blockmap
               SHELF/release/latest.yml
           - os_name: Linux
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             script: dist:linux
-            files: SHELF/release/*.deb
+            # latest-linux.yml lets AppImage copies update themselves; .deb and .rpm copies link to the release page.
+            files: |
+              SHELF/release/*.deb
+              SHELF/release/*.rpm
+              SHELF/release/*.AppImage
+              SHELF/release/latest-linux.yml
     env:
       # Whether a Windows signing certificate is configured (secrets cannot be used in "if:" directly).
       SIGNED: ${{ secrets.WIN_CSC_LINK != '' }}
@@ -72,6 +77,10 @@ jobs:
 
       - run: npm ci
 
+      - name: Install the RPM build tool
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+
       - name: Build installer
         run: npm run ${{ matrix.script }}
         env:
@@ -97,9 +106,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Starts the Linux builds on Ubuntu 24.04, whose AppArmor rules block the Chromium sandbox of apps it does not
+  # know (the AppImage then starts without it; the .deb installs a profile that allows it). libfuse2 is not
+  # installed: the AppImage runtime must not need it.
+  linux-check:
+    name: Check the Linux builds start (Ubuntu 24.04)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: shelf-Linux
+          path: dist
+
+      - name: Prepare
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb fuse3
+          echo "kernel.apparmor_restrict_unprivileged_userns = $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
+          chmod +x dist/*.AppImage .github/scripts/linux-smoke.sh
+
+      - name: AppImage
+        run: .github/scripts/linux-smoke.sh AppImage dist/*.AppImage
+
+      - name: .deb
+        run: |
+          sudo apt-get install -y -qq ./dist/*.deb
+          .github/scripts/linux-smoke.sh deb shelf
+
+      - name: .rpm metadata
+        run: |
+          sudo apt-get install -y -qq rpm
+          rpm -qip dist/*.rpm
+          rpm -qlp dist/*.rpm | grep -q '^/opt/Shelf/shelf$'
+
   release:
     name: Publish release
-    needs: build
+    needs: [build, linux-check]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
