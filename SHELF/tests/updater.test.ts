@@ -9,6 +9,7 @@ import { app, shell } from 'electron'
 import { closeDatabase, openDatabase } from '../electron/main/db/database'
 import { setSettings } from '../electron/main/services/settings'
 import {
+  backendKind,
   checkForUpdates,
   getUpdateStatus,
   githubBackend,
@@ -167,6 +168,17 @@ test('Linux: the GitHub API says whether a newer release exists; only its own re
   } finally {
     ;(shell as { openExternal: typeof original }).openExternal = original
   }
+})
+
+test('Windows and AppImage copies install updates; .deb and .rpm copies link to the download page', () => {
+  assert.equal(backendKind('win32', true, {}), 'install')
+  assert.equal(backendKind('linux', true, { APPIMAGE: '/home/ana/Apps/Shelf-0.11.0-Linux-x64.AppImage' }), 'install')
+  assert.equal(backendKind('linux', true, {}), 'page', 'installed from a .deb or .rpm')
+  assert.equal(backendKind('linux', true, { APPIMAGE: '' }), 'page')
+  assert.equal(backendKind('linux', false, { APPIMAGE: '/tmp/x.AppImage' }), null, 'development runs never update')
+  assert.equal(backendKind('win32', false, {}), null)
+  assert.equal(backendKind('win32', false, { SHELF_UPDATE_TEST_URL: 'http://127.0.0.1:8123' }), 'install')
+  assert.equal(backendKind('darwin', true, {}), null)
 })
 
 test('automatic checks run only while the setting is on', async () => {

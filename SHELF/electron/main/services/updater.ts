@@ -2,10 +2,12 @@
 // automatic checks are off until turned on in Settings, and "Check now" is an explicit request. Shelf asks GitHub
 // whether a newer release exists and sends nothing else. Only newer versions are ever offered or installed.
 //
-// Windows (NSIS installer): electron-updater downloads the new installer from the GitHub release, checks its
-// SHA-512 against the release's latest.yml, and installs it when Shelf quits or when the user clicks "Restart now".
-// Linux (.deb): Shelf cannot replace a system package itself, so it only says that a newer version exists and opens
-// its download page.
+// Windows (NSIS installer) and Linux AppImage (0.11.0): electron-updater downloads the new version from the GitHub
+// release, checks its SHA-512 against the release's latest.yml (latest-linux.yml for the AppImage), and installs it
+// when Shelf quits or when the user clicks "Restart now". An AppImage is one file the user owns, so the new file
+// simply replaces it.
+// Linux .deb and .rpm: Shelf cannot replace a system package itself, so it only says that a newer version exists
+// and opens its download page.
 import { app, session, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -50,7 +52,10 @@ export function isNewerVersion(candidate: string, current: string): boolean {
   return Boolean(b[4])
 }
 
-/** Windows: electron-updater, reading latest.yml from the GitHub release (see package.json → build.publish). */
+/**
+ * Windows and AppImage: electron-updater, reading latest.yml / latest-linux.yml from the GitHub release (see
+ * package.json → build.publish). On Linux it picks its AppImage updater from the APPIMAGE variable.
+ */
 async function electronUpdaterBackend(): Promise<UpdateBackend> {
   // electron-updater is CommonJS: imported dynamically, its exports (getters) are only on `default`.
   const mod = (await import('electron-updater')) as typeof import('electron-updater') & { default?: typeof import('electron-updater') }
@@ -88,7 +93,8 @@ async function electronUpdaterBackend(): Promise<UpdateBackend> {
       }
     },
     install() {
-      // Silent: the installer reuses the folder chosen at the first install; then Shelf starts again.
+      // Windows: silent, the installer reuses the folder chosen at the first install. AppImage: the new file
+      // replaces the running one. Then Shelf starts again.
       autoUpdater.quitAndInstall(true, true)
     }
   }
@@ -102,7 +108,7 @@ type Fetch = (url: string, init: { headers: Record<string, string> }) => Promise
  */
 const updateSession = (): Electron.Session => session.fromPartition('shelf-updates', { cache: false })
 
-/** Linux: asks the GitHub API for the latest release and links to its page. */
+/** Linux packages (.deb, .rpm): asks the GitHub API for the latest release and links to its page. */
 export function githubBackend(fetchJson: Fetch = (url, init) => updateSession().fetch(url, init)): UpdateBackend {
   let page = RELEASES_PAGE
   return {
@@ -123,6 +129,19 @@ export function githubBackend(fetchJson: Fetch = (url, init) => updateSession().
   }
 }
 
+export type BackendKind = 'install' | 'page' | null
+
+/**
+ * How this copy of Shelf updates: 'install' (downloads and installs: the Windows installer, a Linux AppImage),
+ * 'page' (Linux .deb or .rpm: links to the download page) or null (development runs, other systems).
+ * The AppImage runtime sets APPIMAGE to the path of the running .AppImage file.
+ */
+export function backendKind(platform: NodeJS.Platform, packaged: boolean, env: NodeJS.ProcessEnv): BackendKind {
+  if (platform === 'win32' && (packaged || env.SHELF_UPDATE_TEST_URL)) return 'install'
+  if (platform === 'linux' && packaged) return env.APPIMAGE ? 'install' : 'page'
+  return null
+}
+
 let backend: UpdateBackend | null | undefined
 let backendLoading: Promise<UpdateBackend | null> | null = null
 let status: UpdateStatus = { state: 'idle', current: app.getVersion(), version: null, percent: null, canInstall: false, checkedAt: null, error: null }
@@ -140,9 +159,8 @@ async function getBackend(): Promise<UpdateBackend | null> {
   backendLoading ??= (async () => {
     // Updates replace the installed program, so only installed builds update (a development run never does,
     // unless SHELF_UPDATE_TEST_URL is set for testing).
-    if (process.platform === 'win32' && (app.isPackaged || process.env.SHELF_UPDATE_TEST_URL)) return electronUpdaterBackend()
-    if (process.platform === 'linux' && app.isPackaged) return githubBackend()
-    return null
+    const kind = backendKind(process.platform, app.isPackaged, process.env)
+    return kind === 'install' ? electronUpdaterBackend() : kind === 'page' ? githubBackend() : null
   })()
   try {
     backend = await backendLoading
@@ -204,14 +222,14 @@ async function download(b: UpdateBackend): Promise<void> {
   }
 }
 
-/** Restarts into the downloaded version (Windows). */
+/** Restarts into the downloaded version (Windows, AppImage). */
 export async function installUpdate(): Promise<void> {
   const b = await getBackend()
   if (status.state !== 'ready' || !b?.install) throw new Error(tx('No update is ready to install.'))
   b.install()
 }
 
-/** Opens the download page of the newer version (Linux), or the list of releases. */
+/** Opens the download page of the newer version (.deb, .rpm), or the list of releases. */
 export async function openUpdatePage(): Promise<void> {
   const b = await getBackend()
   await shell.openExternal(b?.downloadPage?.() ?? RELEASES_PAGE)
