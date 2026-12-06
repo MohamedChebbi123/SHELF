@@ -1093,5 +1093,6 @@ export const it: Record<string, string> = {
   "Tables saved as .csv.": "Tabelle salvate come .csv.",
   "This file is too large to open (over 300 MB).": "Questo file è troppo grande per essere aperto (oltre 300 MB).",
   "This OpenDocument file appears to be corrupted or is not a valid .odt file.": "Questo file OpenDocument sembra danneggiato o non è un file .odt valido.",
-  "This is not an OpenDocument text file.": "Non è un file di testo OpenDocument."
+  "This is not an OpenDocument text file.": "Non è un file di testo OpenDocument.",
+  "This file is not a valid RTF document.": "Questo file non è un documento RTF valido."
 }

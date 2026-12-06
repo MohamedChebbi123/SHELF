@@ -1029,5 +1029,6 @@ export const frUi: Record<string, string> = {
   "Tables saved as .csv.": "Tableaux enregistrés en .csv.",
   "This file is too large to open (over 300 MB).": "Ce fichier est trop volumineux pour être ouvert (plus de 300 Mo).",
   "This OpenDocument file appears to be corrupted or is not a valid .odt file.": "Ce fichier OpenDocument semble endommagé ou n’est pas un fichier .odt valide.",
-  "This is not an OpenDocument text file.": "Ce n’est pas un fichier texte OpenDocument."
+  "This is not an OpenDocument text file.": "Ce n’est pas un fichier texte OpenDocument.",
+  "This file is not a valid RTF document.": "Ce fichier n’est pas un document RTF valide."
 }
