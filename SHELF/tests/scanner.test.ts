@@ -202,3 +202,30 @@ test('a refresh requested while a scan is being cancelled still runs', async () 
   await s.whenIdle()
   assert.ok(docs().every((d) => d.index_status === 'indexed'))
 })
+
+test('web pages, images and CSV files are added by folder scans only when turned on; existing entries stay', async () => {
+  const dir = join(root, 'mixed')
+  mkdirSync(dir, { recursive: true })
+  for (const f of ['book.txt', 'page.html', 'old.htm']) writeFileSync(join(dir, f), `<p>${f}</p>`)
+  getDb().prepare('INSERT INTO folders (path, name, added_at) VALUES (?, ?, ?)').run(dir, 'mixed', Date.now())
+  try {
+    const { s } = scanner(() => ({ kind: 'ok' }))
+    s.enqueueAll()
+    await s.whenIdle()
+    assert.deepEqual(docs().map((d) => d.name), ['book.txt'], 'off by default')
+
+    setSettings({ scanOptionalTypes: ['html'] })
+    s.enqueueAll()
+    await s.whenIdle()
+    assert.deepEqual(docs().map((d) => d.name), ['book.txt', 'old.htm', 'page.html'])
+
+    setSettings({ scanOptionalTypes: [] })
+    s.enqueueAll()
+    await s.whenIdle()
+    const missing = getDb().prepare("SELECT name FROM documents WHERE missing = 1").pluck().all()
+    assert.equal(docs().length, 3, 'turning the type off again removes nothing')
+    assert.deepEqual(missing, [], 'and does not mark those files missing')
+  } finally {
+    setSettings({ scanOptionalTypes: [] })
+  }
+})

@@ -25,7 +25,7 @@ import { t as tx } from '@shared/i18n'
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
-/** Sanitizes converted HTML; relative Markdown images are routed through the confined shelf://asset handler. */
+/** Sanitizes converted HTML; relative images (Markdown, saved web pages) go through the confined shelf://asset handler. */
 function sanitize(html: string, docId: number, rewriteImages: boolean): string {
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A') {
@@ -105,7 +105,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
 
   const html = useMemo(() => {
     if (!content) return null
-    if (content.kind === 'html') return sanitize(content.html, doc.id, false)
+    if (content.kind === 'html') return sanitize(content.html, doc.id, content.assets === true)
     if (content.kind === 'markdown') return sanitize(marked.parse(content.text, { gfm: true, async: false }) as string, doc.id, true)
     return null
   }, [content, doc.id])

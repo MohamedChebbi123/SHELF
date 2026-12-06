@@ -622,7 +622,8 @@ export interface StorageStats {
 }
 
 export type DocContent =
-  | { kind: 'html'; html: string; warnings: string[] }
+  /** `assets`: relative pictures sit next to the file (saved web pages) and load through shelf://asset. */
+  | { kind: 'html'; html: string; warnings: string[]; assets?: boolean }
   | { kind: 'text'; text: string; encoding: string }
   | { kind: 'markdown'; text: string }
 

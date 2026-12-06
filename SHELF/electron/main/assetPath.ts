@@ -1,4 +1,4 @@
-// Confinement for shelf://asset/<docId>/<path>: images referenced by a Markdown document, served only from inside
+// Confinement for shelf://asset/<docId>/<path>: images referenced by a Markdown document or a saved web page, served only from inside
 // that document's folder. Real paths are compared, so a symbolic link or junction inside the folder cannot point
 // the request at a file elsewhere on disk.
 import { realpath } from 'node:fs/promises'

@@ -3,6 +3,7 @@ import { readFile, access } from 'node:fs/promises'
 import { getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { decodeText } from './text'
+import { convertFile, isConverted } from '../formats'
 import type { DocContent, DocType } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
@@ -80,6 +81,10 @@ export async function readContent(id: number): Promise<DocContent> {
         warnings: res.messages.filter((m) => m.type === 'warning').map((m) => m.message).slice(0, 5)
       }
     }
+    if (isConverted(type)) {
+      const c = await convertFile(path, type)
+      return { kind: 'html', html: c.html, warnings: c.warnings.slice(0, 5), assets: c.assets }
+    }
     if (type === 'txt' || type === 'md') {
       const buf = await readFile(path)
       if (buf.byteLength > 64 * 1024 * 1024) throw new Error(tx('This text file is too large to display (over 64 MB).'))
@@ -89,7 +94,7 @@ export async function readContent(id: number): Promise<DocContent> {
     throw new Error(tx('Use the PDF reader for this document.'))
   } catch (e) {
     const msg = (e as Error).message ?? ''
-    if (/end of central directory|zip|Could not find file in options/i.test(msg)) {
+    if (type === 'docx' && /end of central directory|zip|Could not find file in options/i.test(msg)) {
       throw new Error(tx('This Word document appears to be corrupted or is not a valid .docx file.'))
     }
     throw friendly(e)

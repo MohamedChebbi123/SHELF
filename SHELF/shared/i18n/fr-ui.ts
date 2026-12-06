@@ -1026,5 +1026,6 @@ export const frUi: Record<string, string> = {
   "Include web pages in folder scans": "Inclure les pages web dans l’analyse des dossiers",
   "Saved web pages (.html, .htm).": "Pages web enregistrées (.html, .htm).",
   "Include CSV files in folder scans": "Inclure les fichiers CSV dans l’analyse des dossiers",
-  "Tables saved as .csv.": "Tableaux enregistrés en .csv."
+  "Tables saved as .csv.": "Tableaux enregistrés en .csv.",
+  "This file is too large to open (over 300 MB).": "Ce fichier est trop volumineux pour être ouvert (plus de 300 Mo)."
 }

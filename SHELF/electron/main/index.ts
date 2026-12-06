@@ -216,7 +216,7 @@ async function serveFile(file: string, cache = false): Promise<Response> {
 /**
  * shelf://app/...            — the renderer bundle (production)
  * shelf://thumb/<docId>      — Shelf's own thumbnail cache (numeric ids only)
- * shelf://asset/<docId>/<p>  — images referenced by a Markdown document, confined to that document's folder
+ * shelf://asset/<docId>/<p>  — images referenced by a Markdown document or saved web page, confined to its folder
  */
 function registerShelfProtocol(): void {
   protocol.handle('shelf', async (request) => {
@@ -239,7 +239,7 @@ function registerShelfProtocol(): void {
     if (url.hostname === 'asset') {
       const m = /^\/(\d+)\/(.+)$/.exec(pathname)
       if (!m) return new Response('Not found', { status: 404 })
-      const row = getDb().prepare("SELECT path FROM documents WHERE id = ? AND type = 'md'").get(Number(m[1])) as
+      const row = getDb().prepare("SELECT path FROM documents WHERE id = ? AND type IN ('md', 'html')").get(Number(m[1])) as
         | { path: string }
         | undefined
       if (!row) return new Response('Not found', { status: 404 })

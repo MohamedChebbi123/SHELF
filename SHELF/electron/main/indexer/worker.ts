@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { existsSync, writeFileSync } from 'node:fs'
 import { decodeText } from '../services/text'
 import { fingerprintFile } from '../services/fingerprint'
-import { EpubError, indexEpub } from './epub'
+import { EpubError, indexEpub, renderCover } from './epub'
+import { convertFile, FormatError, isConverted, type ConvertedType } from '../formats'
 import type { IndexJob, IndexResult } from './protocol'
 import JSZip from 'jszip'
 import { cleanAuthor, cleanTitle, descriptionFrom, docxCoreProperties, type DocxProperties } from './meta'
@@ -125,6 +126,27 @@ async function docxProperties(path: string): Promise<DocxProperties | null> {
   return core ? docxCoreProperties(core) : null
 }
 
+/** Formats converted by Shelf itself (formats/): the same conversion the reader uses. */
+async function indexConverted(job: IndexJob, type: ConvertedType): Promise<IndexResult> {
+  const c = await convertFile(job.path, type)
+  let chars = 0
+  let truncated = false
+  const pages: string[] = []
+  for (const p of c.pages) {
+    if (chars >= MAX_CHARS) {
+      truncated = true
+      break
+    }
+    const text = normalizeSpace(p).slice(0, MAX_CHARS - chars)
+    if (text.length < p.length && chars + text.length >= MAX_CHARS) truncated = true
+    chars += text.length
+    pages.push(text)
+  }
+  const thumb = c.cover ? await renderCover(Buffer.from(c.cover), job.thumbPath).catch(() => false) : false
+  const { title = null, author, language, publisher, year, description } = c
+  return { id: job.id, ok: true, pages, pageCount: c.pageCount, title, author, language, publisher, year, description, thumb, truncated }
+}
+
 function indexPlain(job: IndexJob, data: Uint8Array): IndexResult {
   let { text } = decodeText(data)
   const truncated = text.length > MAX_CHARS
@@ -138,7 +160,7 @@ function indexPlain(job: IndexJob, data: Uint8Array): IndexResult {
 }
 
 function describe(e: unknown): string {
-  if (e instanceof EpubError) return e.message
+  if (e instanceof EpubError || e instanceof FormatError) return e.message
   const err = e as { name?: string; message?: string; code?: string }
   if (err?.name === 'PasswordException') return 'Password-protected PDF — text could not be extracted.'
   if (err?.name === 'InvalidPDFException') return 'The PDF file appears to be corrupted or invalid.'
@@ -153,6 +175,7 @@ async function run(job: IndexJob): Promise<IndexResult> {
   try {
     if (job.type === 'docx') return await indexDocx(job)
     if (job.type === 'epub') return await indexEpub(job)
+    if (isConverted(job.type)) return await indexConverted(job, job.type)
     const buf = await readFile(job.path)
     if (buf.byteLength > MAX_FILE_BYTES) return { id: job.id, ok: false, error: 'File is too large to index (over 300 MB).' }
     if (job.type === 'pdf') return await indexPdf(job, new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))

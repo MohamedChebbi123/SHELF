@@ -1090,5 +1090,6 @@ export const it: Record<string, string> = {
   "Include web pages in folder scans": "Includi le pagine web nella scansione delle cartelle",
   "Saved web pages (.html, .htm).": "Pagine web salvate (.html, .htm).",
   "Include CSV files in folder scans": "Includi i file CSV nella scansione delle cartelle",
-  "Tables saved as .csv.": "Tabelle salvate come .csv."
+  "Tables saved as .csv.": "Tabelle salvate come .csv.",
+  "This file is too large to open (over 300 MB).": "Questo file è troppo grande per essere aperto (oltre 300 MB)."
 }

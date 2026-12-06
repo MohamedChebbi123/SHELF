@@ -155,7 +155,8 @@ export async function indexEpub(job: IndexJob): Promise<IndexResult> {
   return { id: job.id, ok: true, pages, pageCount: spine.length, title, author, language, publisher, year, description, thumb, truncated }
 }
 
-async function renderCover(image: Buffer, out: string): Promise<boolean> {
+/** Writes a cover picture as the library thumbnail (JPEG, at most 440×640). */
+export async function renderCover(image: Buffer, out: string): Promise<boolean> {
   const canvasLib = await import('@napi-rs/canvas')
   const img = await canvasLib.loadImage(image)
   if (!img.width || !img.height) return false
