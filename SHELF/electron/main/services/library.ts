@@ -1,7 +1,7 @@
 // Library sources (folders), recursive scanning, incremental indexing and folder watching.
 import { existsSync, readdirSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { getDb } from '../db/database'
@@ -17,7 +17,7 @@ import { getOcrRow } from './ocrJobs'
 import { importSidecars, markDocsDirty } from './sidecar'
 import { reconcileMoved } from './moved'
 import type { IndexJob, IndexResult, WorkerMessage } from '../indexer/protocol'
-import { OPTIONAL_SCAN_TYPES, type DocType, type DocumentRecord, type ExcludedFile, type FolderRecord, type ScanProgress, type SubfolderEntry } from '../../../shared/types'
+import { OPTIONAL_SCAN_TYPES, type DocType, type DocumentRecord, type ExcludedFile, type FolderOtherFiles, type FolderRecord, type ScanProgress, type SubfolderEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const IGNORED_DIRS = new Set(['node_modules', '$recycle.bin', 'system volume information', '__pycache__', '.git', '.svn'])
@@ -195,6 +195,54 @@ export function folderChildren(id: number, dir: string): SubfolderEntry[] {
   return [...children]
     .map(([name, docCount]) => ({ name, path: prefix + name, docCount }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+}
+
+/** Most entries looked at by folderOtherFiles before it gives up (a huge folder only gets a partial answer). */
+const OTHER_FILES_LIMIT = 20_000
+
+/**
+ * What a library folder (or a subfolder, `dir` relative to it) holds besides documents, walking it with the scan's
+ * rules (no links, hidden folders or node_modules). Used to explain an empty folder view; nothing is changed.
+ */
+export async function folderOtherFiles(id: number, dir: string): Promise<FolderOtherFiles> {
+  const rootPath = resolve(getFolder(id).path)
+  const start = resolve(rootPath, dir)
+  const rel = relative(rootPath, start)
+  if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(tx('This folder is not part of your library.'))
+  const skipped = skippedScanTypes()
+  const counts = new Map<string, number>()
+  let other = 0
+  let optional = 0
+  let seen = 0
+  const stack = [start]
+  while (stack.length && seen < OTHER_FILES_LIMIT) {
+    const folder = stack.pop()!
+    let entries
+    try {
+      entries = await readdir(folder, { withFileTypes: true })
+    } catch {
+      continue // unreadable: say nothing about it
+    }
+    for (const ent of entries) {
+      if (++seen > OTHER_FILES_LIMIT) break
+      if (ent.isSymbolicLink()) continue
+      const n = ent.name.toLowerCase()
+      if (ent.isDirectory()) {
+        if (!n.startsWith('.') && !IGNORED_DIRS.has(n)) stack.push(join(folder, ent.name))
+        continue
+      }
+      if (!ent.isFile() || n.startsWith('.')) continue
+      const type = docTypeFor(ent.name)
+      if (type && skipped.has(type)) optional++
+      else if (!type) {
+        other++
+        const ext = extname(n)
+        if (ext) counts.set(ext, (counts.get(ext) ?? 0) + 1)
+      }
+    }
+  }
+  const extensions = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4).map(([e]) => e)
+  return { other, extensions, optional, partial: seen >= OTHER_FILES_LIMIT }
 }
 
 export function folderPath(id: number): string {

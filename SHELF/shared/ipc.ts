@@ -34,6 +34,7 @@ import type {
   Settings,
   StorageStats,
   SubfolderEntry,
+  FolderOtherFiles,
   Tag
 } from './types'
 
@@ -70,6 +71,8 @@ export interface InvokeMap {
   'folders:refreshAll': () => void
   'folders:tree': (id: number) => string[]
   'folders:children': (id: number, dir: string) => SubfolderEntry[]
+  /** 0.11.1: what a folder holds besides documents (shown when the folder view is empty). */
+  'folders:otherFiles': (id: number, dir: string) => FolderOtherFiles
   'folders:open': (id: number) => void
   /** Files removed from Shelf that scans of this folder skip. */
   'folders:excluded': (id: number) => ExcludedFile[]
@@ -197,7 +200,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'backup:create', 'backup:restore',
   'appearance:get', 'appearance:set', 'appearance:pickBackground', 'appearance:exportFile', 'appearance:importFile',
   'settings:get', 'settings:set', 'settings:reset', 'session:get', 'session:set',
-  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:open', 'folders:excluded', 'folders:unexclude', 'folders:setSidecar',
+  'folders:list', 'folders:pick', 'folders:add', 'folders:remove', 'folders:refresh', 'folders:refreshAll', 'folders:tree', 'folders:children', 'folders:otherFiles', 'folders:open', 'folders:excluded', 'folders:unexclude', 'folders:setSidecar',
   'scan:cancel', 'scan:status',
   'docs:query', 'docs:facets', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:setMetadataMany', 'docs:writeMetadataToFiles', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',

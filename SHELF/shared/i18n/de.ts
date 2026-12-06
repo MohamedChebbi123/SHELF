@@ -1117,5 +1117,13 @@ export const de: Record<string, string> = {
   "Speaker notes": "Notizen für den Vortragenden",
   "This Kindle book is protected by DRM and cannot be opened. Shelf only opens Kindle books without DRM.": "Dieses Kindle-Buch ist durch DRM geschützt und kann nicht geöffnet werden. Shelf öffnet nur Kindle-Bücher ohne DRM.",
   "This file is not a valid Kindle book (.mobi or .azw3).": "Diese Datei ist kein gültiges Kindle-Buch (.mobi oder .azw3).",
-  "This Kindle book has no text that can be shown.": "Dieses Kindle-Buch enthält keinen Text, der angezeigt werden kann."
+  "This Kindle book has no text that can be shown.": "Dieses Kindle-Buch enthält keinen Text, der angezeigt werden kann.",
+  "This folder is empty": "Dieser Ordner ist leer",
+  "There are no files in this folder.": "In diesem Ordner gibt es keine Dateien.",
+  "Library settings": "Bibliothekseinstellungen",
+  "Shelf found no documents it can open here, only {count} of other kinds ({extensions}).": "Shelf hat hier keine Dokumente gefunden, die es öffnen kann, nur {count} anderer Art ({extensions}).",
+  "Shelf opens PDF, EPUB, Kindle, Word, OpenDocument, RTF, Markdown and text files, spreadsheets, slides, pictures and comics.": "Shelf öffnet PDF-, EPUB-, Kindle-, Word-, OpenDocument-, RTF-, Markdown- und Textdateien, Tabellen, Präsentationen, Bilder und Comics.",
+  "{count} here are pictures, web pages or CSV files, which folder scans skip until you turn them on in Settings → Library.": "{count} hier sind Bilder, Webseiten oder CSV-Dateien, die beim Durchsuchen von Ordnern übersprungen werden, bis Sie sie unter Einstellungen → Bibliothek einschalten.",
+  "This folder is very large: only part of it was looked at.": "Dieser Ordner ist sehr groß: Nur ein Teil davon wurde durchgesehen.",
+  "This folder is not part of your library.": "Dieser Ordner gehört nicht zu Ihrer Bibliothek."
 }

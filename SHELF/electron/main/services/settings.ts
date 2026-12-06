@@ -129,6 +129,19 @@ export function setSettings(patch: Partial<Settings>): Settings {
   return next
 }
 
+/**
+ * 0.11.1 changed the default theme from dark to the system's. Called once at startup: a library that existed before
+ * and never stored a theme keeps the dark one it has always shown; a new install stores 'system', so later starts
+ * do not mistake it for an older library.
+ */
+export function settleDefaultTheme(): void {
+  const stored = readKey<Partial<Settings>>('settings')
+  if (stored?.theme) return
+  const libraryExists =
+    stored !== null || (getDb().prepare('SELECT EXISTS(SELECT 1 FROM documents) OR EXISTS(SELECT 1 FROM folders) AS e').get() as { e: number }).e === 1
+  writeKey('settings', { ...(stored ?? {}), theme: libraryExists ? 'dark' : 'system' })
+}
+
 /** Restores every setting to its default. Recent searches and the sidebar layout are kept. */
 export function resetSettings(): Settings {
   const current = getSettings()

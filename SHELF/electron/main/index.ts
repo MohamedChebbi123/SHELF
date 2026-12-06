@@ -6,7 +6,7 @@ import { broadcast, toast } from './events'
 import { registerIpc, setTrustedOrigin } from './ipc/register'
 import { thumbPath } from './paths'
 import { applyWatchSetting, scanner, stopAllWatchers } from './services/library'
-import { applyLanguage, getSettings, systemLocale } from './services/settings'
+import { applyLanguage, getSettings, settleDefaultTheme, systemLocale } from './services/settings'
 import { flushSidecars } from './services/sidecar'
 import { resumeOcrJobs, shutdownOcr } from './services/ocr'
 import { backgroundFile } from './services/appearance'
@@ -264,6 +264,7 @@ app.whenReady().then(() => {
   }
   try {
     openDatabase()
+    settleDefaultTheme()
     applyLanguage()
   } catch (e) {
     dialog.showErrorBox(

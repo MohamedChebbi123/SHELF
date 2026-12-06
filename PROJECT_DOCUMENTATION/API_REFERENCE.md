@@ -70,6 +70,7 @@ No argument comes from the renderer: versions, files and URLs are decided in mai
 | `folders:refresh` / `folders:refreshAll` | id / – | void | queue scan |
 | `folders:tree` | id | string[] (rel dirs) | |
 | `folders:children` | id, dir ≤4096 | `SubfolderEntry[]` {name, path, docCount} | |
+| `folders:otherFiles` | id, dir ≤4096 | `FolderOtherFiles` {other, extensions, optional, partial} | 0.11.1: explains an empty folder view; read-only walk with the scan's rules, ≤ 20,000 entries; refuses paths outside the folder |
 | `folders:open` | id | void | `shell.openPath` |
 | `folders:setSidecar` | id, boolean | `SidecarResult` {imported, written, failed} | N |
 | `folders:excluded` | id | `ExcludedFile[]` {path, relPath, excludedAt, exists} | files removed from the library (m7) |

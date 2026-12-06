@@ -1117,5 +1117,13 @@ export const it: Record<string, string> = {
   "Speaker notes": "Note del relatore",
   "This Kindle book is protected by DRM and cannot be opened. Shelf only opens Kindle books without DRM.": "Questo libro Kindle è protetto da DRM e non può essere aperto. Shelf apre solo libri Kindle senza DRM.",
   "This file is not a valid Kindle book (.mobi or .azw3).": "Questo file non è un libro Kindle valido (.mobi o .azw3).",
-  "This Kindle book has no text that can be shown.": "Questo libro Kindle non ha testo da mostrare."
+  "This Kindle book has no text that can be shown.": "Questo libro Kindle non ha testo da mostrare.",
+  "This folder is empty": "Questa cartella è vuota",
+  "There are no files in this folder.": "In questa cartella non ci sono file.",
+  "Library settings": "Impostazioni della libreria",
+  "Shelf found no documents it can open here, only {count} of other kinds ({extensions}).": "Shelf non ha trovato qui documenti che sa aprire, solo {count} di altri tipi ({extensions}).",
+  "Shelf opens PDF, EPUB, Kindle, Word, OpenDocument, RTF, Markdown and text files, spreadsheets, slides, pictures and comics.": "Shelf apre file PDF, EPUB, Kindle, Word, OpenDocument, RTF, Markdown e di testo, fogli di calcolo, presentazioni, immagini e fumetti.",
+  "{count} here are pictures, web pages or CSV files, which folder scans skip until you turn them on in Settings → Library.": "{count} qui sono immagini, pagine web o file CSV, che la scansione delle cartelle salta finché non li attivi in Impostazioni → Libreria.",
+  "This folder is very large: only part of it was looked at.": "Questa cartella è molto grande: ne è stata esaminata solo una parte.",
+  "This folder is not part of your library.": "Questa cartella non fa parte della tua libreria."
 }

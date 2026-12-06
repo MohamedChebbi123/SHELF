@@ -177,6 +177,18 @@ export interface ExcludedFile {
 }
 
 /** An immediate subfolder while browsing a library folder. */
+/** What a library folder holds besides its documents: explains an empty folder view. */
+export interface FolderOtherFiles {
+  /** Files Shelf does not open (source code, archives…), up to the walk's limit. */
+  other: number
+  /** Their most common extensions, most frequent first (at most 4, lower case, with the dot). */
+  extensions: string[]
+  /** Pictures, web pages and CSV files that folder scans skip until they are turned on in Settings → Library. */
+  optional: number
+  /** True when the folder was too large to look through completely: the counts are lower bounds. */
+  partial: boolean
+}
+
 export interface SubfolderEntry {
   name: string
   /** Path relative to the library folder, '/'-separated. */
@@ -544,7 +556,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   language: 'auto',
-  theme: 'dark',
+  theme: 'system',
   accent: 'amber',
   defaultView: 'grid',
   defaultSort: 'added',

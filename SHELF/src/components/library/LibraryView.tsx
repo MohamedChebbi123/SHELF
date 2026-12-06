@@ -5,6 +5,7 @@ import {
   Clock,
   FileSearch,
   FilePlus2,
+  FolderOpen,
   FolderPlus,
   FolderTree,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   ListFilter,
   List as ListIcon,
   Search,
+  Settings,
   Star,
   TriangleAlert,
   X
@@ -22,6 +24,7 @@ import { useApp } from '@/stores/app'
 import { EMPTY_FILTERS, filterCount as countFilters, useLibrary, type Source } from '@/stores/library'
 import { api } from '@/lib/api'
 import { useUi } from '@/stores/ui'
+import { useTabs } from '@/stores/tabs'
 import { Button } from '@/components/ui/button'
 import {
   Dropdown,
@@ -39,7 +42,7 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { GridView } from './GridView'
 import { ListView } from './ListView'
 import { BulkBar } from './BulkBar'
-import { DOC_TYPES, DOC_TYPE_LABEL, DOC_TYPE_TITLE, SORT_KEYS, SORT_LABELS, type LibraryFacets, type SortKey } from '@shared/types'
+import { DOC_TYPES, DOC_TYPE_LABEL, DOC_TYPE_TITLE, SORT_KEYS, SORT_LABELS, type FolderOtherFiles, type LibraryFacets, type SortKey } from '@shared/types'
 import { getLocale, t as tx } from '@shared/i18n'
 
 const SORTS: Array<{ key: SortKey; label: string }> = SORT_KEYS.map((key) => ({ key, label: SORT_LABELS[key] }))
@@ -230,7 +233,12 @@ export function LibraryView() {
         ) : noLibrary ? (
           <Welcome />
         ) : empty ? (
-          <EmptyFor nav={nav} filtered={Boolean(text || filterCount)} scanning={scan.phase !== 'idle'} />
+          <EmptyFor
+            nav={nav}
+            folder={source.kind === 'folder' ? { id: source.id, dir: source.dir ?? '' } : null}
+            filtered={Boolean(text || filterCount)}
+            scanning={scan.phase !== 'idle'}
+          />
         ) : view === 'grid' ? (
           <GridView docs={docs} nav={nav} folders={subfolders} />
         ) : (
@@ -474,7 +482,71 @@ function Welcome() {
   )
 }
 
-function EmptyFor({ nav, filtered, scanning }: { nav: string | null; filtered: boolean; scanning: boolean }) {
+/** An empty library folder: says what the folder holds instead, so it does not look like Shelf missed something. */
+function FolderEmpty({ id, dir }: { id: number; dir: string }) {
+  const [info, setInfo] = useState<FolderOtherFiles | null>(null)
+  useEffect(() => {
+    let live = true
+    setInfo(null)
+    api('folders:otherFiles', id, dir).then(
+      (r) => live && setInfo(r),
+      () => live && setInfo({ other: 0, extensions: [], optional: 0, partial: false })
+    )
+    return () => {
+      live = false
+    }
+  }, [id, dir])
+  if (!info) return <EmptyState icon={<FileSearch />} title={tx('No documents here')} />
+  const openLibrarySettings = (): void => {
+    useTabs.getState().showView('settings')
+    setTimeout(() => document.getElementById('settings-Library')?.scrollIntoView({ behavior: 'smooth' }), 150)
+  }
+  const nothing = !info.other && !info.optional
+  return (
+    <EmptyState
+      icon={nothing ? <FolderOpen /> : <FileSearch />}
+      title={nothing ? tx('This folder is empty') : tx('No documents here')}
+      action={
+        info.optional > 0 ? (
+          <Button onClick={openLibrarySettings}>
+            <Settings size={14} /> {tx('Library settings')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {nothing && tx('There are no files in this folder.')}
+      {info.other > 0 && (
+        <p>
+          {tx('Shelf found no documents it can open here, only {count} of other kinds ({extensions}).', {
+            count: plural(info.other, 'file'),
+            extensions: info.extensions.join(', ') || '—'
+          })}{' '}
+          {tx('Shelf opens PDF, EPUB, Kindle, Word, OpenDocument, RTF, Markdown and text files, spreadsheets, slides, pictures and comics.')}
+        </p>
+      )}
+      {info.optional > 0 && (
+        <p className={info.other > 0 ? 'mt-2' : undefined}>
+          {tx('{count} here are pictures, web pages or CSV files, which folder scans skip until you turn them on in Settings → Library.', {
+            count: plural(info.optional, 'file')
+          })}
+        </p>
+      )}
+      {info.partial && <p className="mt-2">{tx('This folder is very large: only part of it was looked at.')}</p>}
+    </EmptyState>
+  )
+}
+
+function EmptyFor({
+  nav,
+  folder,
+  filtered,
+  scanning
+}: {
+  nav: string | null
+  folder: { id: number; dir: string } | null
+  filtered: boolean
+  scanning: boolean
+}) {
   if (filtered)
     return (
       <EmptyState
@@ -518,6 +590,7 @@ function EmptyFor({ nav, filtered, scanning }: { nav: string | null; filtered: b
         {tx('No documents are missing.')}
       </EmptyState>
     )
+  if (folder && !scanning) return <FolderEmpty id={folder.id} dir={folder.dir} />
   return (
     <EmptyState icon={<FileSearch />} title={scanning ? tx('Looking for documents…') : tx('No documents here')}>
       {scanning ? tx('Shelf is scanning your folders. Documents appear as they are found.') : tx('Drag documents onto a collection or tag in the sidebar to add them here.')}
