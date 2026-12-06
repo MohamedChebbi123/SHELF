@@ -2,6 +2,31 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.9.0
+
+### Added
+
+- **In-app updates (optional, off by default).** *Settings → Updates* has *Check for updates automatically* and
+  *Check now*. When a newer version exists, Windows downloads the installer from the GitHub release, verifies its
+  SHA-512 checksum and installs it when you quit, or right away with *Restart now*. On Linux, Shelf says that a
+  newer version exists and opens its download page. Only newer versions are ever installed; Shelf sends nothing
+  about you or your library. This is the only network access in Shelf, and it stays off unless you turn it on.
+
+### Changed
+
+- Releases also publish `latest.yml` and the installer's blockmap, which installed copies use to update. The
+  checksums in the release notes list only the installers.
+
+### Fixed
+
+- Arrows and ellipses that showed as garbled characters in the 0.7.0 changelog (and its release notes).
+
+### Development
+
+- Unit tests for the updater: version comparison, check → download → ready → install, errors, the Linux check and
+  the automatic schedule (130 tests). The update flow was also run in Electron against a local server, including a
+  download whose checksum does not match (refused).
+
 ## 0.8.0
 
 ### Added

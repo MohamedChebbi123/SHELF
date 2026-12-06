@@ -18,7 +18,8 @@ library through `shelf://` or IPC, script execution from document content, custo
 | File access | Readers fetch by document id; paths resolved in main; `docs:pdfData` etc. check type and existence | `services/content.ts` |
 | Protocol | `shelf://app` confined to renderer dir; `thumb` numeric ids; `asset` only for `md` docs, confined to the document's folder, image extensions only | `registerShelfProtocol` |
 | CSP (production) | `default-src 'none'`; `script-src 'self' 'wasm-unsafe-eval'`; `object-src 'none'`; `form-action 'none'`; frames `self blob: about:` | `electron.vite.config.ts` |
-| Network | `webRequest.onBeforeRequest` cancels everything except `shelf:`, `data:`, `blob:`, `devtools:` (+ dev server) | `hardenWebContents` |
+| Network | `webRequest.onBeforeRequest` cancels everything except `shelf:`, `data:`, `blob:`, `devtools:` (+ dev server) on the default session | `hardenWebContents` |
+| Updates (0.9.0) | Off by default; only newer stable versions; GitHub releases of this repository only; runs in separate sessions (`shelf-updates`, electron-updater's), so pages cannot use it; Windows verifies the installer's SHA-512 from `latest.yml` (a mismatch was tested and refused); Linux only opens a page under the repository's releases | `services/updater.ts` (+ `tests/updater.test.ts`) |
 | Navigation | New windows denied; top-level and sub-frame navigations outside the app are cancelled and routed to link confirmation; `<webview>` refused; downloads cancelled | `hardenWebContents` |
 | Permissions | Only `fullscreen`, `clipboard-sanitized-write` (requests and checks) | `hardenWebContents` |
 | External links | http/https/mailto only; no control chars; ≤ 2048 chars; confirmation shows full punycode URL and warns on credentials; one prompt at a time | `services/links.ts` (+ `tests/links.test.ts`) |

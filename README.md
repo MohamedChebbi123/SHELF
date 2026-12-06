@@ -129,9 +129,14 @@ Eleven built-in themes, live color, font and density controls, custom background
 
 ## Privacy
 
-> **Your files never leave your computer.** Shelf makes no network requests: no telemetry, no update checks,
-> no remote fonts or images.
+> **Your files never leave your computer.** Shelf makes no network requests: no telemetry, no remote fonts or
+> images. The one exception is the optional update check (below), which is off unless you turn it on.
 
+- **Updates (optional, off by default).** In *Settings → Updates* you can turn on automatic update checks or
+  click *Check now*. Shelf then asks GitHub whether a newer release exists, and sends nothing about you or your
+  library. On Windows the new installer is downloaded, its SHA-512 checksum is verified, and it is installed when
+  you quit or click *Restart now*. On Linux, Shelf only tells you and opens the download page. Shelf never
+  installs an older version.
 - Your documents are **read, not changed**. Shelf never moves, renames or deletes them. Removing a folder or
   document from Shelf leaves the original file untouched. Shelf writes in your folders only when you ask it to:
   - the optional `.shelf.json` tag file, for folders where you turn it on. Shelf never overwrites or deletes a

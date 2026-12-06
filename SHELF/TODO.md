@@ -90,4 +90,7 @@ Migration on a 0.1.0 database · EPUB fixtures (valid, minimal metadata, cover, 
 - [ ] Highlights in DOCX/Markdown/TXT.
 - [ ] Linking notes between documents (knowledge features).
 - [ ] RTF support.
+- [ ] Updates on Linux: install the new .deb from Shelf (today Shelf only opens the download page).
+- [ ] Sign the Windows installer: automatic updates are then protected by the signature, not only by the GitHub
+  account and the SHA-512 in latest.yml.
 - [ ] Search inside password-protected PDFs (would need the password or the extracted text to be kept).

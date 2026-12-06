@@ -45,10 +45,20 @@ Shelf has **no HTTP API**. Its "API" is the Electron IPC contract between render
 ### Settings and session
 | `settings:get` | – | `Settings` |
 |---|---|---|
-| `settings:set` | `settingsPatchSchema` (partial, strict) | `Settings` (restarts watchers if `autoRefresh` changed) |
+| `settings:set` | `settingsPatchSchema` (partial, strict) | `Settings` (restarts watchers if `autoRefresh` changed; reschedules update checks if `checkUpdates` changed) |
 | `settings:reset` | – | `Settings` (keeps recentSearches, sidebar layout) |
 | `session:get` | – | `SessionState` or null |
 | `session:set` | `sessionSchema` (≤ 100 tabs, split ratio 0.2–0.8) | void |
+
+### Updates (0.9.0, `services/updater.ts`)
+| Channel | Args | Returns |
+|---|---|---|
+| `update:status` | – | `UpdateStatus` {state unsupported/idle/checking/none/available/downloading/ready/error, current, version, percent, canInstall, checkedAt, error} |
+| `update:check` | – | `UpdateStatus` (Windows starts downloading a newer version in the background) |
+| `update:install` | – | void; quits and installs the downloaded version (throws when none is ready) |
+| `update:openPage` | – | void; opens the release page found by the check, or the releases list |
+
+No argument comes from the renderer: versions, files and URLs are decided in main.
 
 ### Folders and scanning
 | Channel | Args | Returns | Side effects |
@@ -160,6 +170,7 @@ matchCount, ocr}.
 | `app:toast` | {kind info/error/success, message} | main services |
 | `ocr:progress` | `OcrJob` | OCR queue (throttled 250 ms) |
 | `app:openDocuments` | number[] | second instance "Open with" |
+| `update:status` | `UpdateStatus` | updater, on every change (download progress in whole percent) |
 
 ## Preload bridge (`window.shelf`)
 `invoke(channel, …args)`, `send(channel, …args)`, `on(channel, listener) → unsubscribe`, `pathForFile(File)`

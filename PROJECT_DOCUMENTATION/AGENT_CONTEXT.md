@@ -8,7 +8,8 @@
 
 **Shelf** is a desktop application (Electron + React + SQLite) that turns folders of documents into one private,
 searchable library and reader. Formats: **PDF, EPUB, DOCX, Markdown, TXT**. It runs fully offline: no account, no
-cloud, no telemetry, and it blocks every non-local network request itself. It never moves, renames or deletes the
+cloud, no telemetry, and it blocks every non-local network request itself (the one exception: the opt-in update
+check, 0.9.0, in its own sessions). It never moves, renames or deletes the
 user's files; it writes into user folders only for two opt-in features (`.shelf.json` tag files, "Write to file").
 
 - Repository: `https://github.com/MohamedChebbi123/SHELF` (MIT). Author: Mohamed Chebbi.
@@ -68,6 +69,8 @@ Main → renderer events: `scan:progress`, `library:changed` (scoped, coalesced 
 ## Conventions and decisions (follow these)
 
 - **Local-first is a hard rule**: no network access, accounts, telemetry, remote fonts/images (CONTRIBUTING.md).
+  Sole exception: `services/updater.ts` (off by default; GitHub releases only; sessions `shelf-updates` and
+  electron-updater's). Never route anything else through it.
 - **Never touch user files** except via the opt-in sidecar and Write-to-file paths. Removing from Shelf only deletes DB rows.
 - Renderer gets **no Node access**; every capability is a validated IPC channel. Documents are resolved **by id**, never by renderer path (exception: `folders:add` / `docs:addFiles` accept absolute paths from drag-and-drop, and only paths the preload granted when the file was dropped: `electron/main/pathGrants.ts`).
 - User edits live in `user_*` columns; effective value = `COALESCE(user_x, x)`. Re-indexing never overwrites edits.

@@ -2,7 +2,7 @@
   "name": "shelf",
   "productName": "Shelf",
   "desktopName": "shelf.desktop",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
   "main": "out/main/index.js",
