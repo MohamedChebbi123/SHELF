@@ -45,7 +45,7 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
   recently opened documents are indexed first.
 - Release builds can be **code-signed** for Windows (see CONTRIBUTING.md).
 - **Removed files stay removed.** "Remove from library" on a file inside one of your folders now also keeps
-  later scans from adding it back. *Settings â†’ Library* shows how many files each folder has removed, and lets you
+  later scans from adding it back. *Settings → Library* shows how many files each folder has removed, and lets you
   restore them one by one or all at once. Adding the file yourself (drag and drop, *Open with*, *Open documents*)
   also brings it back.
 - Documents indexed by earlier versions get their content fingerprint in the background while Shelf is idle, so
@@ -58,7 +58,7 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - **Write to file** for PDFs also updates the PDF's XMP metadata, which most PDF readers show in preference to the
   document information. It is updated in the same incremental update, so the original bytes are still kept
   unchanged. A PDF whose XMP metadata cannot be located safely is refused instead of being half updated.
-- *Settings â†’ Default sorting* offers every sort order, including *Author* and *Year*.
+- *Settings → Default sorting* offers every sort order, including *Author* and *Year*.
 - Files and folders can only be added from the renderer when the user dropped them; native dialogs and *Open
   with* are unchanged. A compromised page could otherwise have asked Shelf to add any file on disk.
 
@@ -70,7 +70,7 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 - Images in Markdown documents can no longer be served through a symbolic link or junction that points outside
   the document's folder.
 - Resetting the settings now also switches dialogs and messages to the reset language right away.
-- The theme preview bar ("Previewing â€¦") is translated.
+- The theme preview bar ("Previewing …") is translated.
 - Quitting during OCR could raise a "Database is not open" error from a late progress update.
 - The library subtitle could show stale folder totals; the PDF fit-to-width zoom was recomputed on every render.
 

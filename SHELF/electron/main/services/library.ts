@@ -515,7 +515,7 @@ export class LibraryScanner {
       notifyChanged(['documents', 'folders'], true)
       this.stopWorkerSoon()
       // New work may have arrived while we were finishing. cancel() empties the queue, so anything in it now was
-      // requested after the cancellation (e.g. Refresh during "Cancellingâ€¦") and must still run.
+      // requested after the cancellation (e.g. Refresh during "Cancelling…") and must still run.
       if (this.queue.length) void this.run()
       else {
         if (!wasCancelled) this.scheduleBackfill()
