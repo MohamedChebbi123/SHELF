@@ -5,8 +5,8 @@ import type { DocType } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 import { FormatError, type Converted } from './types'
 
-export type ConvertedType = 'html' | 'odt' | 'rtf'
-export const CONVERTED_TYPES: readonly DocType[] = ['html', 'odt', 'rtf']
+export type ConvertedType = 'html' | 'odt' | 'rtf' | 'fb2'
+export const CONVERTED_TYPES: readonly DocType[] = ['html', 'odt', 'rtf', 'fb2']
 export const isConverted = (t: DocType): t is ConvertedType => CONVERTED_TYPES.includes(t)
 
 /** Larger files are not converted (the reader would hold several copies of them in memory). */
@@ -23,6 +23,8 @@ export async function convertFile(path: string, type: ConvertedType): Promise<Co
       return (await import('./odt')).convertOdt(data)
     case 'rtf':
       return (await import('./rtf')).convertRtf(data)
+    case 'fb2':
+      return (await import('./fb2')).convertFb2(data)
   }
 }
 
