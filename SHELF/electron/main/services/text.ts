@@ -28,7 +28,8 @@ export const SUPPORTED_EXT: Record<string, DocType> = {
   '.markdown': 'md',
   '.html': 'html',
   '.htm': 'html',
-  '.xhtml': 'html'
+  '.xhtml': 'html',
+  '.odt': 'odt'
 }
 
 /** Extensions (without the dot) for file dialogs: all of them, or those of one type. */

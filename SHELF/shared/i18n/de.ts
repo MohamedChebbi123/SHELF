@@ -1091,5 +1091,7 @@ export const de: Record<string, string> = {
   "Saved web pages (.html, .htm).": "Gespeicherte Webseiten (.html, .htm).",
   "Include CSV files in folder scans": "CSV-Dateien beim Durchsuchen von Ordnern einbeziehen",
   "Tables saved as .csv.": "Als .csv gespeicherte Tabellen.",
-  "This file is too large to open (over 300 MB).": "Diese Datei ist zu groß zum Öffnen (über 300 MB)."
+  "This file is too large to open (over 300 MB).": "Diese Datei ist zu groß zum Öffnen (über 300 MB).",
+  "This OpenDocument file appears to be corrupted or is not a valid .odt file.": "Diese OpenDocument-Datei scheint beschädigt zu sein oder ist keine gültige .odt-Datei.",
+  "This is not an OpenDocument text file.": "Dies ist keine OpenDocument-Textdatei."
 }

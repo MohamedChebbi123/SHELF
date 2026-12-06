@@ -1027,5 +1027,7 @@ export const frUi: Record<string, string> = {
   "Saved web pages (.html, .htm).": "Pages web enregistrées (.html, .htm).",
   "Include CSV files in folder scans": "Inclure les fichiers CSV dans l’analyse des dossiers",
   "Tables saved as .csv.": "Tableaux enregistrés en .csv.",
-  "This file is too large to open (over 300 MB).": "Ce fichier est trop volumineux pour être ouvert (plus de 300 Mo)."
+  "This file is too large to open (over 300 MB).": "Ce fichier est trop volumineux pour être ouvert (plus de 300 Mo).",
+  "This OpenDocument file appears to be corrupted or is not a valid .odt file.": "Ce fichier OpenDocument semble endommagé ou n’est pas un fichier .odt valide.",
+  "This is not an OpenDocument text file.": "Ce n’est pas un fichier texte OpenDocument."
 }
