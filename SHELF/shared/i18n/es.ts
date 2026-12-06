@@ -1114,5 +1114,8 @@ export const es: Record<string, string> = {
   "This presentation appears to be corrupted or is not a valid .pptx file.": "Esta presentación parece estar dañada o no es un archivo .pptx válido.",
   "This presentation has no slides.": "Esta presentación no tiene diapositivas.",
   "Slide {n}": "Diapositiva {n}",
-  "Speaker notes": "Notas del orador"
+  "Speaker notes": "Notas del orador",
+  "This Kindle book is protected by DRM and cannot be opened. Shelf only opens Kindle books without DRM.": "Este libro Kindle está protegido con DRM y no se puede abrir. Shelf solo abre libros Kindle sin DRM.",
+  "This file is not a valid Kindle book (.mobi or .azw3).": "Este archivo no es un libro Kindle válido (.mobi o .azw3).",
+  "This Kindle book has no text that can be shown.": "Este libro Kindle no tiene texto que se pueda mostrar."
 }

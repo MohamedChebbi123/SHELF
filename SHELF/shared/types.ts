@@ -61,7 +61,10 @@ export const SUPPORTED_EXT: Record<string, DocType> = {
   '.csv': 'csv',
   '.tsv': 'csv',
   '.xlsx': 'xlsx',
-  '.pptx': 'pptx'
+  '.pptx': 'pptx',
+  '.mobi': 'mobi',
+  '.azw3': 'mobi',
+  '.azw': 'mobi'
 }
 
 /** The type of a file from its name, or null when Shelf does not read it. */

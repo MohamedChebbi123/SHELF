@@ -1050,5 +1050,8 @@ export const frUi: Record<string, string> = {
   "This presentation appears to be corrupted or is not a valid .pptx file.": "Cette présentation semble endommagée ou n’est pas un fichier .pptx valide.",
   "This presentation has no slides.": "Cette présentation n’a aucune diapositive.",
   "Slide {n}": "Diapositive {n}",
-  "Speaker notes": "Notes de l’orateur"
+  "Speaker notes": "Notes de l’orateur",
+  "This Kindle book is protected by DRM and cannot be opened. Shelf only opens Kindle books without DRM.": "Ce livre Kindle est protégé par DRM et ne peut pas être ouvert. Shelf n’ouvre que les livres Kindle sans DRM.",
+  "This file is not a valid Kindle book (.mobi or .azw3).": "Ce fichier n’est pas un livre Kindle valide (.mobi ou .azw3).",
+  "This Kindle book has no text that can be shown.": "Ce livre Kindle n’a aucun texte affichable."
 }
