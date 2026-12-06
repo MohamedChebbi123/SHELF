@@ -4,7 +4,8 @@ Labels: **[Confirmed]** = verified in source (and by tests where stated) · **[P
 code reading, not exploited or reproduced · **[Unverified]** = could not be checked.
 
 ## 1. Threat model
-Shelf opens untrusted files (downloaded PDFs, EPUBs, Word, Markdown) and lets users import themes and custom CSS.
+Shelf opens untrusted files (downloaded PDFs, EPUBs, Word, Markdown, and since 0.10.0 web pages, ODT, RTF, FB2,
+Kindle books, spreadsheets, slides, pictures and comics) and lets users import themes and custom CSS.
 The main assets are the user's file system and privacy. There is no network attack surface by design (no server,
 no outgoing requests). SECURITY.md lists the areas of interest: renderer sandbox escape, reading files outside the
 library through `shelf://` or IPC, script execution from document content, custom-CSS validator bypasses.
@@ -16,14 +17,15 @@ library through `shelf://` or IPC, script execution from document content, custo
 | Renderer isolation | `sandbox`, `contextIsolation`, `nodeIntegration:false`, `webSecurity`, no insecure content, DevTools disabled when packaged | `electron/main/index.ts` `createWindow` |
 | IPC surface | Preload exposes only whitelisted channels; main verifies sender frame origin; zod tuple validation on every channel; strict object schemas for patches | `electron/preload/index.ts`, `ipc/register.ts` |
 | File access | Readers fetch by document id; paths resolved in main; `docs:pdfData` etc. check type and existence | `services/content.ts` |
-| Protocol | `shelf://app` confined to renderer dir; `thumb` numeric ids; `asset` only for `md` docs, confined to the document's folder, image extensions only | `registerShelfProtocol` |
+| Protocol | `shelf://app` confined to renderer dir; `thumb` numeric ids; `asset` only for `md` and (0.10.0) `html` docs, confined to the document's folder, image extensions only | `registerShelfProtocol` |
 | CSP (production) | `default-src 'none'`; `script-src 'self' 'wasm-unsafe-eval'`; `object-src 'none'`; `form-action 'none'`; frames `self blob: about:` | `electron.vite.config.ts` |
 | Network | `webRequest.onBeforeRequest` cancels everything except `shelf:`, `data:`, `blob:`, `devtools:` (+ dev server) on the default session | `hardenWebContents` |
 | Updates (0.9.0) | Off by default; only newer stable versions; GitHub releases of this repository only; runs in separate sessions (`shelf-updates`, electron-updater's), so pages cannot use it; Windows verifies the installer's SHA-512 from `latest.yml` (a mismatch was tested and refused); Linux only opens a page under the repository's releases | `services/updater.ts` (+ `tests/updater.test.ts`) |
 | Navigation | New windows denied; top-level and sub-frame navigations outside the app are cancelled and routed to link confirmation; `<webview>` refused; downloads cancelled | `hardenWebContents` |
 | Permissions | Only `fullscreen`, `clipboard-sanitized-write` (requests and checks) | `hardenWebContents` |
 | External links | http/https/mailto only; no control chars; ≤ 2048 chars; confirmation shows full punycode URL and warns on credentials; one prompt at a time | `services/links.ts` (+ `tests/links.test.ts`) |
-| Document content | EPUB `allowScriptedContent:false`; DOCX/Markdown HTML sanitized by DOMPurify; remote images never load; pdf.js `enableXfa:false` | `EpubReader.tsx`, `FlowReader.tsx`, `pdfjs.ts` |
+| Document content | EPUB `allowScriptedContent:false`; DOCX/Markdown HTML and the HTML of every 0.10.0 converter sanitized by DOMPurify (no `style`, no scripts); pictures inside files become `data:` URIs; remote images never load; pdf.js `enableXfa:false` | `EpubReader.tsx`, `FlowReader.tsx`, `pdfjs.ts`, `electron/main/formats/` |
+| Converted formats (0.10.0) | Files > 300 MB are refused; text capped at 6,000,000 characters; long sheets show 5,000 rows; Kindle books with DRM are refused from the header, never decrypted; the Kindle parser writes pictures only into a private `mkdtemp` folder that is removed after each conversion, and only files inside it are read back | `formats/index.ts`, `formats/mobi.ts` (+ `tests/formats-*.test.ts`) |
 | Custom CSS | Validator blocks resource functions, `@import/@font-face/@namespace/@charset`, `javascript:`, `expression`, escapes/markup, locked properties on root/protected hooks, size limit; normalized selectors defeat quoting/case/`:is()` tricks (fixed bypass in 0.3.1); inserted as text into `<style>`; health check auto-revert; safe mode | `src/themes/engine/css-guard.ts`, `runtime.ts` (+ `tests/css-guard.test.ts`) |
 | Theme import | Data only, sanitized against the token registry (`appearanceSchema`: known keys, ≤ 80 tokens) | `services/appearance.ts`, `theme-package.ts` (+ `tests/appearance.test.ts`) |
 | Backups | Manifest/format/schema checks, `quick_check`, read-only open; zip entry names restricted to `^[\w.-]{1,128}$` (no path traversal); staged then applied before DB open | `services/backup.ts` (+ `tests/backup.test.ts`) |
@@ -44,7 +46,7 @@ library through `shelf://` or IPC, script execution from document content, custo
 | S3 | Production CSP allows `style-src 'unsafe-inline'` (needed for theming and epub.js). | [Confirmed] design trade-off | Mitigated by script restrictions and the CSS guard. |
 | S4 | Installers are not code-signed. | [Confirmed] | SmartScreen warning; integrity relies on GitHub + published SHA-256 checksums. |
 | S5 | `asar: false`: app files are plain on disk, so other local software can modify them. | [Confirmed] config | Ordinary for per-user installs; mention for hardening. |
-| S6 | Parsers of untrusted files (pdf.js, epub.js/JSZip/xmldom, mammoth, tesseract) run in workers/renderer; their vulnerabilities would be exposure points. | [Potential] | Keep dependencies current; CI audit only fails on *high* runtime advisories. |
+| S6 | Parsers of untrusted files (pdf.js, epub.js/JSZip/xmldom, mammoth, tesseract; 0.10.0: htmlparser2, utif2, @lingo-reader/mobi-parser, Shelf's own RTF/ODT/FB2/XLSX/PPTX readers) run in workers/renderer; their vulnerabilities would be exposure points. | [Potential] | Keep dependencies current; CI audit only fails on *high* runtime advisories. |
 | S7 | Diagnostics log contains library file paths. | [Confirmed] | Local only; README warns users to review before attaching. |
 
 No secrets, credentials or API keys exist in the repository's source. `.gitignore` excludes `.env*`, `*.pfx`,

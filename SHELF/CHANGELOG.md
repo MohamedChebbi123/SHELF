@@ -2,6 +2,46 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.10.0
+
+### Added
+
+- **Many more formats.** Shelf now opens, indexes and searches:
+  - **Kindle books without DRM** (`.mobi`, `.azw3`, `.azw`), with their pictures, title, author and cover. Books
+    with DRM are recognized and refused with a message; Shelf does not remove DRM.
+  - **FictionBook** (`.fb2`): sections, poems, epigraphs, notes, pictures and cover.
+  - **OpenDocument text** (`.odt`) and **RTF** (`.rtf`): styles, lists, tables, notes and pictures.
+  - **Saved web pages** (`.html`, `.htm`, `.xhtml`): no scripts run, and only pictures saved next to the page load.
+  - **Excel workbooks** (`.xlsx`) and **CSV files** (`.csv`, `.tsv`) as tables, one heading per sheet. Dates are
+    shown as dates; long sheets show their first 5,000 rows, and every row is searchable.
+  - **PowerPoint presentations** (`.pptx`): each slide with its title, text, tables, pictures and speaker notes, in
+    presentation order (hidden slides are left out). Search finds text on any slide.
+  - **Pictures** (`.jpg`, `.png`, `.gif`, `.webp`, `.bmp`, multi-page `.tif`) and **comics** (`.cbz`) in a new
+    picture reader: fit to the window, zoom, page through with the arrow keys. Comics read their title, series and
+    author from `ComicInfo.xml`.
+- **OCR for pictures.** A photo or scan of a page can be recognized, offline as for PDFs, and its text becomes
+  searchable.
+- **Choose which optional types folder scans include.** Web pages, CSV files and pictures are often not documents
+  you want in your library, so folder scans skip them until you turn them on in *Settings → Library*. You can
+  always open or drop them one by one.
+- The sidebar lists each type that your library holds.
+- Kindle books, FictionBook books, comics, OpenDocument texts and RTF documents can be opened with Shelf from
+  Explorer or your Linux file manager.
+
+### Changed
+
+- The library database is upgraded to version 8 when you first start 0.10.0 (a backup of the old one is kept
+  next to it). Earlier versions of Shelf cannot open the upgraded library.
+
+### Development
+
+- Converters in `electron/main/formats/` turn each new format into HTML for the reader and text for search; the
+  indexer worker and the reader share them. New libraries: htmlparser2 (web pages), utif2 (TIFF), and
+  @lingo-reader/mobi-parser (Kindle).
+- Unit tests for every converter, including a MOBI book built byte by byte and a DRM-locked one, the optional
+  scan types and migration 8 with data (167 tests). Both groups of formats were also opened in the real app
+  (Electron): reading, metadata, thumbnails, search, picture OCR, multi-page TIFF, comics and the DRM message.
+
 ## 0.9.0
 
 ### Added

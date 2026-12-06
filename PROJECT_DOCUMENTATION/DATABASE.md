@@ -1,8 +1,10 @@
 # Shelf — Database
 
-Source of truth: `SHELF/electron/main/db/migrations.ts` (7 migrations) and `SHELF/electron/main/db/database.ts`.
-Engine: SQLite via better-sqlite3, file `<userData>/shelf.db`. Current schema version: **7** (`PRAGMA user_version`).
-Migrations 6 and 7 ship with 0.7.0; released v0.6.0 is at version 5.
+Source of truth: `SHELF/electron/main/db/migrations.ts` (8 migrations) and `SHELF/electron/main/db/database.ts`.
+Engine: SQLite via better-sqlite3, file `<userData>/shelf.db`. Current schema version: **8** (`PRAGMA user_version`).
+Migrations 6 and 7 ship with 0.7.0 (released v0.6.0 is at version 5). Migration 8 ships with 0.10.0: it rebuilds
+`documents` (every column and id copied, foreign keys off during the rebuild) so that its `type` CHECK accepts
+the new formats.
 
 ## Connection settings
 `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`. Custom SQL function
@@ -40,7 +42,7 @@ erDiagram
     TEXT path "UNIQUE NOCASE"
     TEXT rel_dir
     TEXT name
-    TEXT type "CHECK pdf docx txt md epub"
+    TEXT type "CHECK pdf docx txt md epub html odt rtf fb2 mobi csv xlsx pptx image cbz"
     TEXT index_status
     TEXT fingerprint "m6" }
   tags { INTEGER id PK
@@ -96,7 +98,7 @@ erDiagram
 | year, description | m5, from file |
 | user_title, user_author, user_publisher, user_language | m3, user edits |
 | user_year, user_description | m5, user edits |
-| type TEXT NOT NULL CHECK IN ('pdf','docx','txt','md','epub') | |
+| type TEXT NOT NULL CHECK IN ('pdf','docx','txt','md','epub','html','odt','rtf','fb2','mobi','csv','xlsx','pptx','image','cbz') | the last ten since migration 8 (0.10.0) |
 | size INTEGER, created_at, modified_at (ms), added_at | file stats |
 | last_opened_at, completed_at | completed when a session ends ≥ 98 % |
 | page_count INTEGER | PDFs/EPUBs |
@@ -197,4 +199,4 @@ detection (`reconcileMoved`) ignores fresh rows whose path is excluded.
 - Before migrating an existing DB: `VACUUM INTO shelf.db.v<current>.bak`.
 - A DB with `user_version` greater than known migrations is **refused** with a "created by a newer version" error.
 - Restored backups with an older schema are migrated on next open; newer ones are rejected at staging.
-- Tests: `tests/database.test.ts` (18 tests) covers upgrades with data, including 6 → 7.
+- Tests: `tests/database.test.ts` (19 tests) covers upgrades with data, including 6 → 7 and 7 → 8.

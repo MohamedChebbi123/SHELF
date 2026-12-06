@@ -75,11 +75,15 @@ Eleven built-in themes, live color, font and density controls, custom background
   - **PDF:** continuous or single page, zoom, outline, clickable links, text selection
   - **EPUB:** paginated or scrolled, table of contents, fonts and spacing, right-to-left books
   - **DOCX, Markdown** (with local images) and **plain text** (UTF-8, UTF-16, Windows-1252)
+  - **Kindle books without DRM, FictionBook, OpenDocument, RTF and saved web pages** as flowing text, with
+    their pictures, headings and metadata
+  - **Spreadsheets** (`.xlsx`, CSV) as tables, and **PowerPoint** slides with their speaker notes
+  - **Pictures and comics** (`.cbz`): fit to the window, zoom, page through with the arrow keys
 - **Tabs and split view.** Browser-style tabs, restored on restart and reorderable by dragging. Read two
   documents side by side: an exam and its correction, a book and your notes.
 - **Highlights and notes.** Highlight PDFs and EPUBs in four colors, annotate highlights, keep notes per
   document, and find everything again on the Highlights page.
-- **OCR for scanned PDFs.** Optional and fully offline (Tesseract). English, French and Arabic are included;
+- **OCR for scanned PDFs and pictures.** Optional and fully offline (Tesseract). English, French and Arabic are included;
   other languages can be added from a `.traineddata` file.
 - **Bookmarks, progress and statistics.** Resume where you left off. Reading time counts only active reading.
 - **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
@@ -94,7 +98,8 @@ Eleven built-in themes, live color, font and density controls, custom background
   another computer.
 - **Five interface languages:** English, French, Spanish, Italian and German. Shelf follows the system language
   by default; you can change it in Settings → Language. Documents are never translated.
-- **Open with Shelf.** Open PDFs, EPUBs and other documents straight from Explorer or your Linux file manager.
+- **Open with Shelf.** Open PDFs, EPUBs, Kindle books, comics and other documents straight from Explorer or your
+  Linux file manager.
 - **Appearance Studio.** Eleven themes, live customization, local background images, shareable theme files
   and a validated custom-CSS editor. The reading view has its own light, sepia and dark themes.
 
@@ -126,6 +131,20 @@ Eleven built-in themes, live color, font and density controls, custom background
 | Word (`.docx`) | ✓ | ✓ | — | Legacy `.doc` is not supported |
 | Markdown (`.md`, `.markdown`) | ✓ | ✓ | — | Remote images are never loaded |
 | Text (`.txt`) | ✓ | ✓ | — | UTF-8, UTF-16, Windows-1252 |
+| Kindle (`.mobi`, `.azw3`, `.azw`) | ✓ | ✓ | — | Books with DRM cannot be opened |
+| FictionBook (`.fb2`) | ✓ | ✓ | — | `.fb2.zip` is not supported |
+| OpenDocument text (`.odt`) | ✓ | ✓ | — | |
+| RTF (`.rtf`) | ✓ | ✓ | — | Only PNG and JPEG pictures are shown |
+| Web page (`.html`, `.htm`, `.xhtml`) | ✓ | ✓ | — | No scripts; only pictures saved next to the page load. Not included in folder scans unless you turn it on |
+| Excel (`.xlsx`) | ✓ | ✓ | — | Values only (no formulas, charts or formatting). Legacy `.xls` is not supported |
+| CSV (`.csv`, `.tsv`) | ✓ | ✓ | — | Not included in folder scans unless you turn it on |
+| PowerPoint (`.pptx`) | ✓ | ✓ | — | Text, tables, pictures and speaker notes; no layout or animations |
+| Pictures (`.jpg`, `.png`, `.gif`, `.webp`, `.bmp`, `.tif`) | ✓ | after OCR | — | Not included in folder scans unless you turn it on |
+| Comic (`.cbz`) | ✓ | — | — | `.cbr` is not supported |
+
+Long sheets show their first 5,000 rows; every row is searchable. Web pages, CSV files and pictures are often
+not documents you want in your library, so folder scans skip them until you turn them on in *Settings → Library*.
+You can always open or drop them one by one.
 
 ## Privacy
 
@@ -205,7 +224,9 @@ report helps a lot. It contains file paths from your library, so review it first
   loaded while you select (scroll through them). Scanned pages are searchable after OCR but cannot be highlighted.
 - Password-protected PDFs can be read, but Shelf does not save the password, so their text is not indexed for
   search.
-- DRM-protected EPUBs, `.doc`, `.rtf` and other formats are not supported.
+- DRM-protected EPUB and Kindle books, `.doc`, `.xls`, `.ppt`, `.ods`, `.odp`, `.cbr` and other formats are not
+  supported. Kindle, FictionBook, OpenDocument, RTF, web pages, spreadsheets and slides are shown as flowing text:
+  page layout, fonts and colors, formulas, charts and animations are not reproduced.
 - Files with identical content at different paths are imported as separate documents.
 - A moved or renamed file is recognized only when it stays inside your library folders and exactly one old entry
   matches it. Otherwise it appears as a new document, and the old entry (shown as missing) can be relinked.
@@ -293,6 +314,7 @@ electron/
     services/           library (folders, scanner, indexing queue, watcher), documents, search (FTS5),
                         organize, annotations, ocr, stats, content, settings, appearance
     indexer/            worker thread: text extraction (pdf.js, mammoth, EPUB), thumbnails/covers
+    formats/            converters to HTML + text: web pages, ODT, RTF, FB2, Kindle, CSV/XLSX, PPTX; pictures and comics
     ocr/worker.ts       worker thread: page rendering + Tesseract recognition
   preload/index.ts      narrow contextBridge API with a fixed channel whitelist
 shared/                 types + the IPC contract shared by main and renderer

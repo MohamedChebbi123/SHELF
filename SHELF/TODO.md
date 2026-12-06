@@ -27,6 +27,18 @@ Open items:
   `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD` secrets once a certificate is bought (see CONTRIBUTING.md).
 - [x] PDF link annotations are rendered (0.7.0): internal links, named actions, web/email links via the confirmation.
 
+## 0.10.0 — More formats (done)
+
+- [x] Web pages, ODT, RTF, FictionBook, Kindle (MOBI/AZW3 without DRM), CSV/TSV, XLSX, PPTX, pictures (with OCR),
+  multi-page TIFF and CBZ comics. Migration 8; optional scan types (web pages, CSV, pictures) in Settings → Library.
+- Verified in the real app: every new format opened by drop, indexed with its metadata, thumbnail where the file
+  has one, and found by search; picture OCR; DRM message for a locked Kindle book.
+- [ ] AZW3 (KF8) books were not tested with a real file: the tests build a MOBI 6 book. Try a few DRM-free AZW3
+  books (for example from Standard Ebooks) before the release.
+- [ ] Not supported yet: `.doc`, `.xls`, `.ppt`, `.ods`, `.odp`, `.cbr`, `.fb2.zip`, RTF pictures other than PNG/JPEG.
+- [ ] Highlights in the new formats (they are PDF/EPUB only); search hits in slides and sheets do not jump to the
+  slide or sheet.
+
 ## 0.3.1 — Split view and movable tabs (done)
 
 - [x] Two documents side by side (any mix of PDF, EPUB, DOCX, Markdown, text): toolbar button, Ctrl+\ (Ctrl+AltGr+8 on AZERTY), tab and library context menus, command palette, or drag a tab onto a half of the reading area. Empty side shows a picker (open tabs, recent documents, library search).

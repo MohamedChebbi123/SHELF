@@ -22,7 +22,7 @@ Shelf has **no HTTP API**. Its "API" is the Electron IPC contract between render
 | Channel | Args | Returns | Notes |
 |---|---|---|---|
 | `app:info` | – | `AppInfo` {name, version, electron, chrome, node, dbPath, userData, safeMode} | |
-| `app:stats` | – | `StorageStats` {documents, folders, textBytes, dbBytes, thumbBytes, missing, failed} | |
+| `app:stats` | – | `StorageStats` {documents, folders, textBytes, dbBytes, thumbBytes, missing, failed, types} | `types` (0.10.0): document types present, for the sidebar |
 | `app:titlebar` | {color ≤32, symbolColor ≤32} | void | Windows only |
 | `app:fullscreen` | boolean? | boolean (new state) | toggles when omitted |
 | `app:zoom` | number 0.7–1.4 | void | interface scale |
@@ -101,7 +101,9 @@ No argument comes from the renderer: versions, files and URLs are decided in mai
 | `docs:addFiles` | absPath[] ≤500 | `DocumentRecord[]` | throws on unsupported type/missing file, and unless every path was granted by a drop |
 | `docs:pdfData` | id | Uint8Array | PDF only, ≤ 1 GB |
 | `docs:epubData` | id | Uint8Array | EPUB only, ≤ 1 GB |
-| `docs:content` | id | `DocContent` {kind: html (DOCX, + warnings) \| markdown \| text (+encoding)} | text ≤ 64 MB |
+| `docs:content` | id | `DocContent` {kind: html (DOCX and the 0.10.0 converted formats, + warnings, `assets` for web pages) \| markdown \| text (+encoding)} | text ≤ 64 MB; converted files ≤ 300 MB |
+| `docs:images` | id | {count} | 0.10.0, pictures and comics: number of pages (TIFF pages, comic pages) |
+| `docs:image` | id, index | {data: Uint8Array, mime} | 0.10.0: one page; TIFF pages are converted to PNG in main (larger ones scaled down) |
 
 ### Progress, history, bookmarks
 | `progress:get` | id | `ReadingProgress` or null |
@@ -140,7 +142,7 @@ No argument comes from the renderer: versions, files and URLs are decided in mai
 | `ocr:languages` | – | `OcrLanguage[]` {code, name, bundled} |
 |---|---|---|
 | `ocr:installLanguage` | – | `OcrLanguage` or null (dialog) |
-| `ocr:start` | docId, lang `^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$` | `OcrJob` |
+| `ocr:start` | docId, lang `^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$` | `OcrJob` (PDFs, and pictures since 0.10.0) |
 | `ocr:cancel` | docId | void |
 | `ocr:status` | docId | `OcrJob` or null |
 | `ocr:pageTexts` | docId | {page, text}[] |
@@ -185,7 +187,8 @@ channels (`folders:pick`, `docs:pickFiles`) do not need grants: the path comes f
 
 ## `shelf://` protocol
 See [ARCHITECTURE.md §7](ARCHITECTURE.md#7-custom-protocol-shelf): `app/…`, `thumb/<id>`, `asset/<docId>/<rel>`, `bg/<name>`.
-Responses: 200 with MIME by extension, 403 on path escape, 404 otherwise.
+Responses: 200 with MIME by extension, 403 on path escape, 404 otherwise. `asset` serves Markdown documents and
+(0.10.0) saved web pages only.
 
 ## Adding a channel (checklist)
 1. Add the signature to `InvokeMap` (or `SendMap`/`EventMap`) **and** the matching `*_CHANNELS` array in `shared/ipc.ts`.

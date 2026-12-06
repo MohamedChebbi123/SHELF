@@ -156,6 +156,17 @@ A2, A5, A8, A9, B2 and C3.
   folder; remote images never load). Text decoding: UTF-8 (BOM or not), UTF-16 LE/BE (BOM), Windows-1252 fallback.
   Font size, width, line height, reading theme, find bar, bookmarks at scroll fraction.
 - **🟡 Partial**: find in DOCX/MD/TXT has no in-text match highlighting (TODO.md "Known limitations").
+- **0.10.0**: also shows the converted formats — web pages (`.html/.htm/.xhtml`, pictures next to the page through
+  `shelf://asset`), ODT, RTF, FB2, Kindle without DRM (`.mobi/.azw3/.azw`), CSV/TSV, XLSX (one heading per sheet,
+  5,000 rows shown) and PPTX (one section per slide, speaker notes). Converters: `electron/main/formats/*`
+  (`convertFile`), shared by the indexer worker and `services/content.ts`.
+
+### C5b. Picture reader (pictures, comics) — ✅ (0.10.0)
+- `ImageReader.tsx`: `.jpg/.png/.gif/.webp/.bmp/.tif` (multi-page TIFF decoded with utif2 and sent as PNG) and
+  `.cbz` comics (pages in natural name order, metadata from `ComicInfo.xml`). Fit to window, zoom, arrow keys,
+  Home/End. IPC `docs:images` / `docs:image`.
+- Folder scans skip web pages, CSV files and pictures unless they are turned on in Settings → Library
+  (`scanOptionalTypes`); opening or dropping them always works.
 
 ### C6. Reading appearance — ✅ (0.3.0)
 - Reader theme independent of app theme (follow/light/sepia/dark), reader font (theme/book/sans/serif/mono),
@@ -193,7 +204,8 @@ A2, A5, A8, A9, B2 and C3.
 - F11 toggles full screen and hides sidebar/top bar (focus mode); Esc exits.
 
 ## D. OCR — ✅ (0.2.0)
-- Manual start from the PDF reader banner (`OcrBanner.tsx`) for PDFs with pages lacking native text.
+- Manual start from the PDF reader banner (`OcrBanner.tsx`) for PDFs with pages lacking native text, and (0.10.0)
+  from the picture reader for pictures (`OcrStart.source: 'image'`).
   `services/ocr.ts` runs **one job at a time** in `ocr/worker.ts` (pdf.js render ~200 dpi, max side 3400 px →
   tesseract.js LSTM). Each recognized page is stored immediately (`source='ocr'`), so jobs resume after restart;
   cancel; no duplicate jobs. Bundled languages: eng, fra, ara; others installed from a local `.traineddata(.gz)` file

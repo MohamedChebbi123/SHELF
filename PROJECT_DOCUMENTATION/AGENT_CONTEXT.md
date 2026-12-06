@@ -7,7 +7,8 @@
 ## What it is
 
 **Shelf** is a desktop application (Electron + React + SQLite) that turns folders of documents into one private,
-searchable library and reader. Formats: **PDF, EPUB, DOCX, Markdown, TXT**. It runs fully offline: no account, no
+searchable library and reader. Formats: **PDF, EPUB, DOCX, Markdown, TXT**, and since 0.10.0 web pages, ODT, RTF,
+FB2, Kindle (MOBI/AZW3 without DRM), CSV/TSV, XLSX, PPTX, pictures and CBZ comics. It runs fully offline: no account, no
 cloud, no telemetry, and it blocks every non-local network request itself (the one exception: the opt-in update
 check, 0.9.0, in its own sessions). It never moves, renames or deletes the
 user's files; it writes into user folders only for two opt-in features (`.shelf.json` tag files, "Write to file").
@@ -22,7 +23,8 @@ Library of folders (recursive scan, watcher, moved/renamed-file detection) · st
 sort (8 keys), filter (type, tag, folder, author, language, decade, favorites, "not searchable") · favorites, tags,
 collections · full-text search (SQLite FTS5) with word forms (EN/FR always; ES/IT/DE conditional), French elision,
 Arabic clitics, spelling suggestions, `author:`/`year:`/`lang:` operators · readers for PDF (pdf.js), EPUB (epub.js),
-DOCX (mammoth → sanitized HTML), Markdown (marked → DOMPurify), TXT (UTF-8/16/1252) · tabs (restored, reorderable),
+DOCX (mammoth → sanitized HTML), Markdown (marked → DOMPurify), TXT (UTF-8/16/1252), the 0.10.0 formats
+(`electron/main/formats/*` → HTML in FlowReader; pictures and comics in ImageReader) · tabs (restored, reorderable),
 split view · highlights (PDF/EPUB, 4 colors) and notes, Highlights page, Markdown export · bookmarks, reading
 progress, reading statistics (active time only) · offline OCR (Tesseract, eng/fra/ara bundled) for scanned PDFs ·
 metadata editing (single + bulk) and **Write to file** (PDF incremental update incl. XMP, EPUB OPF, DOCX core.xml) ·
@@ -38,7 +40,7 @@ Renderer (React 19, Zustand, Tailwind 4, Radix)  sandboxed, contextIsolation, no
    ▼
 Main process (electron/main)  ipc/register.ts: sender-origin check + zod validation for every channel
    ├─ services/*   library scanner, documents, search, organize, annotations, sidecar, backup, fileMetadata, ocr…
-   ├─ db/          better-sqlite3, WAL, numbered migrations (7), PRAGMA user_version
+   ├─ db/          better-sqlite3, WAL, numbered migrations (8), PRAGMA user_version
    ├─ worker thread pool: indexer/worker.ts (≤3 workers; text, metadata, thumbnails, fingerprint)
    └─ worker thread:      ocr/worker.ts (one job at a time; pdf.js render + tesseract.js)
 Data: <userData>/shelf.db, thumbnails/, backgrounds/, tessdata/, logs/diagnostics.log
@@ -59,6 +61,7 @@ Main → renderer events: `scan:progress`, `library:changed` (scoped, coalesced 
 | `electron/main/services/library.ts` | Folder CRUD, `LibraryScanner` (scan → index queue → worker slots, watchdogs), watchers |
 | `electron/main/services/search.ts` + `wordForms.ts` | Search pipeline, stemming, suggestions, field operators |
 | `electron/main/services/fileMetadata.ts` | The only code that changes user documents (Write to file) |
+| `electron/main/formats/` | 0.10.0 converters (`convertFile` → `Converted`: HTML, search pages, metadata, cover), used by the indexer worker and `content.ts`; `images.ts` for pictures/comics |
 | `shared/types.ts` | All shared types, `DEFAULT_SETTINGS`, `SORT_KEYS`, `METADATA_FIELDS`, `FILE_WRITABLE_FIELDS` |
 | `shared/i18n/` | English-text-as-key translation; `fr.ts`/`fr-ui.ts`, `es.ts`, `it.ts`, `de.ts` |
 | `src/app/App.tsx`, `src/hooks/useBootstrap.ts` | Renderer shell and startup/event wiring |
@@ -115,9 +118,12 @@ Verified 2026-12-03: `npm test` **120/120 pass** (78 before the 0.7.0 fixes); `n
 
 ## Known issues / constraints (details: [SECURITY_AND_QUALITY.md](SECURITY_AND_QUALITY.md))
 
+- New format = a converter in `formats/` returning `Converted`, an entry in `SUPPORTED_EXT` (shared/types.ts), the
+  type in `DocType` (needs a migration: the `documents.type` CHECK lists the types), a test in `tests/formats-*.test.ts`.
+  Converters throw `FormatError` with a translated sentence for files they cannot read.
 - Highlights only in PDF/EPUB; a PDF highlight may span up to 50 pages (0.8.0); OCR-only pages searchable but not highlightable.
 - Password-protected PDFs open in the reader (password kept in renderer memory only, 0.8.0) but are not indexed.
-  No DRM EPUBs, `.doc`/`.rtf`. Identical files at different paths = separate documents.
+  No DRM EPUB/Kindle books, `.doc`, `.xls`, `.ppt`, `.cbr`. Identical files at different paths = separate documents.
 - The bugs found in the first review (B1–B6) and S1/S2 are fixed in 0.7.0; see SECURITY_AND_QUALITY.md §3 and §6.
 - "Remove from library" records the path in `excluded_paths`; scans skip it until the user restores it in
   Settings → Library.
