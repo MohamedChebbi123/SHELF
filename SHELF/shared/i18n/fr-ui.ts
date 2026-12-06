@@ -1046,5 +1046,9 @@ export const frUi: Record<string, string> = {
   "Only the first {shown} of {total} rows are shown. All of them can be found by search.": "Seules les {shown} premières lignes sur {total} sont affichées. Toutes se retrouvent avec la recherche.",
   "This Excel workbook appears to be corrupted or is not a valid .xlsx file.": "Ce classeur Excel semble endommagé ou n’est pas un fichier .xlsx valide.",
   "This workbook has no sheets that can be shown.": "Ce classeur n’a aucune feuille affichable.",
-  "This sheet is empty.": "Cette feuille est vide."
+  "This sheet is empty.": "Cette feuille est vide.",
+  "This presentation appears to be corrupted or is not a valid .pptx file.": "Cette présentation semble endommagée ou n’est pas un fichier .pptx valide.",
+  "This presentation has no slides.": "Cette présentation n’a aucune diapositive.",
+  "Slide {n}": "Diapositive {n}",
+  "Speaker notes": "Notes de l’orateur"
 }

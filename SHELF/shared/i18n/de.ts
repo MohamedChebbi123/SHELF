@@ -1110,5 +1110,9 @@ export const de: Record<string, string> = {
   "Only the first {shown} of {total} rows are shown. All of them can be found by search.": "Nur die ersten {shown} von {total} Zeilen werden angezeigt. Alle lassen sich über die Suche finden.",
   "This Excel workbook appears to be corrupted or is not a valid .xlsx file.": "Diese Excel-Arbeitsmappe scheint beschädigt zu sein oder ist keine gültige .xlsx-Datei.",
   "This workbook has no sheets that can be shown.": "Diese Arbeitsmappe hat keine Tabellenblätter, die angezeigt werden können.",
-  "This sheet is empty.": "Dieses Tabellenblatt ist leer."
+  "This sheet is empty.": "Dieses Tabellenblatt ist leer.",
+  "This presentation appears to be corrupted or is not a valid .pptx file.": "Diese Präsentation scheint beschädigt zu sein oder ist keine gültige .pptx-Datei.",
+  "This presentation has no slides.": "Diese Präsentation hat keine Folien.",
+  "Slide {n}": "Folie {n}",
+  "Speaker notes": "Notizen für den Vortragenden"
 }
