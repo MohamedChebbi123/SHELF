@@ -35,6 +35,36 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   image: 'Image',
   cbz: 'Comic (CBZ)'
 }
+/** File extensions Shelf reads, and the type each one is stored as. */
+export const SUPPORTED_EXT: Record<string, DocType> = {
+  '.pdf': 'pdf',
+  '.epub': 'epub',
+  '.docx': 'docx',
+  '.txt': 'txt',
+  '.md': 'md',
+  '.markdown': 'md',
+  '.html': 'html',
+  '.htm': 'html',
+  '.xhtml': 'html',
+  '.odt': 'odt',
+  '.rtf': 'rtf',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.png': 'image',
+  '.gif': 'image',
+  '.webp': 'image',
+  '.bmp': 'image',
+  '.tif': 'image',
+  '.tiff': 'image',
+  '.cbz': 'cbz'
+}
+
+/** The type of a file from its name, or null when Shelf does not read it. */
+export function docTypeOfName(name: string): DocType | null {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? (SUPPORTED_EXT[name.slice(dot).toLowerCase()] ?? null) : null
+}
+
 /** Plural titles: the sidebar's Library section and the library view's heading. */
 export const DOC_TYPE_TITLE: Record<DocType, string> = {
   pdf: 'PDFs',

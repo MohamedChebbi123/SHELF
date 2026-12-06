@@ -1,4 +1,4 @@
-import type { DocType } from '../../../shared/types'
+import { SUPPORTED_EXT, type DocType } from '../../../shared/types'
 
 // Text decoding with BOM detection and a Windows-1252 fallback for legacy files.
 export function decodeText(buf: Uint8Array): { text: string; encoding: string } {
@@ -18,20 +18,8 @@ export function decodeText(buf: Uint8Array): { text: string; encoding: string } 
   }
 }
 
-/** File extensions Shelf reads, and the type each one is stored as. */
-export const SUPPORTED_EXT: Record<string, DocType> = {
-  '.pdf': 'pdf',
-  '.epub': 'epub',
-  '.docx': 'docx',
-  '.txt': 'txt',
-  '.md': 'md',
-  '.markdown': 'md',
-  '.html': 'html',
-  '.htm': 'html',
-  '.xhtml': 'html',
-  '.odt': 'odt',
-  '.rtf': 'rtf'
-}
+/** File extensions Shelf reads (shared with the renderer). */
+export { SUPPORTED_EXT }
 
 /** Extensions (without the dot) for file dialogs: all of them, or those of one type. */
 export function extensionsFor(type?: DocType): string[] {

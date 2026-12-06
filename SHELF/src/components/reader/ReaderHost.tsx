@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { EpubReader } from './EpubReader'
 import { FlowReader } from './FlowReader'
+import { ImageReader } from './ImageReader'
 import { PdfReader } from './PdfReader'
+import { IMAGE_TYPES } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 /** Renders the reader for a tab (the active one by default; split view passes each pane's tab). */
@@ -43,5 +45,6 @@ export function ReaderHost({ tabId }: { tabId?: string }) {
     )
   if (doc.type === 'pdf') return <PdfReader key={tab.id} tab={tab} doc={doc} />
   if (doc.type === 'epub') return <EpubReader key={tab.id} tab={tab} doc={doc} />
+  if (IMAGE_TYPES.includes(doc.type)) return <ImageReader key={tab.id} tab={tab} doc={doc} />
   return <FlowReader key={tab.id} tab={tab} doc={doc} />
 }

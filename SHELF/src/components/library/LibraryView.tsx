@@ -466,7 +466,7 @@ function Welcome() {
         </>
       }
     >
-      {tx('Add a folder and Shelf will find every PDF, EPUB, Word, text and Markdown file inside it — including subfolders. Your files stay exactly where they are. You can also drop folders anywhere in this window.')}
+      {tx('Add a folder and Shelf will find every document inside it that it can read — PDF, EPUB, Word, OpenDocument, text and more — including subfolders. Your files stay exactly where they are. You can also drop folders anywhere in this window.')}
       <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-subtle">
         <Kbd>{tx('Ctrl Shift O')}</Kbd> {tx('add folder')} · <Kbd>{tx('Ctrl O')}</Kbd> {tx('open file')}
       </div>

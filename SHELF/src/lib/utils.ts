@@ -1,4 +1,5 @@
 import { clsx, type ClassValue } from 'clsx'
+import { docTypeOfName } from '@shared/types'
 import { twMerge } from 'tailwind-merge'
 import { format, formatDistanceToNowStrict, isThisYear, isToday, isYesterday, type Locale } from 'date-fns'
 import { de, es, fr, it } from 'date-fns/locale'
@@ -54,7 +55,8 @@ export function timeAgo(ts: number | null | undefined): string {
 /** Primary label used across the UI: the book title for EPUBs, otherwise the filename without its extension. */
 export function displayName(doc: { name: string; title?: string | null; type?: string }): string {
   if (doc.type === 'epub' && doc.title) return doc.title
-  return doc.name.replace(/\.(pdf|epub|docx|txt|md|markdown)$/i, '')
+  const dot = doc.name.lastIndexOf('.')
+  return dot > 0 && docTypeOfName(doc.name) ? doc.name.slice(0, dot) : doc.name
 }
 
 /** "3 documents" in the interface language. */

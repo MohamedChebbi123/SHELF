@@ -1,4 +1,4 @@
-// Optional, user-started OCR for scanned PDFs. One job at a time in a dedicated worker thread.
+// Optional, user-started OCR for scanned PDFs and pictures. One job at a time in a dedicated worker thread.
 // Recognized text is stored in doc_pages (source = 'ocr') and therefore indexed by FTS5 automatically.
 import { app } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -134,7 +134,7 @@ export function startOcr(docId: number, language: string): OcrJob {
     | { type: string; page_count: number | null; missing: number; modified_at: number; index_status: string }
     | undefined
   if (!doc) throw new Error(tx('Document not found.'))
-  if (doc.type !== 'pdf') throw new Error(tx('OCR is available for PDF documents only.'))
+  if (doc.type !== 'pdf' && doc.type !== 'image') throw new Error(tx('Text recognition is available for PDF documents and pictures only.'))
   if (doc.missing) throw new Error(tx('This file is unavailable.'))
   if (!doc.page_count || doc.index_status === 'pending') throw new Error(tx('Wait until the document has been indexed, then try again.'))
   prepareLanguages(language) // fail early when a language is missing
@@ -170,8 +170,8 @@ async function pump(): Promise<void> {
   if (current || !queue.length) return
   const docId = queue.shift()!
   const row = getOcrRow(docId)
-  const doc = getDb().prepare('SELECT path, page_count, missing FROM documents WHERE id = ?').get(docId) as
-    | { path: string; page_count: number; missing: number }
+  const doc = getDb().prepare('SELECT path, type, page_count, missing FROM documents WHERE id = ?').get(docId) as
+    | { path: string; type: string; page_count: number; missing: number }
     | undefined
   if (!row || !doc || doc.missing || row.status !== 'queued') return pump()
   const { todo } = pagesToRecognize(docId, doc.page_count)
@@ -229,7 +229,7 @@ async function pump(): Promise<void> {
       if (me.cancelled) finish({ status: 'cancelled', error: null })
       else finish({ status: 'failed', error: tx('The OCR engine stopped unexpectedly.') })
     })
-    const start: OcrStart = { type: 'start', path: doc.path, pages: todo, language: row.language, langPath, pdfjsDir: pdfjsDataDir() }
+    const start: OcrStart = { type: 'start', source: doc.type === 'image' ? 'image' : 'pdf', path: doc.path, pages: todo, language: row.language, langPath, pdfjsDir: pdfjsDataDir() }
     worker.postMessage(start)
   })
   if (current === me) current = null

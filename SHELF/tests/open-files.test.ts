@@ -12,15 +12,15 @@ test('supported documents are picked from the arguments, as paths or file:// URL
   try {
     const pdf = join(dir, 'paper.pdf')
     const epub = join(dir, 'novel with spaces.epub')
-    const image = join(dir, 'photo.png')
-    for (const f of [pdf, epub, image]) writeFileSync(f, 'x')
+    const other = join(dir, 'setup.exe')
+    for (const f of [pdf, epub, other]) writeFileSync(f, 'x')
 
     const argv = [
       'C:\\Program Files\\Shelf\\Shelf.exe', // the app itself
       '--safe-mode',
       pdf,
       pathToFileURL(epub).href,
-      image, // unsupported type
+      other, // unsupported type
       join(dir, 'missing.pdf'), // does not exist
       'relative.pdf', // not absolute
       dir // a folder

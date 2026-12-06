@@ -836,7 +836,11 @@ export class LibraryScanner {
             : null
           : cur.type === 'pdf' && r.pageCount
             ? 'No extractable text — this looks like a scanned or image-only PDF.'
-            : 'The document is empty.',
+            : cur.type === 'image'
+              ? 'A picture has no searchable text until you recognize it (OCR).'
+              : cur.type === 'cbz'
+                ? 'Comic pages are pictures: their text is not searchable.'
+                : 'The document is empty.',
         r.pageCount,
         r.title,
         r.author ?? null,

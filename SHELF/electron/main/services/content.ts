@@ -4,6 +4,9 @@ import { getDb } from '../db/database'
 import { notifyChanged } from '../events'
 import { decodeText } from './text'
 import { convertFile, isConverted } from '../formats'
+import { comicPages, displayableImage, imagePageCount, openComic } from '../formats/images'
+import type JSZip from 'jszip'
+import { stat } from 'node:fs/promises'
 import type { DocContent, DocType } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
@@ -61,6 +64,59 @@ export async function readEpubData(id: number): Promise<Uint8Array> {
   } catch (e) {
     throw friendly(e)
   }
+}
+
+/** The comic open in a reader, so turning a page does not unzip the archive again (two at most: split view). */
+const comics = new Map<string, { key: string; zip: JSZip; pages: string[] }>()
+
+async function comic(path: string): Promise<{ zip: JSZip; pages: string[] }> {
+  const st = await stat(path)
+  const key = `${st.size}:${st.mtimeMs}`
+  const hit = comics.get(path)
+  if (hit?.key === key) return hit
+  if (st.size > MAX_READ_BYTES) throw new Error(tx('This file is too large to open (over 1 GB).'))
+  const zip = await openComic(await readFile(path))
+  const entry = { key, zip, pages: comicPages(zip) }
+  if (!entry.pages.length) throw new Error(tx('This comic archive contains no pictures.'))
+  comics.delete(path)
+  comics.set(path, entry)
+  while (comics.size > 2) comics.delete(comics.keys().next().value!)
+  return entry
+}
+
+async function readPicture(path: string): Promise<Uint8Array> {
+  const buf = await readFile(path)
+  if (buf.byteLength === 0) throw new Error(tx('This picture file is empty.'))
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+}
+
+/** Pictures and comics: how many pages the reader can show. */
+export async function readImageInfo(id: number): Promise<{ count: number }> {
+  const { path, type } = await resolveDoc(id)
+  try {
+    if (type === 'cbz') return { count: (await comic(path)).pages.length }
+    if (type === 'image') return { count: await imagePageCount(await readPicture(path)) }
+  } catch (e) {
+    throw friendly(e)
+  }
+  throw new Error(tx('Not a picture or comic.'))
+}
+
+/** One page of a picture or comic (0-based), in a format the reader can show. */
+export async function readImagePage(id: number, index: number): Promise<{ data: Uint8Array; mime: string }> {
+  const { path, type } = await resolveDoc(id)
+  try {
+    if (type === 'cbz') {
+      const { zip, pages } = await comic(path)
+      const name = pages[index]
+      if (!name) throw new Error(tx('This page does not exist.'))
+      return displayableImage(await zip.file(name)!.async('uint8array'))
+    }
+    if (type === 'image') return displayableImage(await readPicture(path), index)
+  } catch (e) {
+    throw friendly(e)
+  }
+  throw new Error(tx('Not a picture or comic.'))
 }
 
 export async function readContent(id: number): Promise<DocContent> {

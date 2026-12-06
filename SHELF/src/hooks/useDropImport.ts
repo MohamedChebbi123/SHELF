@@ -2,8 +2,8 @@ import { useEffect } from 'react'
 import { addFilePaths, addFolderPath } from '@/lib/actions'
 import { t as tx } from '@shared/i18n'
 import { useUi } from '@/stores/ui'
+import { docTypeOfName } from '@shared/types'
 
-const SUPPORTED = /\.(pdf|epub|docx|txt|md|markdown)$/i
 
 /** Dropping folders from Explorer adds them to the library; dropping documents opens them. */
 export function useDropImport(): void {
@@ -41,7 +41,7 @@ export function useDropImport(): void {
         const path = window.shelf.pathForFile(file)
         if (!path) continue
         if (item.webkitGetAsEntry()?.isDirectory) folders.push(path)
-        else if (SUPPORTED.test(path)) files.push(path)
+        else if (docTypeOfName(path) !== null) files.push(path)
         else unsupported++
       }
       void (async () => {

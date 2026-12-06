@@ -10,7 +10,7 @@ import type { DocumentRecord, OcrJob, OcrLanguage } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 /**
- * Shown above a PDF when some pages have no text layer (scanned pages). OCR is never automatic:
+ * Shown above a PDF when some pages have no text layer (scanned pages), and above pictures. OCR is never automatic:
  * the user starts it, can cancel it, and recognized pages become searchable as they finish.
  */
 export function OcrBanner({ doc }: { doc: DocumentRecord }) {
@@ -21,7 +21,7 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
   const [dismissed, setDismissed] = useState(false)
 
   const load = useCallback(() => {
-    if (doc.type !== 'pdf') return
+    if (doc.type !== 'pdf' && doc.type !== 'image') return
     void api('docs:details', doc.id)
       .then((d) => setInfo({ textPages: d.textPages, ocrPages: d.ocrPages, job: d.ocr }))
       .catch(() => undefined)
@@ -42,7 +42,7 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
     [doc.id, load]
   )
 
-  if (doc.type !== 'pdf' || !doc.pageCount || doc.indexStatus === 'pending' || !info || dismissed) return null
+  if ((doc.type !== 'pdf' && doc.type !== 'image') || !doc.pageCount || doc.indexStatus === 'pending' || !info || dismissed) return null
   const scanned = doc.pageCount - info.textPages
   if (scanned <= 0) return null
   const job = info.job
@@ -119,11 +119,13 @@ export function OcrBanner({ doc }: { doc: DocumentRecord }) {
   return wrap(
     <>
       <span className="min-w-0 flex-1 truncate">
-        {scanned === doc.pageCount
-          ? tx('This PDF looks scanned — its text cannot be searched yet.')
-          : scanned === 1
-            ? tx('1 page of {total} has no text layer and cannot be searched yet.', { total: doc.pageCount })
-            : tx('{pages} of {total} have no text layer and cannot be searched yet.', { pages: plural(scanned, 'page'), total: doc.pageCount })}
+        {doc.type === 'image'
+          ? tx('Text in this picture cannot be searched until it is recognized.')
+          : scanned === doc.pageCount
+            ? tx('This PDF looks scanned — its text cannot be searched yet.')
+            : scanned === 1
+              ? tx('1 page of {total} has no text layer and cannot be searched yet.', { total: doc.pageCount })
+              : tx('{pages} of {total} have no text layer and cannot be searched yet.', { pages: plural(scanned, 'page'), total: doc.pageCount })}
         {info.ocrPages > 0 ? ' ' + tx('{count} still to recognize.', { count: remaining }) : ''}
       </span>
       <select

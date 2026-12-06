@@ -109,6 +109,10 @@ export interface InvokeMap {
   'docs:pdfData': (id: number) => Uint8Array
   'docs:content': (id: number) => DocContent
   'docs:epubData': (id: number) => Uint8Array
+  /** Pictures and comics: how many pages there are. */
+  'docs:images': (id: number) => { count: number }
+  /** Pictures and comics: one page, as bytes the browser engine can show. */
+  'docs:image': (id: number, index: number) => { data: Uint8Array; mime: string }
 
   'progress:get': (id: number) => ReadingProgress | null
   'progress:clearAll': () => void
@@ -197,7 +201,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'scan:cancel', 'scan:status',
   'docs:query', 'docs:facets', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:setMetadataMany', 'docs:writeMetadataToFiles', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
-  'docs:pdfData', 'docs:content', 'docs:epubData',
+  'docs:pdfData', 'docs:content', 'docs:epubData', 'docs:images', 'docs:image',
   'progress:get', 'progress:clearAll', 'history:clearRecent',
   'bookmarks:list', 'bookmarks:add', 'bookmarks:rename', 'bookmarks:remove',
   'tags:list', 'tags:create', 'tags:update', 'tags:delete', 'tags:assign',

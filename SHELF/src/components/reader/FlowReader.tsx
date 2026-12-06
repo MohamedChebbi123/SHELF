@@ -25,12 +25,34 @@ import { t as tx } from '@shared/i18n'
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
+/**
+ * A relative image address as a shelf://asset path. The address is a URL ("Page%20files/a.png?v=2"), so each part is
+ * decoded once and encoded again, and the query and fragment are dropped.
+ */
+function assetPath(src: string): string {
+  return src
+    .replace(/[?#].*$/, '')
+    .split('/')
+    .map((part) => {
+      try {
+        return encodeURIComponent(decodeURIComponent(part))
+      } catch {
+        return encodeURIComponent(part)
+      }
+    })
+    .join('/')
+}
+
 /** Sanitizes converted HTML; relative images (Markdown, saved web pages) go through the confined shelf://asset handler. */
 function sanitize(html: string, docId: number, rewriteImages: boolean): string {
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A') {
       const href = node.getAttribute('href') ?? ''
       if (/^(https?:|mailto:)/i.test(href)) node.setAttribute('rel', 'noopener noreferrer')
+    }
+    if (node.tagName === 'IMG' || node.tagName === 'SOURCE') {
+      // Alternative sources (saved web pages list remote ones) are never used: only `src` is checked below.
+      node.removeAttribute('srcset')
     }
     if (node.tagName === 'IMG') {
       const src = node.getAttribute('src') ?? ''
@@ -39,7 +61,7 @@ function sanitize(html: string, docId: number, rewriteImages: boolean): string {
         node.removeAttribute('src')
         node.setAttribute('title', tx('Remote image not loaded (offline mode)'))
       } else if (rewriteImages && src && !/^(data:|shelf:|#)/i.test(src) && !src.startsWith('/')) {
-        node.setAttribute('src', `shelf://asset/${docId}/${src.split('/').map(encodeURIComponent).join('/')}`)
+        node.setAttribute('src', `shelf://asset/${docId}/${assetPath(src)}`)
       }
     }
   })

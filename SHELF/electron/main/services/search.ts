@@ -316,7 +316,7 @@ export function search(query: SearchQuery): SearchResponse {
       document: d,
       nameMatch: nameSet.has(id),
       snippet: c?.snip ?? null,
-      page: c && (d.type === 'pdf' || d.type === 'epub') ? c.page : null,
+      page: c && (d.type === 'pdf' || d.type === 'epub' || d.type === 'image' || d.type === 'cbz') ? c.page : null,
       matchCount: c?.count ?? 0,
       ocr: c?.ocr ?? false
     })

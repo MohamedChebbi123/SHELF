@@ -7,6 +7,7 @@ import { decodeText } from '../services/text'
 import { fingerprintFile } from '../services/fingerprint'
 import { EpubError, indexEpub, renderCover } from './epub'
 import { convertFile, FormatError, isConverted, type ConvertedType } from '../formats'
+import { comicInfoOf, comicPages, displayableImage, imagePageCount, openComic } from '../formats/images'
 import type { IndexJob, IndexResult } from './protocol'
 import JSZip from 'jszip'
 import { cleanAuthor, cleanTitle, descriptionFrom, docxCoreProperties, type DocxProperties } from './meta'
@@ -147,6 +148,25 @@ async function indexConverted(job: IndexJob, type: ConvertedType): Promise<Index
   return { id: job.id, ok: true, pages, pageCount: c.pageCount, title, author, language, publisher, year, description, thumb, truncated }
 }
 
+/** Pictures: no text until the user runs OCR; the picture itself is the thumbnail. */
+async function indexImage(job: IndexJob, data: Uint8Array): Promise<IndexResult> {
+  const pageCount = await imagePageCount(data)
+  const first = await displayableImage(data, 0)
+  const thumb = await renderCover(Buffer.from(first.data), job.thumbPath).catch(() => false)
+  return { id: job.id, ok: true, pages: [], pageCount, title: null, thumb, truncated: false }
+}
+
+/** Comic archives: the first page is the cover; ComicInfo.xml, when present, gives title, writer and summary. */
+async function indexComic(job: IndexJob, data: Uint8Array): Promise<IndexResult> {
+  const zip = await openComic(data)
+  const pages = comicPages(zip)
+  if (!pages.length) throw new FormatError('This comic archive contains no pictures.')
+  const cover = await zip.file(pages[0])!.async('nodebuffer')
+  const thumb = await renderCover(cover, job.thumbPath).catch(() => false)
+  const info = await comicInfoOf(zip).catch(() => null)
+  return { id: job.id, ok: true, pages: [], pageCount: pages.length, title: info?.title ?? null, ...(info ?? {}), thumb, truncated: false }
+}
+
 function indexPlain(job: IndexJob, data: Uint8Array): IndexResult {
   let { text } = decodeText(data)
   const truncated = text.length > MAX_CHARS
@@ -178,7 +198,10 @@ async function run(job: IndexJob): Promise<IndexResult> {
     if (isConverted(job.type)) return await indexConverted(job, job.type)
     const buf = await readFile(job.path)
     if (buf.byteLength > MAX_FILE_BYTES) return { id: job.id, ok: false, error: 'File is too large to index (over 300 MB).' }
-    if (job.type === 'pdf') return await indexPdf(job, new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
+    const data = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+    if (job.type === 'pdf') return await indexPdf(job, data)
+    if (job.type === 'image') return await indexImage(job, data)
+    if (job.type === 'cbz') return await indexComic(job, data)
     return indexPlain(job, buf)
   } catch (e) {
     return { id: job.id, ok: false, error: describe(e) }

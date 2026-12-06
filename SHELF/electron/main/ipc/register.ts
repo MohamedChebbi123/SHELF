@@ -14,7 +14,7 @@ import { thumbsDir } from '../paths'
 import * as docs from '../services/documents'
 import * as lib from '../services/library'
 import * as org from '../services/organize'
-import { readContent, readEpubData, readPdfData } from '../services/content'
+import { readContent, readEpubData, readImageInfo, readImagePage, readPdfData } from '../services/content'
 import * as ann from '../services/annotations'
 import { getOcrJob } from '../services/ocrJobs'
 import * as stats from '../services/stats'
@@ -416,6 +416,8 @@ export function registerIpc(): void {
   handle('docs:pdfData', z.tuple([id]), (_e, d) => readPdfData(d))
   handle('docs:content', z.tuple([id]), (_e, d) => readContent(d))
   handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
+  handle('docs:images', z.tuple([id]), (_e, d) => readImageInfo(d))
+  handle('docs:image', z.tuple([id, z.number().int().min(0).max(100_000)]), (_e, d, i) => readImagePage(d, i))
 
   /* Progress & history */
   handle('progress:get', z.tuple([id]), (_e, d) => docs.getProgress(d))

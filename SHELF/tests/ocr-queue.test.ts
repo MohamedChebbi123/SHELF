@@ -15,7 +15,7 @@ import type { OcrStart } from '../electron/main/ocr/protocol'
 let userData: string
 let running = 0
 let maxRunning = 0
-const started: { docId: string; pages: number[] }[] = []
+const started: { docId: string; pages: number[]; source: OcrStart['source'] }[] = []
 /** ms per page; the test can slow it down to cancel mid-job. */
 let pageMs = 5
 
@@ -24,7 +24,7 @@ class FakeOcrWorker extends EventEmitter implements OcrWorker {
   postMessage(m: OcrStart): void {
     running++
     maxRunning = Math.max(maxRunning, running)
-    started.push({ docId: m.path, pages: [...m.pages] })
+    started.push({ docId: m.path, pages: [...m.pages], source: m.source })
     let i = 0
     const next = (): void => {
       if (this.stopped) return
@@ -159,4 +159,18 @@ test('jobs left queued or running when Shelf closed resume with the remaining pa
   await until(() => status(h) === 'done')
   assert.deepEqual(started.at(-1)!.pages, [3, 4])
   assert.deepEqual(ocrPages(h), [1, 2, 3, 4])
+})
+
+test('pictures can be recognized too (every page of a multi-page TIFF); other types are refused', async () => {
+  const pic = scannedPdf('scan.tif', 2)
+  getDb().prepare("UPDATE documents SET type = 'image' WHERE id = ?").run(pic)
+  startOcr(pic, 'eng')
+  await until(() => status(pic) === 'done')
+  assert.deepEqual(started.at(-1), { docId: join(userData, 'scan.tif'), pages: [1, 2], source: 'image' })
+  assert.deepEqual(ocrPages(pic), [1, 2])
+  assert.equal(started.find((s) => s.docId.endsWith('a.pdf'))?.source, 'pdf')
+
+  const comic = scannedPdf('book.cbz', 3)
+  getDb().prepare("UPDATE documents SET type = 'cbz' WHERE id = ?").run(comic)
+  assert.throws(() => startOcr(comic, 'eng'), /^Error: Text recognition is available for PDF documents and pictures only\.$/)
 })

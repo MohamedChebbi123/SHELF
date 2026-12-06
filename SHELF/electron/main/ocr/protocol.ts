@@ -1,5 +1,7 @@
 export interface OcrStart {
   type: 'start'
+  /** A PDF's scanned pages, or the pages of a picture (one, or several for a TIFF). */
+  source: 'pdf' | 'image'
   path: string
   pages: number[]
   language: string

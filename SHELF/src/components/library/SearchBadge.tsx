@@ -7,6 +7,8 @@ import { t as tx } from '@shared/i18n'
 export function searchProblem(doc: DocumentRecord): { state: 'pending' | 'no-text' | 'failed'; label: string; hint: string } | null {
   if (doc.missing) return null
   const state = searchState(doc)
+  // Comics are pictures by nature: having no text is expected, not a problem to point out.
+  if (state === 'no-text' && doc.type === 'cbz') return null
   switch (state) {
     case 'searchable':
       return null
@@ -21,7 +23,9 @@ export function searchProblem(doc: DocumentRecord): { state: 'pending' | 'no-tex
         hint:
           doc.type === 'pdf'
             ? tx('No searchable text. This looks like a scanned PDF: open it and choose “Recognize text”.')
-            : tx('No searchable text')
+            : doc.type === 'image'
+              ? tx('No searchable text. Open the picture and choose “Recognize text”.')
+              : tx('No searchable text')
       }
   }
 }
