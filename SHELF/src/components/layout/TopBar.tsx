@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeftRight, BarChart3, ChevronDown, Columns2, Highlighter, Library, Palette, Settings, X } from 'lucide-react'
 import { cn, displayName } from '@/lib/utils'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { copyPath, showInFolder } from '@/lib/actions'
 import { useLibrary } from '@/stores/library'
-import { inSplit, useTabs, type Tab } from '@/stores/tabs'
+import { inSplit, splitSideFor, useTabs, type Tab } from '@/stores/tabs'
 import { useUi } from '@/stores/ui'
 import { TAB_MIME } from '@/components/reader/pane'
 import { DocIcon } from '@/components/shared/DocIcon'
@@ -106,7 +107,6 @@ export function TopBar() {
           <TabItem
             key={t.id}
             tab={t}
-            index={i}
             active={t.id === activeId}
             paired={inSplit(split, t.id)}
             visible={inSplit(split, activeId) && inSplit(split, t.id)}
@@ -146,7 +146,6 @@ function TabListItem({ tab }: { tab: Tab }) {
 
 interface TabItemProps {
   tab: Tab
-  index: number
   active: boolean
   /** Part of the split-view pair. */
   paired: boolean
@@ -157,12 +156,14 @@ interface TabItemProps {
   onDragOverTab: (after: boolean) => void
 }
 
-function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, onDragOverTab }: TabItemProps) {
+function TabItem({ tab, active, paired, visible, dropBefore, dropAfter, onDragOverTab }: TabItemProps) {
   const doc = useLibrary((s) => s.cache.get(tab.docId))
   const split = useTabs((s) => s.split)
   const tabs = useTabs.getState
   const title = doc ? displayName(doc) : tx('Loading…')
-  const side = split?.left === tab.id ? 'left' : split?.right === tab.id ? 'right' : null
+  const closeShortcut = useShortcutLabel('closeTab')
+  const reopenShortcut = useShortcutLabel('reopenTab')
+  const side = splitSideFor(split, tab.id)
   return (
     <ContextMenu>
       <ContextTrigger asChild>
@@ -184,7 +185,7 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
             const r = e.currentTarget.getBoundingClientRect()
             onDragOverTab(e.clientX > r.left + r.width / 2)
           }}
-          title={doc ? `${doc.name}\n${doc.path}${paired ? `\n${side === 'left' ? tx('Shown on the left of the split view') : tx('Shown on the right of the split view')}` : ''}` : undefined}
+          title={doc ? `${doc.name}\n${doc.path}${paired ? `\n${side === 'left' ? tx('Shown on the left of the split view') : side === 'right' ? tx('Shown on the right of the split view') : tx('Split view')}` : ''}` : undefined}
           onMouseDown={(e) => {
             if (e.button === 1) {
               e.preventDefault()
@@ -216,27 +217,27 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
               !active && 'opacity-0 group-hover:opacity-100'
             )}
             aria-label={tx('Close tab')}
-            title={index < 9 ? tx('Close (Ctrl+W) · Ctrl+{n} to switch', { n: index + 1 }) : tx('Close (Ctrl+W)')}
+            title={closeShortcut ? `${tx('Close tab')} (${closeShortcut})` : tx('Close tab')}
           >
             <X size={13} />
           </button>
         </div>
       </ContextTrigger>
       <ContextContent>
-        <ContextItem shortcut="Ctrl+W" onSelect={() => tabs().close(tab.id)}>
+        <ContextItem shortcut={closeShortcut} onSelect={() => tabs().close(tab.id)}>
           {tx('Close tab')}
         </ContextItem>
         <ContextItem onSelect={() => tabs().closeOthers(tab.id)}>{tx('Close other tabs')}</ContextItem>
         <ContextItem onSelect={() => tabs().closeRight(tab.id)}>{tx('Close tabs to the right')}</ContextItem>
-        <ContextItem shortcut="Ctrl+Shift+T" disabled={tabs().closed.length === 0} onSelect={() => tabs().reopenClosed()}>
+        <ContextItem shortcut={reopenShortcut} disabled={tabs().closed.length === 0} onSelect={() => tabs().reopenClosed()}>
           {tx('Reopen closed tab')}
         </ContextItem>
         <ContextSeparator />
         {side ? (
           <>
-            <ContextItem icon={<ArrowLeftRight />} onSelect={() => tabs().placeInSplit(tab.id, side === 'left' ? 'right' : 'left')}>
+            {(side === 'left' || side === 'right') && <ContextItem icon={<ArrowLeftRight />} onSelect={() => tabs().placeInSplit(tab.id, side === 'left' ? 'right' : 'left')}>
               Move to the {side === 'left' ? 'right' : 'left'} side
-            </ContextItem>
+            </ContextItem>}
             <ContextItem onSelect={() => tabs().closeSplit()}>{tx('Close split view')}</ContextItem>
           </>
         ) : (
@@ -245,8 +246,8 @@ function TabItem({ tab, index, active, paired, visible, dropBefore, dropAfter, o
               icon={<Columns2 />}
               onSelect={() => {
                 const t = tabs()
-                if (t.activeId === tab.id && !t.split) t.openSplit()
-                else t.placeInSplit(tab.id, 'right')
+                if (t.activeId === tab.id) t.openSplit()
+                else t.placeInSplit(tab.id)
               }}
             >
               {tx('Open in split view')}

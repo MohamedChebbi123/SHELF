@@ -4,7 +4,7 @@ import { useApp } from '@/stores/app'
 import { useAppearance } from '@/stores/appearance'
 import { currentPreset } from '@/themes/engine/runtime'
 import type { ReaderPalette } from '@/themes/engine/types'
-import type { PdfCanvas, ReaderFont, ReaderTheme } from '@shared/types'
+import type { EpubAppearance, PdfCanvas, ReaderFont, ReaderTheme } from '@shared/types'
 
 export const READER_PALETTES: Record<Exclude<ReaderTheme, 'follow'>, ReaderPalette> = {
   light: { bg: '#fbfaf6', fg: '#26241f', muted: '#6c685f', border: '#e2ded4', code: '#f1eee6', link: '#9a6a1f', canvas: '#e9e7e2' },
@@ -48,8 +48,9 @@ export function readerLook(theme: ReaderTheme, font: ReaderFont, canvas: PdfCanv
 }
 
 /** Reactive reader appearance (updates with reader settings and the app theme). */
-export function useReaderLook(): ReaderLook & { lineHeight: number; paragraph: number; align: 'left' | 'justify'; fontSize: number; width: number } {
-  const s = useApp((x) => x.settings)
+export function useReaderLook(overrides?: EpubAppearance): ReaderLook & { lineHeight: number; paragraph: number; align: 'left' | 'justify'; fontSize: number; width: number } {
+  const settings = useApp((x) => x.settings)
+  const s = { ...settings, ...overrides }
   useAppearance((x) => x.state)
   useAppearance((x) => x.preview)
   return {

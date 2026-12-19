@@ -12,6 +12,13 @@ import { DocIcon } from '@/components/shared/DocIcon'
 import { DOC_TYPES, DOC_TYPE_LABEL, type DocType, type SearchHit } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
+function matchLocation(type: DocType, n: number): string {
+  if (type === 'epub') return tx('ch. {n}', { n })
+  if (type === 'pptx') return tx('slide {n}', { n })
+  if (type === 'xlsx') return tx('sheet {n}', { n })
+  return tx('p. {n}', { n })
+}
+
 /** Renders an FTS snippet, turning \u0002…\u0003 markers into highlighted spans (no HTML injection). */
 export function Snippet({ text }: { text: string }) {
   const parts = text.split(/(\u0002[^\u0003]*\u0003)/g)
@@ -276,7 +283,7 @@ function SearchBody({ initial, restore, onClose }: { initial: string; restore: b
                     </span>
                   )}
                   <span className="ml-auto shrink-0 text-2xs text-subtle">
-                    {h.page ? (h.document.type === 'epub' ? tx('ch. {n}', { n: h.page }) : tx('p. {n}', { n: h.page })) : ''}
+                    {h.page ? matchLocation(h.document.type, h.page) : ''}
                     {h.matchCount > 1 ? ` · ${plural(h.matchCount, h.document.type === 'pdf' ? 'page' : 'match', h.document.type === 'pdf' ? 'pages' : 'matches')}` : ''}
                   </span>
                 </div>

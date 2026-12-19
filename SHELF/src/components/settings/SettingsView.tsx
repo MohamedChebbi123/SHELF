@@ -7,7 +7,8 @@ import { useApp } from '@/stores/app'
 import { useTabs } from '@/stores/tabs'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
-import { Kbd, Segmented, Switch } from '@/components/ui/misc'
+import { Segmented, Switch } from '@/components/ui/misc'
+import { ShortcutSettings } from './ShortcutSettings'
 import { OPTIONAL_SCAN_TYPES, SORT_KEYS, SORT_LABELS, type ExcludedFile, type OptionalScanType, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats, type UpdateStatus } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
@@ -319,33 +320,7 @@ export function SettingsView() {
           <BackupCard />
 
           <Card id="Shortcuts" title={tx('Keyboard shortcuts')}>
-            <div className="grid grid-cols-2 gap-x-8 py-3">
-              {[
-                ['Search everything', 'Ctrl F'],
-                ['Find in document (reader)', 'Ctrl F'],
-                ['Command palette', 'Ctrl K'],
-                ['Open documents', 'Ctrl O'],
-                ['Add folder', 'Ctrl Shift O'],
-                ['Next / previous tab', 'Ctrl Tab'],
-                ['Switch to tab 1–9', 'Ctrl 1–9'],
-                ['Close tab', 'Ctrl W'],
-                ['Reopen closed tab', 'Ctrl Shift T'],
-                ['Toggle favorite', 'Ctrl B'],
-                ['Bookmark position', 'Ctrl D'],
-                ['Zoom in / out', 'Ctrl + / −'],
-                ['Reset zoom', 'Ctrl 0'],
-                ['Previous / next page (PDF, EPUB)', '← →'],
-                ['First / last page (PDF)', 'Home / End'],
-                ['Highlight', 'Select text, pick a color'],
-                ['Full screen', 'F11'],
-                ['Close dialog / exit full screen', 'Esc']
-              ].map(([label, keys]) => (
-                <div key={label} className="flex items-center justify-between border-b border-line py-2 text-[12.5px] text-muted">
-                  {tx(label)}
-                  <Kbd>{tx(keys)}</Kbd>
-                </div>
-              ))}
-            </div>
+            <ShortcutSettings />
           </Card>
 
           <UpdatesCard />

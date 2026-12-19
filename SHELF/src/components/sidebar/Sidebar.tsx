@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
   BookMarked,
+  BookmarkCheck,
   Clock,
   FolderPlus,
   Layers,
@@ -21,6 +22,7 @@ import { cn, plural } from '@/lib/utils'
 import { addFolder, addToCollection, deleteCollection, newCollection, newTag, renameCollection } from '@/lib/actions'
 import { api } from '@/lib/api'
 import { useApp } from '@/stores/app'
+import { openLibraryView, renameLibraryView, deleteLibraryView } from '@/lib/savedViews'
 import { useLibrary, type Source } from '@/stores/library'
 import { useTabs } from '@/stores/tabs'
 import { useUi, toast } from '@/stores/ui'
@@ -87,6 +89,7 @@ function SectionButton({ label, onClick, icon = <Plus size={14} /> }: { label: s
 
 export function Sidebar() {
   const settings = useApp((s) => s.settings)
+  const savedViewId = useLibrary((s) => s.savedViewId)
   const updateSettings = useApp((s) => s.updateSettings)
   const folders = useApp((s) => s.folders)
   const collections = useApp((s) => s.collections)
@@ -120,7 +123,7 @@ export function Sidebar() {
   // The library source stays highlighted while a document opened from it is shown, so the reader keeps
   // their place in the folder tree. `view` keeps its value while a tab is active.
   const libraryActive = view === 'library'
-  const isActive = (s: Source): boolean => libraryActive && sameSource(source, s)
+  const isActive = (s: Source): boolean => libraryActive && savedViewId === null && sameSource(source, s)
 
   const startResize = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -175,7 +178,7 @@ export function Sidebar() {
 
       <div className={cn('px-2 pb-1', collapsed && 'px-2')}>
         {collapsed ? (
-          <SidebarItem collapsed icon={<Search />} label={tx('Search (Ctrl+F)')} onClick={() => useUi.getState().openSearch()} />
+          <SidebarItem collapsed icon={<Search />} label={tx('Search')} onClick={() => useUi.getState().openSearch()} />
         ) : (
           <button
             data-shelf="sidebar-search"
@@ -284,6 +287,24 @@ export function Sidebar() {
           </div>
         </Section>
 
+        {settings.savedViews.length > 0 && (
+          <Section title={tx('Saved views')} collapsed={collapsed}>
+            {settings.savedViews.map((view) => (
+              <ContextMenu key={view.id}>
+                <ContextTrigger asChild>
+                  <div>
+                    <SidebarItem collapsed={collapsed} icon={<BookmarkCheck />} label={view.name} active={libraryActive && savedViewId === view.id} onClick={() => openLibraryView(view)} />
+                  </div>
+                </ContextTrigger>
+                <ContextContent>
+                  <ContextItem onSelect={() => renameLibraryView(view)}>{tx('Rename…')}</ContextItem>
+                  <ContextItem danger onSelect={() => deleteLibraryView(view)}>{tx('Delete saved view')}</ContextItem>
+                </ContextContent>
+              </ContextMenu>
+            ))}
+          </Section>
+        )}
+
         <Section title={tx('Tags')} collapsed={collapsed} action={<SectionButton label={tx('New tag')} onClick={() => newTag()} />}>
           <div className="space-y-px">
             {tags.map((t) => (
@@ -327,7 +348,7 @@ export function Sidebar() {
         <Section
           title={tx('Folders')}
           collapsed={collapsed}
-          action={<SectionButton label={tx('Add folder (Ctrl+Shift+O)')} icon={<FolderPlus size={14} />} onClick={() => void addFolder()} />}
+          action={<SectionButton label={tx('Add folder')} icon={<FolderPlus size={14} />} onClick={() => void addFolder()} />}
         >
           {folders.length === 0 && !collapsed ? (
             <button onClick={() => void addFolder()} className="flex h-[30px] w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-subtle hover:bg-hover hover:text-muted">

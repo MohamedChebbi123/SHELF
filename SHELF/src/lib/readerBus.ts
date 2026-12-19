@@ -9,6 +9,9 @@ export interface ReaderCommands {
   find(): void
   nextPage?(): void
   prevPage?(): void
+  firstPage?(): void
+  lastPage?(): void
+  usesDefaultPageKey?(key: string): boolean
   addBookmark(): void
 }
 

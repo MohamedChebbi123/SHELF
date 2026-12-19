@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, FileWarning, Minus, Plus, Rota
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { registerReader } from '@/lib/readerBus'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { clamp } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
@@ -34,6 +35,8 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [zoom, setZoomState] = useState<Zoom>(tab.state.zoom ?? 'fit-page')
+  const rotation = tab.state.rotation ?? 0
+  const sideways = rotation % 180 !== 0
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [panel, setPanel] = useState<PanelTab | null>(null)
@@ -146,8 +149,8 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     if (!natural || !box.w) return 1
     if (z === 'actual') return 1
     if (typeof z === 'number') return z
-    const w = (box.w - PAD * 2) / natural.w
-    const h = (box.h - PAD * 2) / natural.h
+    const w = (box.w - PAD * 2) / (sideways ? natural.h : natural.w)
+    const h = (box.h - PAD * 2) / (sideways ? natural.w : natural.h)
     return Math.max(0.05, z === 'fit-width' ? w : Math.min(w, h))
   }
   const scale = fit(zoom)
@@ -181,8 +184,10 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     }
   }, [doc.id, index])
 
-  const cmds = useRef({ go, index, scale, setZoom, addBookmark })
-  cmds.current = { go, index, scale, setZoom, addBookmark }
+  const zoomInShortcut = useShortcutLabel('zoomIn')
+  const zoomOutShortcut = useShortcutLabel('zoomOut')
+  const cmds = useRef({ go, index, count, scale, setZoom, addBookmark })
+  cmds.current = { go, index, count, scale, setZoom, addBookmark }
   useEffect(
     () =>
       registerReader(tab.id, {
@@ -192,6 +197,12 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         find: () => toast.info(tx('Pictures have no text to find. Recognized text (OCR) is found by the library search.')),
         nextPage: () => cmds.current.go(cmds.current.index + 1),
         prevPage: () => cmds.current.go(cmds.current.index - 1),
+        firstPage: () => cmds.current.go(0),
+        lastPage: () => cmds.current.go((cmds.current.count ?? 1) - 1),
+        usesDefaultPageKey: (key) => {
+          const el = scrollRef.current
+          return Boolean(el?.contains(document.activeElement) && (!key.endsWith('Space') || el.scrollHeight <= el.clientHeight + 2))
+        },
         addBookmark: () => void cmds.current.addBookmark()
       }),
     [tab.id]
@@ -222,18 +233,6 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [count, session])
 
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    session.activity()
-    if (e.ctrlKey || e.altKey || e.metaKey) return
-    const el = scrollRef.current
-    const fits = !el || el.scrollHeight <= el.clientHeight + 2
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && fits && !e.shiftKey)) go(index + 1)
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && fits && e.shiftKey)) go(index - 1)
-    else if (e.key === 'Home') go(0)
-    else if (e.key === 'End' && count) go(count - 1)
-    else return
-    e.preventDefault()
-  }
 
   /* ---------------------------------------------------------------- render */
   if (error) {
@@ -282,7 +281,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           <ToolbarDivider />
         </>
       )}
-      <ToolButton label={tx('Zoom out')} shortcut="Ctrl+-" onClick={() => zoomBy(-1)}>
+      <ToolButton label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
         <Minus size={15} />
       </ToolButton>
       <Dropdown>
@@ -309,7 +308,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           ))}
         </DropdownContent>
       </Dropdown>
-      <ToolButton label={tx('Zoom in')} shortcut="Ctrl++" onClick={() => zoomBy(1)}>
+      <ToolButton label={tx('Zoom in')} shortcut={zoomInShortcut} onClick={() => zoomBy(1)}>
         <Plus size={15} />
       </ToolButton>
     </>
@@ -317,12 +316,15 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
 
   const w = natural ? Math.round(natural.w * scale) : undefined
   const h = natural ? Math.round(natural.h * scale) : undefined
+  const frameWidth = sideways ? h : w
+  const frameHeight = sideways ? w : h
   return (
     <div className="flex h-full flex-col">
       <ReaderToolbar
         doc={doc}
         percent={percent}
         center={center}
+        onRotate={(degrees) => useTabs.getState().updateState(tab.id, { rotation: (rotation + degrees + 360) % 360 })}
         panelOpen={panel !== null}
         onTogglePanel={() => setPanel(panel ? null : 'bookmarks')}
         onFind={() => toast.info(tx('Pictures have no text to find. Recognized text (OCR) is found by the library search.'))}
@@ -333,7 +335,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <div
           ref={scrollRef}
           tabIndex={-1}
-          onKeyDown={onKeyDown}
+          onKeyDown={session.activity}
           onMouseDown={() => scrollRef.current?.focus()}
           data-shelf="image-reader"
           className="relative min-w-0 flex-1 overflow-auto bg-surface-2 outline-none"
@@ -343,21 +345,30 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
               <Spinner className="size-5" />
             </div>
           ) : (
-            <div className="flex min-h-full min-w-full items-center justify-center" style={{ padding: PAD, width: w ? w + PAD * 2 : undefined }}>
-              <img
-                key={url}
-                src={url}
-                alt={many ? tx('Page {page}', { page: index + 1 }) : doc.name}
-                draggable={false}
-                onLoad={(e) =>
-                  setNatural({
-                    w: e.currentTarget.naturalWidth,
-                    h: e.currentTarget.naturalHeight
-                  })
-                }
-                className="block max-w-none select-none bg-white shadow-md"
-                style={{ width: w, height: h }}
-              />
+            <div className="flex min-h-full min-w-full items-center justify-center" style={{ padding: PAD, width: frameWidth === undefined ? undefined : frameWidth + PAD * 2 }}>
+              <div className="relative shrink-0" style={{ width: frameWidth, height: frameHeight }}>
+                <img
+                  key={url}
+                  src={url}
+                  alt={many ? tx('Page {page}', { page: index + 1 }) : doc.name}
+                  draggable={false}
+                  onLoad={(e) =>
+                    setNatural({
+                      w: e.currentTarget.naturalWidth,
+                      h: e.currentTarget.naturalHeight
+                    })
+                  }
+                  className="block max-w-none select-none bg-white shadow-md"
+                  style={natural ? {
+                    width: w,
+                    height: h,
+                    position: 'absolute',
+                    left: '50%',
+                    top: '50%',
+                    transform: `translate(-50%, -50%) rotate(${rotation}deg)`
+                  } : undefined}
+                />
+              </div>
             </div>
           )}
         </div>

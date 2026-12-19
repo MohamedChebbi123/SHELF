@@ -17,6 +17,7 @@ import {
   showInFolder
 } from '@/lib/actions'
 import { plural } from '@/lib/utils'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { useApp } from '@/stores/app'
 import { useLibrary } from '@/stores/library'
 import { useUi, toast } from '@/stores/ui'
@@ -29,6 +30,7 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
   const tags = useApp((s) => s.tags)
   const collections = useApp((s) => s.collections)
   const source = useLibrary((s) => s.source)
+  const favoriteShortcut = useShortcutLabel('favorite')
   const [inCollections, setInCollections] = useState<number[]>([])
   const ids = docs.map((d) => d.id)
   const single = docs.length === 1 ? docs[0] : null
@@ -69,7 +71,7 @@ export function DocumentMenu({ docs }: { docs: DocumentRecord[] }) {
           {tx('Open all in tabs')}
         </ContextItem>
       )}
-      <ContextItem icon={allFav ? <StarOff /> : <Star />} shortcut="Ctrl+B" onSelect={() => void setFavorite(ids, !allFav)}>
+      <ContextItem icon={allFav ? <StarOff /> : <Star />} shortcut={favoriteShortcut} onSelect={() => void setFavorite(ids, !allFav)}>
         {allFav ? tx('Remove from Favorites') : tx('Add to Favorites')}
       </ContextItem>
       <ContextSub icon={<Layers />} label={tx('Collections')}>

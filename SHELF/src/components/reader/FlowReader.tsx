@@ -5,6 +5,7 @@ import { ExternalLink, FileWarning, Minus, Plus, RotateCw, Type } from 'lucide-r
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { registerReader } from '@/lib/readerBus'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { clearHighlights, setHighlights } from '@/lib/highlights'
 import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
 import { clamp } from '@/lib/utils'
@@ -13,14 +14,17 @@ import { useTabs, type Tab } from '@/stores/tabs'
 import { toast } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Dropdown, DropdownContent, DropdownLabel, DropdownTrigger } from '@/components/ui/menu'
+import { RangeRow } from './ReaderRange'
 import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
 import { SidePanel, type OutlineEntry, type PanelTab } from './SidePanel'
+import { anchorFromSelection, parseAnchor, resolveAnchor } from './pdfAnchors'
+import { useFlowHighlights } from './useFlowHighlights'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook } from './readerAppearance'
-import type { DocContent, DocumentRecord } from '@shared/types'
+import type { DocContent, DocumentRecord, Highlight } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
@@ -95,7 +99,8 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [find, setFind] = useState({ open: false, query: '', focus: 0 })
   const [ranges, setRanges] = useState<Range[]>([])
   const [cur, setCur] = useState(0)
-  const pendingScroll = useRef<number | null>(null)
+  const pendingScroll = useRef<{ fraction: number; location?: string | null } | null>(null)
+  const precisePosition = useRef<{ location: string; top: number } | null>(null)
   const frac = useRef(0)
   const tabTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveProgress = useProgressSaver(doc.id)
@@ -111,7 +116,10 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         const [c, progress] = await Promise.all([api('docs:content', doc.id), api('progress:get', doc.id)])
         if (cancelled) return
         const remember = useApp.getState().settings.rememberPosition
-        pendingScroll.current = tab.state.scroll ?? (remember ? progress?.scroll ?? 0 : 0)
+        pendingScroll.current = {
+          fraction: tab.state.scroll ?? (remember ? progress?.scroll ?? 0 : 0),
+          location: tab.state.scroll !== undefined ? tab.state.location : remember ? progress?.location : null
+        }
         setContent(c)
         if (c.kind === 'html' && c.warnings.length) console.info('[shelf] docx conversion notes', c.warnings)
       } catch (e) {
@@ -132,16 +140,59 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     return null
   }, [content, doc.id])
 
+  const annotations = useFlowHighlights(doc.id, owner, articleRef, content, html, doc.type === 'docx' || doc.type === 'md')
+  const { highlights: documentHighlights, rangeForHighlight } = annotations
+  const reveal = useCallback((range: Range): void => {
+    const el = scrollRef.current
+    const article = articleRef.current
+    if (!el || !article) return
+    const anchor = anchorFromSelection(article, range)
+    el.scrollTop += range.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 3
+    if (anchor) {
+      const location = JSON.stringify(anchor)
+      precisePosition.current = location.length <= 2000 ? { location, top: el.scrollTop } : null
+    }
+  }, [])
+  const openHighlight = useCallback((highlight: Highlight): void => {
+    const range = rangeForHighlight(highlight)
+    if (range) reveal(range)
+  }, [rangeForHighlight, reveal])
+  const shownHighlight = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    const intent = tab.intent
+    if (!intent?.highlightId || shownHighlight.current === intent.nonce) return
+    const highlight = documentHighlights.find((item) => item.id === intent.highlightId)
+    const range = highlight && rangeForHighlight(highlight)
+    if (range) {
+      shownHighlight.current = intent.nonce
+      reveal(range)
+    }
+  }, [tab.intent, documentHighlights, rangeForHighlight, reveal])
+
   // Restore scroll after content renders; build the heading outline.
   useLayoutEffect(() => {
     const el = scrollRef.current
     const article = articleRef.current
     if (!el || !article || !content) return
     if (pendingScroll.current !== null) {
-      const f = pendingScroll.current
+      const saved = pendingScroll.current
       pendingScroll.current = null
       requestAnimationFrame(() => {
-        el.scrollTop = f * (el.scrollHeight - el.clientHeight)
+        el.scrollTop = saved.fraction * (el.scrollHeight - el.clientHeight)
+        if (saved.location) {
+          try {
+            const { anchor: raw, text } = JSON.parse(saved.location) as { anchor?: unknown; text?: unknown }
+            const anchor = raw ? parseAnchor(JSON.stringify(raw)) : null
+            if (anchor && typeof text === 'string') {
+              const map = collectText(article)
+              const offsets = resolveAnchor(map, anchor, text)
+              const range = offsets && rangesFor(map, [offsets])[0]
+              if (range) reveal(range)
+            }
+          } catch {
+            // The old scroll fraction remains usable if the passage no longer has a valid anchor.
+          }
+        }
         sync()
       })
     }
@@ -163,9 +214,11 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     const f = max > 0 ? clamp(el.scrollTop / max, 0, 1) : 1
     frac.current = f
     setPercent(f)
-    saveProgress({ page: null, scroll: f, percent: f })
+    if (precisePosition.current && Math.abs(precisePosition.current.top - el.scrollTop) > 2) precisePosition.current = null
+    const location = precisePosition.current?.location ?? null
+    saveProgress({ page: null, scroll: f, percent: f, location })
     if (tabTimer.current) clearTimeout(tabTimer.current)
-    tabTimer.current = setTimeout(() => useTabs.getState().updateState(tab.id, { scroll: f }), 400)
+    tabTimer.current = setTimeout(() => useTabs.getState().updateState(tab.id, { scroll: f, location: location ?? undefined }), 400)
   }, [saveProgress, tab.id])
 
   // Keep the reading position when typography changes.
@@ -195,6 +248,9 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   useEffect(() => {
     const article = articleRef.current
     const q = normalizeQuery(find.query)
+    const pageHint = tab.intent?.search === find.query ? tab.intent?.page : undefined
+    const sections = doc.type === 'pptx' ? ':scope > div > section' : doc.type === 'xlsx' ? ':scope > div > h2' : null
+    const section = article && pageHint && sections ? article.querySelectorAll(sections)[pageHint - 1] : undefined
     if (!find.open || !q || !article || !content) {
       setRanges([])
       setHighlights(owner, [])
@@ -204,14 +260,27 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const map = collectText(article)
       const r = rangesFor(map, findAll(map.text, q, 5000))
       setRanges(r)
-      // Start from the first match below the current viewport top.
+      if (section) {
+        const k = r.findIndex((match) => {
+          if (doc.type === 'pptx') return section.contains(match.startContainer)
+          const table = section.nextElementSibling
+          return section.contains(match.startContainer) || table?.contains(match.startContainer)
+        })
+        if (k !== -1) {
+          setCur(k)
+          return
+        }
+        setRanges([])
+        section.scrollIntoView({ block: 'start' })
+        return
+      }
       const el = scrollRef.current
       const top = el?.getBoundingClientRect().top ?? 0
-      const k = r.findIndex((x) => x.getBoundingClientRect().top >= top + 40)
+      const k = tab.intent?.search === find.query ? 0 : r.findIndex((x) => x.getBoundingClientRect().top >= top + 40)
       setCur(k === -1 ? 0 : k)
     }, 150)
     return () => clearTimeout(t)
-  }, [find.query, find.open, content, html, owner])
+  }, [find.query, find.open, content, html, owner, doc.type, tab.intent])
 
   useEffect(() => {
     if (!ranges.length) {
@@ -220,13 +289,11 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     }
     const current = ranges[cur] ?? null
     setHighlights(owner, ranges, current)
-    const el = scrollRef.current
-    if (current && el) {
-      const rect = current.getBoundingClientRect()
-      const box = el.getBoundingClientRect()
-      if (rect.top < box.top + 48 || rect.bottom > box.bottom - 32) el.scrollTop += rect.top - box.top - el.clientHeight / 3
+    if (current) {
+      reveal(current)
+      sync()
     }
-  }, [ranges, cur, owner])
+  }, [ranges, cur, owner, reveal, sync])
 
   const step = (d: number): void => {
     if (ranges.length) setCur((c) => (c + d + ranges.length) % ranges.length)
@@ -302,15 +369,17 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
 
   const fontSize = settings.readerFontSize * scale
   const look = useReaderLook()
+  const zoomInShortcut = useShortcutLabel('zoomIn')
+  const zoomOutShortcut = useShortcutLabel('zoomOut')
   const right = (
     <>
-      <ToolButton label={tx('Smaller text')} shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.1)}>
         <Minus size={15} />
       </ToolButton>
-      <button onClick={() => setZoom(1)} title={tx('Reset text size (Ctrl+0)')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
+      <button onClick={() => setZoom(1)} title={tx('Reset zoom')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
         {Math.round(scale * 100)}%
       </button>
-      <ToolButton label={tx('Larger text')} shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
+      <ToolButton label={tx('Larger text')} shortcut={zoomInShortcut} onClick={() => setZoom(scale + 0.1)}>
         <Plus size={15} />
       </ToolButton>
       <ToolbarDivider />
@@ -427,7 +496,9 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             ) : (
               <article
                 ref={articleRef}
-                onClick={onArticleClick}
+                onClick={(event) => { onArticleClick(event); if (!event.defaultPrevented) annotations.onClick(event) }}
+                onMouseUp={annotations.onSelection}
+                onKeyUp={(event) => { if (event.shiftKey) annotations.onSelection() }}
                 className="prose-shelf mx-auto px-10 pb-24 pt-12"
                 style={{ maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
               >
@@ -459,21 +530,14 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
               if (el && b.position !== null) el.scrollTop = b.position * (el.scrollHeight - el.clientHeight)
             }}
             describeBookmark={(b) => tx('{percent}% through', { percent: Math.round((b.position ?? 0) * 100) })}
+            highlights={doc.type === 'docx' || doc.type === 'md' ? annotations.highlights : undefined}
+            onOpenHighlight={openHighlight}
+            onUpdateHighlight={(id, patch) => void annotations.update(id, patch)}
+            onRemoveHighlight={(id) => void annotations.remove(id)}
           />
         )}
       </div>
+      {annotations.toolbar}
     </div>
-  )
-}
-
-function RangeRow({ label, value, min, max, step, format, onChange }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void }) {
-  return (
-    <label className="block px-1 pb-2">
-      <span className="flex justify-between text-xs text-muted">
-        {label}
-        <span className="tabular-nums text-subtle">{format(value)}</span>
-      </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-[var(--accent)]" />
-    </label>
   )
 }

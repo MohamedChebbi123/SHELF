@@ -2,6 +2,22 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.12.0
+
+### Added
+
+- Resize split view across up to four documents and restore the layout when Shelf reopens.
+- Rotate the reading view for PDFs, pictures, and comics in 90-degree steps.
+- Change keyboard shortcuts, clear individual bindings, or restore defaults from Settings.
+- Save the current library filters and sort as a sidebar view that updates when the library changes.
+- Highlight and annotate Word and Markdown documents, browse those highlights, and export them to Markdown.
+
+### Improved
+
+- Adjust EPUB text size, font, weight, spacing, alignment, reading width, and theme for one book or all books.
+- EPUB page arrows are visible, Page Up and Page Down scroll within a chapter before crossing its boundary, and paragraph alignment follows the text direction.
+- Search results open the matching PDF page, EPUB chapter, Excel sheet, or PowerPoint slide. Shelf saves the reading position when you follow a result.
+
 ## 0.11.1
 
 ### Changed

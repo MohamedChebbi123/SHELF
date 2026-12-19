@@ -184,7 +184,7 @@ function Bookmarks({
       <Button variant="ghost" size="sm" className="mb-1 w-full justify-start" onClick={onAdd}>
         <Plus size={14} /> {tx('Bookmark current position')}
       </Button>
-      {list.length === 0 && <p className="px-2 py-6 text-center text-[12.5px] text-subtle">{tx('No bookmarks yet. Press Ctrl+D while reading.')}</p>}
+      {list.length === 0 && <p className="px-2 py-6 text-center text-[12.5px] text-subtle">{tx('No bookmarks yet.')}</p>}
       {list.map((b) => (
         <div key={b.id} className="group flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover">
           <BookmarkIcon size={14} className="mt-0.5 shrink-0 text-accent" />

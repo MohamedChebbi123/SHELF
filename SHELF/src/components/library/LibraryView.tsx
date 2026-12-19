@@ -20,6 +20,8 @@ import {
 } from 'lucide-react'
 import { addFolder, openDoc, openFiles, removeDocs } from '@/lib/actions'
 import { isEditableTarget, plural } from '@/lib/utils'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
+import { saveLibraryView } from '@/lib/savedViews'
 import { useApp } from '@/stores/app'
 import { EMPTY_FILTERS, filterCount as countFilters, useLibrary, type Source } from '@/stores/library'
 import { api } from '@/lib/api'
@@ -99,6 +101,11 @@ export function LibraryView() {
   const selection = useLibrary((s) => s.selection)
   const folders = useApp((s) => s.folders)
   const scan = useApp((s) => s.scan)
+  const savedViewId = useLibrary((s) => s.savedViewId)
+  const savedView = useApp((s) => s.settings.savedViews.find((view) => view.id === savedViewId))
+  const openShortcut = useShortcutLabel('openFiles')
+  const folderShortcut = useShortcutLabel('addFolder')
+  const searchShortcut = useShortcutLabel('find')
   const meta = useSourceMeta(source)
   const [draft, setDraft] = useState(text)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -151,19 +158,19 @@ export function LibraryView() {
         <div className="flex items-start gap-4">
           <div className="min-w-0 flex-1">
             {source.kind === 'folder' && <Breadcrumb folderId={source.id} dir={source.dir} />}
-            <h1 data-shelf="page-title" className="truncate font-display text-[22px] font-semibold tracking-tight text-fg">{meta.title}</h1>
+            <h1 data-shelf="page-title" className="truncate font-display text-[22px] font-semibold tracking-tight text-fg">{savedView?.name ?? meta.title}</h1>
             <p className="mt-0.5 truncate text-[12.5px] text-muted" title={meta.subtitle}>
               {countLabel}
               {meta.subtitle && <span className="text-subtle"> · {meta.subtitle}</span>}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
-            <Tip label={tx('Open documents')} shortcut="Ctrl+O">
+            <Tip label={tx('Open documents')} shortcut={openShortcut}>
               <Button variant="ghost" size="md" onClick={() => void openFiles()}>
                 <FilePlus2 size={15} /> {tx('Open')}
               </Button>
             </Tip>
-            <Tip label={tx('Add a folder to your library')} shortcut="Ctrl+Shift+O">
+            <Tip label={tx('Add a folder to your library')} shortcut={folderShortcut}>
               <Button variant="primary" onClick={() => void addFolder()}>
                 <FolderPlus size={15} /> {tx('Add Folder')}
               </Button>
@@ -194,7 +201,7 @@ export function LibraryView() {
                 </button>
               )}
             </div>
-            <Tip label={tx('Search inside documents')} shortcut="Ctrl+F">
+            <Tip label={tx('Search inside documents')} shortcut={searchShortcut}>
               <Button variant="ghost" aria-label={tx('Search contents')} onClick={() => useUi.getState().openSearch(draft)}>
                 <FileSearch size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Search contents')}</span>
               </Button>
@@ -208,6 +215,7 @@ export function LibraryView() {
               </Tip>
             )}
             <FilterMenu count={filterCount} />
+            <Button size="sm" onClick={() => saveLibraryView(draft, savedView)}>{savedView ? tx('Update saved view') : tx('Save library view')}</Button>
             <SortMenu />
             <Segmented
               value={view}

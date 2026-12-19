@@ -1,10 +1,41 @@
 import { app } from 'electron'
 import { z } from 'zod'
 import { getDb } from '../db/database'
+import { hasShortcutConflict, SHORTCUT_ACTIONS, validShortcut, type ShortcutAction } from '../../../shared/shortcuts'
 import { resolveLanguage, setLanguage } from '../../../shared/i18n'
-import { DEFAULT_SETTINGS, OPTIONAL_SCAN_TYPES, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
+import { DEFAULT_SETTINGS, DOC_TYPES, EPUB_FONT_WEIGHTS, OPTIONAL_SCAN_TYPES, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
 
 const sortKey = z.enum(SORT_KEYS)
+
+export const documentQuery = z.object({
+  nav: z.enum(['all', 'recent', 'favorites', 'reading', 'missing']),
+  types: z.array(z.enum(DOC_TYPES)).optional(),
+  folderId: z.number().int().min(0).nullable().optional(),
+  dir: z.string().max(4096).nullable().optional(),
+  dirExact: z.boolean().optional(),
+  tagIds: z.array(z.number().int().positive()).max(50).optional(),
+  collectionId: z.number().int().positive().nullable().optional(),
+  favoritesOnly: z.boolean().optional(),
+  unsearchableOnly: z.boolean().optional(),
+  author: z.string().max(500).nullable().optional(),
+  language: z.string().max(64).nullable().optional(),
+  yearFrom: z.number().int().min(0).max(9999).nullable().optional(),
+  yearTo: z.number().int().min(0).max(9999).nullable().optional(),
+  text: z.string().max(300).optional(),
+  sort: sortKey
+})
+
+const epubAppearanceSchema = z.object({
+  readerFont: z.enum(['theme', 'book', 'sans', 'serif', 'mono']),
+  readerTheme: z.enum(['follow', 'light', 'sepia', 'dark']),
+  readerWidth: z.number().min(480).max(1400),
+  readerLineHeight: z.number().min(1.1).max(2.4),
+  readerParagraphSpacing: z.number().min(0).max(2.5),
+  readerAlign: z.enum(['left', 'justify']),
+  epubFlow: z.enum(['paginated', 'scrolled']),
+  epubFontWeight: z.enum(EPUB_FONT_WEIGHTS),
+  epubTextScale: z.number().min(0.5).max(3)
+}).partial().strict()
 
 export const settingsPatchSchema = z
   .object({
@@ -31,10 +62,17 @@ export const settingsPatchSchema = z
     pdfMode: z.enum(['continuous', 'single']),
     epubTheme: z.enum(['auto', 'light', 'dark', 'sepia']),
     epubFlow: z.enum(['paginated', 'scrolled']),
+    epubFontWeight: z.enum(EPUB_FONT_WEIGHTS),
+    epubTextScale: z.number().min(0.5).max(3),
+    epubBooks: z.record(z.string().regex(/^[1-9][0-9]{0,15}:[0-9]{1,16}$/), epubAppearanceSchema),
+    savedViews: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(120), query: documentQuery })).max(200),
     ocrLanguage: z.string().regex(/^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$/),
     sidebarCollapsed: z.boolean(),
     sidebarWidth: z.number().min(200).max(420),
     recentSearches: z.array(z.string().max(200)).max(12),
+    shortcuts: z.partialRecord(z.enum(SHORTCUT_ACTIONS), z.string().max(48).nullable()).refine((overrides) =>
+      !hasShortcutConflict(overrides) && Object.entries(overrides).every(([action, binding]) => binding === null || validShortcut(action as ShortcutAction, binding))
+    ),
     checkUpdates: z.boolean(),
     scanOptionalTypes: z.array(z.enum(OPTIONAL_SCAN_TYPES)).max(OPTIONAL_SCAN_TYPES.length)
   })
@@ -50,6 +88,7 @@ export const sessionSchema = z.object({
         state: z
           .object({
             page: z.number().optional(),
+            rotation: z.number().int().min(0).max(270).multipleOf(90).optional(),
             scroll: z.number().optional(),
             zoom: z.union([z.number(), z.enum(['fit-width', 'fit-page', 'actual'])]).optional(),
             mode: z.enum(['continuous', 'single']).optional(),
@@ -64,6 +103,9 @@ export const sessionSchema = z.object({
     .object({
       left: z.string().max(64).nullable(),
       right: z.string().max(64).nullable(),
+      bottomLeft: z.string().max(64).nullable().optional(),
+      bottomRight: z.string().max(64).nullable().optional(),
+      rowRatio: z.number().min(0.2).max(0.8).optional(),
       ratio: z.number().min(0.2).max(0.8)
     })
     .strip()
@@ -145,7 +187,7 @@ export function settleDefaultTheme(): void {
 /** Restores every setting to its default. Recent searches and the sidebar layout are kept. */
 export function resetSettings(): Settings {
   const current = getSettings()
-  const next: Settings = { ...DEFAULT_SETTINGS, recentSearches: current.recentSearches, sidebarCollapsed: current.sidebarCollapsed, sidebarWidth: current.sidebarWidth }
+  const next: Settings = { ...DEFAULT_SETTINGS, recentSearches: current.recentSearches, savedViews: current.savedViews, sidebarCollapsed: current.sidebarCollapsed, sidebarWidth: current.sidebarWidth }
   writeKey('settings', next)
   applyLanguage(next)
   return next

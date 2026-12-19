@@ -2,10 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ChevronLeft, ChevronRight, ExternalLink, FileWarning, Lock, Minus, Plus, RotateCw, Rows3, StickyNote } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
-import { isFocusedReader, registerReader } from '@/lib/readerBus'
+import { registerReader } from '@/lib/readerBus'
+import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { findAll, normalizeQuery } from '@/lib/textMatch'
 import { clearHighlights } from '@/lib/highlights'
-import { clamp, isEditableTarget } from '@/lib/utils'
+import { clamp } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
 import { toast } from '@/stores/ui'
@@ -113,7 +114,10 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   /** Password-protected PDF: 'need' before a password is given, 'wrong' after an incorrect one. */
   const [locked, setLocked] = useState<'need' | 'wrong' | null>(null)
   const [reload, setReload] = useState(0)
-  const [sizes, setSizes] = useState<Size[] | null>(null)
+  const [originalSizes, setSizes] = useState<Size[] | null>(null)
+  const rotation = tab.state.rotation ?? 0
+  const sideways = rotation % 180 !== 0
+  const sizes = useMemo(() => sideways && originalSizes ? originalSizes.map(([w, h]): Size => [h, w]) : originalSizes, [originalSizes, sideways])
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [zoom, setZoomState] = useState<number | ZoomPreset>(tab.state.zoom ?? settings.readerZoom)
   const [mode, setModeState] = useState<PdfMode>(tab.state.mode ?? settings.pdfMode)
@@ -291,7 +295,9 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       persist(pos.current, pct)
       return
     }
-    const top = pageAt(st + 1)
+    let top = pageAt(st + 1)
+    // Page jumps can leave a small gutter above the target. Count the next page once the previous page ends.
+    if (top + 1 < numPages && layout.tops[top] + sizes[top][1] * scale <= st + 1) top++
     const h = sizes[top][1] * scale
     const frac = clamp((st - layout.tops[top]) / h, 0, 1)
     const current = pageAt(st + ch * 0.4) + 1
@@ -462,7 +468,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     const timer = setTimeout(async () => {
       const map = new Map<number, Array<[number, number]>>()
       const order: Array<[number, number]> = []
-      const startPage = pos.current.page
+      const startPage = find.query === tab.intent?.search ? tab.intent.page ?? pos.current.page : pos.current.page
       // Scanned pages have no text layer; search their OCR text so matches can still be navigated to.
       const ocrText = new Map((await api('ocr:pageTexts', doc.id).catch(() => [])).map((p) => [p.page, p.text]))
       let chosen = false
@@ -502,7 +508,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdf, find.query, find.open])
+  }, [pdf, find.query, find.open, tab.intent])
 
   const openHighlight = useCallback(
     (h: Highlight) => {
@@ -587,8 +593,10 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   }, [owner])
 
   /* ---------------------------------------------------------------- commands & keys */
-  const cmds = useRef({ zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom })
-  cmds.current = { zoomBy, setZoom, goToPage, addBookmark, page, numPages, defaultZoom: settings.readerZoom }
+  const zoomInShortcut = useShortcutLabel('zoomIn')
+  const zoomOutShortcut = useShortcutLabel('zoomOut')
+  const cmds = useRef({ zoomBy, setZoom, goToPage, addBookmark, page, numPages, mode, defaultZoom: settings.readerZoom })
+  cmds.current = { zoomBy, setZoom, goToPage, addBookmark, page, numPages, mode, defaultZoom: settings.readerZoom }
   // Links inside the document (stable, so pages are not re-rendered when the current page changes).
   const onLinkPage = useCallback((to: number | 'next' | 'prev' | 'first' | 'last') => {
     const c = cmds.current
@@ -603,34 +611,14 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         find: () => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 })),
         nextPage: () => cmds.current.goToPage(cmds.current.page + 1),
         prevPage: () => cmds.current.goToPage(cmds.current.page - 1),
+        firstPage: () => cmds.current.goToPage(1),
+        lastPage: () => cmds.current.goToPage(cmds.current.numPages),
+        usesDefaultPageKey: (key) => key !== 'Shift+Space' && (cmds.current.mode === 'single' || !['PageUp', 'PageDown', 'Space'].includes(key)),
         addBookmark: () => void cmds.current.addBookmark()
       }),
     [tab.id]
   )
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!isFocusedReader(tab.id)) return
-      if (e.ctrlKey || e.altKey || e.metaKey || isEditableTarget(e.target) || document.querySelector('[role="dialog"],[role="menu"]')) return
-      const c = cmds.current
-      const single = mode === 'single'
-      if (e.key === 'ArrowRight' || (single && (e.key === 'PageDown' || e.key === ' '))) {
-        e.preventDefault()
-        c.goToPage(c.page + 1)
-      } else if (e.key === 'ArrowLeft' || (single && e.key === 'PageUp')) {
-        e.preventDefault()
-        c.goToPage(c.page - 1)
-      } else if (e.key === 'Home') {
-        e.preventDefault()
-        c.goToPage(1)
-      } else if (e.key === 'End') {
-        e.preventDefault()
-        c.goToPage(c.numPages)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [mode, tab.id])
 
   // Ctrl + mouse wheel zoom.
   useEffect(() => {
@@ -733,7 +721,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label={tx('Zoom out')} shortcut="Ctrl+-" onClick={() => zoomBy(-1)}>
+      <ToolButton label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
         <Minus size={15} />
       </ToolButton>
       <Dropdown>
@@ -758,7 +746,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           ))}
         </DropdownContent>
       </Dropdown>
-      <ToolButton label={tx('Zoom in')} shortcut="Ctrl++" onClick={() => zoomBy(1)}>
+      <ToolButton label={tx('Zoom in')} shortcut={zoomInShortcut} onClick={() => zoomBy(1)}>
         <Plus size={15} />
       </ToolButton>
       <ToolbarDivider />
@@ -774,6 +762,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         doc={doc}
         percent={percent}
         center={center}
+        onRotate={(degrees) => useTabs.getState().updateState(tab.id, { rotation: (rotation + degrees + 360) % 360 })}
         panelOpen={panel !== null}
         onTogglePanel={() => setPanel(panel ? null : outline && outline.length ? 'outline' : 'bookmarks')}
         onFind={() => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 }))}
@@ -822,6 +811,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                       top={mode === 'single' ? PAD_Y : layout!.tops[num - 1]}
                       left={Math.max(PAD_X, (contentW - w) / 2)}
                       width={w}
+                      rotation={rotation}
                       height={h}
                       owner={owner + num}
                       matches={find.open ? results.map.get(num) : undefined}

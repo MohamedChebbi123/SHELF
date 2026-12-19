@@ -14,6 +14,7 @@ interface Props {
   num: number
   /** CSS pixels per PDF point. */
   scale: number
+  rotation: number
   top: number
   left: number
   width: number
@@ -42,7 +43,7 @@ function releaseCanvas(c: HTMLCanvasElement): void {
 
 /** One PDF page: canvas + selectable text layer, rendered only while mounted (i.e. near the viewport). */
 export const PdfPage = memo(function PdfPage(p: Props) {
-  const { pdf, num, scale, onSize } = p
+  const { pdf, num, scale, rotation, onSize } = p
   const holder = useRef<HTMLDivElement>(null)
   const textDiv = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState<PDFPageProxy | null>(null)
@@ -74,7 +75,7 @@ export const PdfPage = memo(function PdfPage(p: Props) {
     let pending: HTMLCanvasElement | null = null
     const timer = setTimeout(async () => {
       try {
-        const viewport = page.getViewport({ scale })
+        const viewport = page.getViewport({ scale, rotation: (page.rotate + rotation) % 360 })
         const dpr = window.devicePixelRatio || 1
         let ratio = dpr
         if (viewport.width * viewport.height * ratio * ratio > MAX_CANVAS_PIXELS) {
@@ -114,21 +115,21 @@ export const PdfPage = memo(function PdfPage(p: Props) {
       textLayer?.cancel()
       if (pending) releaseCanvas(pending)
     }
-  }, [page, scale])
+  }, [page, scale, rotation])
 
   // Links (table of contents entries, references, web addresses).
   const [links, setLinks] = useState<PageLink[]>([])
   useEffect(() => {
     if (!page) return
     let alive = true
-    pageLinks(page).then(
+    pageLinks(page, rotation).then(
       (l) => alive && setLinks(l),
       () => undefined
     )
     return () => {
       alive = false
     }
-  }, [page])
+  }, [page, rotation])
   const { onLinkPage } = p
   const followLink = (l: PageLink): void => {
     if (l.url) {

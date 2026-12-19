@@ -6,7 +6,7 @@ import { join, win32 } from 'node:path'
 import { z } from 'zod'
 import type { InvokeChannel, InvokeMap } from '../../../shared/ipc'
 import type { AppInfo, DocType, StorageStats } from '../../../shared/types'
-import { DOC_TYPES, METADATA_FIELDS, METADATA_MAX, SORT_KEYS } from '../../../shared/types'
+import { DOC_TYPES, METADATA_FIELDS, METADATA_MAX } from '../../../shared/types'
 import { extensionsFor } from '../services/text'
 import { dbPath, getDb } from '../db/database'
 import { notifyChanged } from '../events'
@@ -21,7 +21,7 @@ import * as stats from '../services/stats'
 import * as ocr from '../services/ocr'
 import * as appearance from '../services/appearance'
 import { search } from '../services/search'
-import { getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
+import { documentQuery, getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
 import { checkForUpdates, getUpdateStatus, installUpdate, openUpdatePage, scheduleUpdateChecks } from '../services/updater'
 import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
@@ -38,26 +38,7 @@ const name = z.string().trim().min(1, 'Name cannot be empty.').max(120)
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable()
 const docType = z.enum(DOC_TYPES)
 const hlColor = z.enum(['yellow', 'blue', 'green', 'pink'])
-const sortKey = z.enum(SORT_KEYS)
 const absPath = z.string().min(3).max(4096)
-
-const documentQuery = z.object({
-  nav: z.enum(['all', 'recent', 'favorites', 'reading', 'missing']),
-  types: z.array(docType).optional(),
-  folderId: z.number().int().min(0).nullable().optional(),
-  dir: z.string().max(4096).nullable().optional(),
-  dirExact: z.boolean().optional(),
-  tagIds: z.array(id).max(50).optional(),
-  collectionId: id.nullable().optional(),
-  favoritesOnly: z.boolean().optional(),
-  unsearchableOnly: z.boolean().optional(),
-  author: z.string().max(500).nullable().optional(),
-  language: z.string().max(64).nullable().optional(),
-  yearFrom: z.number().int().min(0).max(9999).nullable().optional(),
-  yearTo: z.number().int().min(0).max(9999).nullable().optional(),
-  text: z.string().max(300).optional(),
-  sort: sortKey
-})
 
 let trustedOrigin: (url: string) => boolean = () => false
 export function setTrustedOrigin(check: (url: string) => boolean): void {

@@ -44,6 +44,8 @@ const idleScan: ScanProgress = {
   indexDone: 0
 }
 
+let settingsUpdate = 0
+
 export const useApp = create<AppState>((set, get) => ({
   ready: false,
   info: null,
@@ -67,12 +69,17 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   async updateSettings(patch) {
+    const revision = ++settingsUpdate
     const prev = get().settings
-    set({ settings: { ...prev, ...patch } }) // optimistic
+    set({ settings: { ...prev, ...patch } })
     try {
-      set({ settings: await api('settings:set', patch) })
+      const saved = await api('settings:set', patch)
+      if (settingsUpdate === revision) set({ settings: saved })
     } catch (e) {
-      set({ settings: prev })
+      if (settingsUpdate === revision) {
+        const saved = await api('settings:get').catch(() => prev)
+        if (settingsUpdate === revision) set({ settings: saved })
+      }
       toast.error(tx('Could not save settings: {error}', { error: errorMessage(e) }))
     }
   },

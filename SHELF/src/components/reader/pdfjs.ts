@@ -58,8 +58,8 @@ export interface PageLink {
   action: string | null
 }
 
-export async function pageLinks(page: PDFPageProxy): Promise<PageLink[]> {
-  const vp = page.getViewport({ scale: 1 })
+export async function pageLinks(page: PDFPageProxy, rotation = 0): Promise<PageLink[]> {
+  const vp = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 })
   const annots = (await page.getAnnotations({ intent: 'display' })) as Array<{
     subtype?: string
     rect?: number[]

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { api, errorMessage } from '@/lib/api'
 import { toast } from './ui'
-import type { DocType, DocumentQuery, DocumentRecord, NavKey, SortKey, ViewMode, SubfolderEntry } from '@shared/types'
+import type { DocType, DocumentQuery, DocumentRecord, NavKey, SortKey, ViewMode, SubfolderEntry, SavedLibraryView } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 export type Source =
@@ -46,6 +46,7 @@ export const filterCount = (f: Filters): number =>
 
 interface LibraryState {
   source: Source
+  savedViewId: string | null
   filters: Filters
   text: string
   sort: SortKey
@@ -63,6 +64,7 @@ interface LibraryState {
 
   initPrefs(view: ViewMode, sort: SortKey): void
   setSource(s: Source): void
+  openSavedView(view: SavedLibraryView): void
   setFilters(f: Partial<Filters>): void
   clearFilters(): void
   setText(t: string): void
@@ -126,6 +128,7 @@ let seq = 0
 
 export const useLibrary = create<LibraryState>((set, get) => ({
   source: { kind: 'nav', key: 'all' },
+  savedViewId: null,
   filters: EMPTY_FILTERS,
   text: '',
   sort: 'added',
@@ -141,7 +144,38 @@ export const useLibrary = create<LibraryState>((set, get) => ({
 
   initPrefs: (view, sort) => set({ view, sort }),
   setSource(source) {
-    set({ source, selection: new Set(), anchor: null, text: '', filters: EMPTY_FILTERS, loaded: false })
+    set({ source, savedViewId: null, selection: new Set(), anchor: null, text: '', filters: EMPTY_FILTERS, loaded: false })
+    void get().refresh()
+  },
+  openSavedView(view) {
+    const q = view.query
+    let source: Source = { kind: 'nav', key: q.nav }
+    if (q.nav === 'all' && q.folderId && q.dir !== undefined) {
+      source = { kind: 'folder', id: q.folderId, dir: q.dir || null }
+    } else if (q.nav === 'all' && q.collectionId) {
+      source = { kind: 'collection', id: q.collectionId }
+    }
+    set({
+      source,
+      savedViewId: view.id,
+      text: q.text ?? '',
+      sort: q.sort,
+      flat: !q.dirExact,
+      filters: {
+        types: q.types ?? [],
+        favoritesOnly: q.favoritesOnly ?? false,
+        unsearchableOnly: q.unsearchableOnly ?? false,
+        tagIds: q.tagIds ?? [],
+        folderId: source.kind === 'folder' ? null : q.folderId ?? null,
+        collectionId: source.kind === 'collection' ? null : q.collectionId ?? null,
+        author: q.author ?? null,
+        language: q.language ?? null,
+        decade: q.yearFrom ?? null
+      },
+      selection: new Set(),
+      anchor: null,
+      loaded: false
+    })
     void get().refresh()
   },
   setFilters(f) {

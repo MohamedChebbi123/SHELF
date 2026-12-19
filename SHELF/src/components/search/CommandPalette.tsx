@@ -12,6 +12,7 @@ import { useUi } from '@/stores/ui'
 import { Kbd } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import type { DocumentRecord } from '@shared/types'
+import { shortcutLabel } from '@shared/shortcuts'
 import { t as tx } from '@shared/i18n'
 
 interface Item {
@@ -42,6 +43,7 @@ function commands(): Item[] {
   }
   const app = useApp.getState()
   const dark = app.settings.theme !== 'light'
+  const keys = app.settings.shortcuts
   const items: Item[] = [
     { id: 'go-all', label: tx('All Documents'), icon: <Library />, group: 'Go to', run: go('all') },
     { id: 'go-recent', label: tx('Recently Opened'), icon: <Clock />, group: 'Go to', run: go('recent') },
@@ -50,7 +52,7 @@ function commands(): Item[] {
     { id: 'go-highlights', label: tx('Highlights'), icon: <Highlighter />, group: 'Go to', run: () => useTabs.getState().showView('highlights') },
     { id: 'go-stats', label: tx('Reading statistics'), icon: <BarChart3 />, group: 'Go to', run: () => useTabs.getState().showView('stats') },
     { id: 'go-appearance', label: tx('Appearance Studio'), hint: tx('Themes'), icon: <Palette />, group: 'Go to', run: () => useTabs.getState().showView('appearance') },
-    { id: 'go-settings', label: tx('Settings'), icon: <Settings />, shortcut: 'Ctrl+,', group: 'Go to', run: () => useTabs.getState().showView('settings') },
+    { id: 'go-settings', label: tx('Settings'), icon: <Settings />, shortcut: shortcutLabel(keys, 'settings'), group: 'Go to', run: () => useTabs.getState().showView('settings') },
     ...splitCommands(),
     ...app.collections.map<Item>((c) => ({
       id: `col-${c.id}`,
@@ -74,9 +76,9 @@ function commands(): Item[] {
         useLibrary.getState().setSource({ kind: 'tag', id: t.id })
       }
     })),
-    { id: 'search', label: tx('Search inside documents'), icon: <FileSearch />, shortcut: 'Ctrl+F', group: 'Actions', run: () => useUi.getState().openSearch() },
-    { id: 'add-folder', label: tx('Add folder…'), icon: <FolderPlus />, shortcut: 'Ctrl+Shift+O', group: 'Actions', run: () => void addFolder() },
-    { id: 'open-file', label: tx('Open documents…'), icon: <FilePlus2 />, shortcut: 'Ctrl+O', group: 'Actions', run: () => void openFiles() },
+    { id: 'search', label: tx('Search inside documents'), icon: <FileSearch />, shortcut: shortcutLabel(keys, 'search'), group: 'Actions', run: () => useUi.getState().openSearch() },
+    { id: 'add-folder', label: tx('Add folder…'), icon: <FolderPlus />, shortcut: shortcutLabel(keys, 'addFolder'), group: 'Actions', run: () => void addFolder() },
+    { id: 'open-file', label: tx('Open documents…'), icon: <FilePlus2 />, shortcut: shortcutLabel(keys, 'openFiles'), group: 'Actions', run: () => void openFiles() },
     { id: 'refresh', label: tx('Refresh all folders'), icon: <RefreshCw />, group: 'Actions', run: () => void refreshAll() },
     { id: 'new-col', label: tx('New collection…'), icon: <Layers />, group: 'Actions', run: () => newCollection() },
     { id: 'new-tag', label: tx('New tag…'), icon: <Tag />, group: 'Actions', run: () => newTag() },
@@ -94,8 +96,8 @@ function commands(): Item[] {
       group: 'Actions',
       run: () => void app.updateSettings({ sidebarCollapsed: !app.settings.sidebarCollapsed })
     },
-    { id: 'reopen', label: tx('Reopen closed tab'), icon: <RotateCcw />, shortcut: 'Ctrl+Shift+T', group: 'Actions', run: () => useTabs.getState().reopenClosed() },
-    { id: 'fullscreen', label: tx('Toggle full screen'), icon: <Maximize2 />, shortcut: 'F11', group: 'Actions', run: () => void toggleFullscreen() }
+    { id: 'reopen', label: tx('Reopen closed tab'), icon: <RotateCcw />, shortcut: shortcutLabel(keys, 'reopenTab'), group: 'Actions', run: () => useTabs.getState().reopenClosed() },
+    { id: 'fullscreen', label: tx('Toggle full screen'), icon: <Maximize2 />, shortcut: shortcutLabel(keys, 'fullscreen'), group: 'Actions', run: () => void toggleFullscreen() }
   ]
   return items
 }

@@ -5,13 +5,15 @@ import { BookX, ChevronLeft, ChevronRight, ExternalLink, Minus, Plus, RotateCw, 
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { isFocusedReader, registerReader } from '@/lib/readerBus'
+import { handleAppShortcut, useShortcutLabel } from '@/hooks/useShortcuts'
 import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
-import { clamp, cn, isEditableTarget } from '@/lib/utils'
+import { clamp, cn } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
 import { toast } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
-import { Dropdown, DropdownContent, DropdownLabel, DropdownTrigger } from '@/components/ui/menu'
+import { Popover } from 'radix-ui'
+import { RangeRow } from './ReaderRange'
 import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
@@ -21,7 +23,7 @@ import { useHighlights } from './useHighlights'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook, type ReaderLook } from './readerAppearance'
-import { HIGHLIGHT_HEX, type DocumentRecord, type Highlight, type HighlightColor } from '@shared/types'
+import { EPUB_FONT_WEIGHTS, HIGHLIGHT_HEX, type DocumentRecord, type EpubAppearance, type EpubFontWeight, type Highlight, type HighlightColor } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 /* epub.js ships incomplete typings; these are the parts Shelf relies on. */
@@ -50,6 +52,7 @@ interface NavEntry {
   subitems?: NavEntry[]
 }
 interface EpubRendition {
+  q: { clear(): void }
   display(target?: string | number): Promise<void>
   next(): Promise<void>
   prev(): Promise<void>
@@ -67,6 +70,7 @@ interface EpubRendition {
   hooks: { content: { register(fn: (c: EpubContents) => void): void } }
 }
 interface EpubBook {
+  opened: Promise<unknown>
   ready: Promise<void>
   loaded: { navigation: Promise<{ toc: NavEntry[] }> }
   spine: { spineItems: EpubSection[]; get(target: string | number): EpubSection | null }
@@ -75,15 +79,20 @@ interface EpubBook {
   destroy(): void
 }
 
+const fontWeights = { regular: 400, medium: 500, semibold: 600, bold: 700 } as const
+
 /** Stylesheet injected into every rendered chapter (reader appearance; book scripts never run). */
-function themeCss(look: ReaderLook, lineHeight: number, paragraph: number, align: 'left' | 'justify'): string {
+function themeCss(look: ReaderLook, lineHeight: number, paragraph: number, align: 'left' | 'justify', weight: EpubFontWeight, scale: number): string {
   const t = look.palette
   const force = look.isDark
   return `
     html, body { background: ${t.bg} !important; color: ${t.fg} !important; }
     body { line-height: ${lineHeight} !important; ${look.font ? `font-family: ${look.font} !important;` : ''} font-weight: var(--shelf-reading-weight, 400); }
     p, li, blockquote, dd, dt, td, th, div, span { line-height: inherit !important; }
-    p { margin-bottom: ${paragraph}em !important; text-align: ${align} !important; }
+    ${weight === 'theme' ? '' : `body, p, li, blockquote, dd, dt, td { font-weight: ${fontWeights[weight]} !important; }`}
+    ${scale === 1 ? '' : `html body :is(p, li, blockquote, dd, dt, td) { font-size: ${scale}rem !important; }
+      html body :is(p, li, blockquote, dd, dt, td) :is(span, a, em, strong, b, i) { font-size: inherit !important; }`}
+    p { margin-bottom: ${paragraph}em !important; text-align: ${align === 'left' ? 'start' : align} !important; }
     ${look.font ? 'p, li, blockquote, div, span, td, h1, h2, h3, h4 { font-family: inherit !important; }' : ''}
     ${force ? `body *:not(a):not(img):not(svg):not(image) { color: inherit !important; background-color: transparent !important; border-color: ${t.border} !important; }` : ''}
     a, a * { color: ${t.link} !important; }
@@ -108,21 +117,27 @@ interface SearchResult {
 }
 
 export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
-  const settings = useApp((s) => s.settings)
-  const update = useApp((s) => s.updateSettings)
+  const defaults = useApp((s) => s.settings)
+  const bookKey = `${doc.id}:${doc.addedAt}`
+  const bookAppearance = defaults.epubBooks[bookKey]
+  const settings = { ...defaults, ...bookAppearance }
+  const [scope, setScope] = useState<'book' | 'all'>(bookAppearance ? 'book' : 'all')
+  const controls = scope === 'book' ? settings : defaults
   const hostRef = useRef<HTMLDivElement>(null)
   const bookRef = useRef<EpubBook | null>(null)
   const rendRef = useRef<EpubRendition | null>(null)
+  const scrollTurn = useRef<EpubRendition | null>(null)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [toc, setToc] = useState<OutlineEntry[] | null>(null)
-  const [loc, setLoc] = useState<{ chapter: number; total: number; page: number; pages: number; percent: number; href: string; atEnd: boolean } | null>(
+  const [loc, setLoc] = useState<{ chapter: number; total: number; page: number; pages: number; percent: number; href: string; atStart: boolean; atEnd: boolean } | null>(
     null
   )
   const [panel, setPanel] = useState<PanelTab | null>(null)
   const [bmNonce, setBmNonce] = useState(0)
-  const [scale, setScale] = useState(typeof tab.state.zoom === 'number' ? tab.state.zoom : 1)
+  const previousScale = typeof tab.state.zoom === 'number' ? tab.state.zoom : 1
+  const scale = settings.epubTextScale ?? previousScale
   const [find, setFind] = useState({ open: false, query: '', focus: 0 })
   const [results, setResults] = useState<SearchResult[]>([])
   const [searching, setSearching] = useState(false)
@@ -135,11 +150,11 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const percentRef = useRef(0)
   const session = useReadingSession(doc.id, doc.type, tab.id, () => percentRef.current)
 
-  const look = useReaderLook()
+  const look = useReaderLook(bookAppearance)
   const css = useMemo(
-    () => themeCss(look, look.lineHeight, look.paragraph, look.align),
+    () => themeCss(look, look.lineHeight, look.paragraph, look.align, settings.epubFontWeight, scale),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [look.palette, look.font, look.isDark, look.lineHeight, look.paragraph, look.align]
+    [look.palette, look.font, look.isDark, look.lineHeight, look.paragraph, look.align, settings.epubFontWeight, scale]
   )
   const cssRef = useRef(css)
   cssRef.current = css
@@ -148,7 +163,15 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   useEffect(() => {
     let cancelled = false
     let book: EpubBook | null = null
+    let opening = false
     let readyTimer: ReturnType<typeof setTimeout> | null = null
+    const disposeBook = (): void => {
+      try {
+        book?.destroy()
+      } catch {
+        /* already torn down */
+      }
+    }
     setReady(false)
     setError(null)
     setToc(null)
@@ -161,23 +184,25 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         if (data.byteLength < 4 || data[0] !== 0x50 || data[1] !== 0x4b) throw new Error(tx('This EPUB file is damaged or is not a valid EPUB archive.'))
         const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer
         book = ePub(buffer as unknown as string) as unknown as EpubBook
+        opening = true
         try {
           await Promise.race([
-            book.ready,
+            Promise.all([book.ready, book.opened]),
             new Promise((_, reject) => {
               readyTimer = setTimeout(() => reject(new Error(tx('This EPUB could not be read — it may be malformed.'))), 12_000)
             })
           ])
         } finally {
-          // Do not keep the (possibly closed) book alive for the rest of the 12 s.
+          opening = false
           if (readyTimer) clearTimeout(readyTimer)
+          if (cancelled) disposeBook()
         }
         if (cancelled) return
         if (!book.spine.spineItems.length) throw new Error(tx('This EPUB has no readable chapters.'))
         const rendition = book.renderTo(hostRef.current, {
           width: '100%',
           height: '100%',
-          flow: useApp.getState().settings.epubFlow === 'scrolled' ? 'scrolled-doc' : 'paginated',
+          flow: settings.epubFlow === 'scrolled' ? 'scrolled-doc' : 'paginated',
           spread: 'none',
           allowScriptedContent: false
         })
@@ -207,12 +232,13 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         rendition.themes.fontSize(`${Math.round(scale * 100)}%`)
 
         rendition.on('relocated', ((l: EpubLocation) => {
+          if (cancelled) return
           const total = book!.spine.spineItems.length
           const { index, displayed, cfi, href } = l.start
           const within = displayed.total > 1 ? (displayed.page - 1) / displayed.total : 0
           const percent = l.atEnd && index === total - 1 ? 1 : clamp((index + within) / total, 0, 1)
           percentRef.current = percent
-          setLoc({ chapter: index + 1, total, page: displayed.page, pages: displayed.total, percent, href, atEnd: l.atEnd })
+          setLoc({ chapter: index + 1, total, page: displayed.page, pages: displayed.total, percent, href, atStart: l.atStart, atEnd: l.atEnd })
           saveProgress({ page: index + 1, scroll: within, percent, location: cfi })
           useTabs.getState().updateState(tab.id, { location: cfi, page: index + 1, scroll: within })
           session.activity()
@@ -232,8 +258,10 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             /* selection vanished */
           }
         }) as never)
-        const onKey = ((e: KeyboardEvent) => handleKey(e)) as never
-        rendition.on('keydown', onKey)
+        rendition.on('keydown', ((event: KeyboardEvent) => {
+          if (isFocusedReader(tab.id)) handleAppShortcut(event)
+          session.activity()
+        }) as never)
         rendition.on('click', (() => session.activity()) as never)
         // Clicks inside the book (an iframe) never reach the app: focus this reader's split pane here.
         rendition.on('mousedown', (() => {
@@ -260,7 +288,9 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             // Let injected styles reflow, then settle. A CFI exactly at a page boundary can map to the
             // previous page (epub.js rounding); the saved in-chapter fraction corrects that.
             await new Promise((r) => setTimeout(r, 300))
-            if (!cancelled) await rendition.display(target)
+            if (cancelled) return
+            await rendition.display(target)
+            if (cancelled) return
             const l = rendition.currentLocation()
             if (!cancelled && l && within !== undefined) {
               const expected = Math.round(within * l.start.displayed.total) + 1
@@ -268,7 +298,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             }
           }
         } catch {
-          await rendition.display()
+          if (!cancelled) await rendition.display()
         }
         if (!cancelled) setReady(true)
       } catch (e) {
@@ -280,12 +310,11 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     })()
     return () => {
       cancelled = true
-      if (readyTimer) clearTimeout(readyTimer)
-      try {
-        rendRef.current?.destroy()
-        book?.destroy()
-      } catch {
-        /* already torn down */
+      // Let EPUB.js finish loading metadata and assets before destroying a book closed during startup.
+      // Once a rendition exists, clear pending work before destroying it.
+      if (!opening) {
+        rendRef.current?.q.clear()
+        disposeBook()
       }
       rendRef.current = null
       bookRef.current = null
@@ -293,14 +322,21 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.id, reload])
 
-  // Re-apply reading styles live (theme, spacing, font) to every rendered chapter.
+  // Reflow live, then return to the location captured before the first adjustment.
+  const reflowLocation = useRef<string | undefined>(undefined)
   useEffect(() => {
-    rendRef.current?.getContents().forEach((c) => c.addStylesheetCss(css, 'shelf'))
-  }, [css, ready])
-
-  useEffect(() => {
-    rendRef.current?.themes.fontSize(`${Math.round(scale * 100)}%`)
-  }, [scale])
+    const rendition = rendRef.current
+    if (!rendition || !ready) return
+    reflowLocation.current ??= rendition.currentLocation()?.start.cfi
+    rendition.themes.fontSize(`${Math.round(scale * 100)}%`)
+    rendition.getContents().forEach((c) => c.addStylesheetCss(css, 'shelf'))
+    const timer = setTimeout(() => {
+      const target = reflowLocation.current
+      reflowLocation.current = undefined
+      if (target && rendRef.current === rendition) void rendition.display(target).catch(() => undefined)
+    }, 180)
+    return () => clearTimeout(timer)
+  }, [css, ready, scale])
 
   // Only when the user switches layout (the initial flow is set at render time).
   const appliedFlow = useRef(settings.epubFlow)
@@ -396,45 +432,59 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     },
     [go]
   )
-  const pageStep = useCallback((dir: 1 | -1) => {
+  const pageStep = useCallback(async (dir: 1 | -1) => {
     const r = rendRef.current
-    if (!r) return
-    void (dir === 1 ? r.next() : r.prev())
-  }, [])
-
-  const handleKey = useCallback(
-    (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.altKey || e.metaKey || isEditableTarget(e.target)) return
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
-        e.preventDefault()
-        pageStep(1)
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-        e.preventDefault()
-        pageStep(-1)
+    if (!r || scrollTurn.current === r) return
+    try {
+      if (settings.epubFlow === 'paginated') {
+        await (dir === 1 ? r.next() : r.prev())
+        return
       }
-      session.activity()
-    },
-    [pageStep, session]
-  )
-  const keyRef = useRef(handleKey)
-  keyRef.current = handleKey
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (!isFocusedReader(tab.id) || document.querySelector('[role="dialog"],[role="menu"]')) return
-      keyRef.current(e)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [tab.id])
 
-  const setZoom = useCallback(
-    (z: number) => {
-      const v = clamp(Math.round(z * 100) / 100, 0.6, 2.4)
-      setScale(v)
-      useTabs.getState().updateState(tab.id, { zoom: v })
-    },
-    [tab.id]
-  )
+      const viewport = hostRef.current?.querySelector<HTMLElement>('.epub-container')
+      if (!viewport || !viewport.clientHeight) return
+      const end = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+      const remaining = dir === 1 ? end - viewport.scrollTop : viewport.scrollTop
+      if (remaining > 1) {
+        // Keep a few lines in view for context between screens.
+        viewport.scrollTop += dir * Math.max(1, Math.round(viewport.clientHeight * 0.9))
+        return
+      }
+
+      const location = r.currentLocation()
+      if (!location || (dir === 1 ? location.atEnd : location.atStart)) return
+      scrollTurn.current = r
+      await (dir === 1 ? r.next() : r.prev())
+      if (dir === -1 && rendRef.current === r && r.currentLocation()?.start.index !== location.start.index) {
+        viewport.scrollTop = viewport.scrollHeight
+      }
+    } catch {
+      if (rendRef.current === r) toast.error(tx('That location could not be opened.'))
+    } finally {
+      if (scrollTurn.current === r) scrollTurn.current = null
+    }
+  }, [settings.epubFlow])
+
+
+  const updateBook = useCallback((patch: EpubAppearance): void => {
+    const app = useApp.getState()
+    const { epubBooks } = app.settings
+    void app.updateSettings({ epubBooks: { ...epubBooks, [bookKey]: { ...epubBooks[bookKey], ...patch } } })
+  }, [bookKey])
+  const update = (patch: EpubAppearance): void => {
+    if (scope === 'book') updateBook(patch)
+    else void useApp.getState().updateSettings(patch)
+  }
+  const resetBookAppearance = (): void => {
+    const app = useApp.getState()
+    const epubBooks = { ...app.settings.epubBooks }
+    delete epubBooks[bookKey]
+    void app.updateSettings({ epubBooks })
+    useTabs.getState().updateState(tab.id, { zoom: undefined })
+  }
+  const setZoom = useCallback((z: number): void => {
+    updateBook({ epubTextScale: clamp(Math.round(z * 100) / 100, 0.5, 3) })
+  }, [updateBook])
 
   const addBookmark = useCallback(async () => {
     const r = rendRef.current
@@ -467,12 +517,13 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       if (searchMark.current) r.annotations.remove(searchMark.current, 'highlight')
       searchMark.current = list[i].cfi
       void r.display(list[i].cfi).then(() => {
+        if (rendRef.current !== r || searchMark.current !== list[i].cfi) return
         try {
           r.annotations.add('highlight', list[i].cfi, {}, undefined, 'shelf-search', { fill: '#f97316', 'fill-opacity': '0.45' })
         } catch {
           /* ignore */
         }
-      })
+      }).catch(() => undefined)
     },
     []
   )
@@ -490,7 +541,9 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     const t = setTimeout(async () => {
       setSearching(true)
       const out: SearchResult[] = []
-      const startChapter = rendRef.current?.currentLocation()?.start.index ?? 0
+      const startChapter = find.query === tab.intent?.search && tab.intent.page
+        ? tab.intent.page - 1
+        : rendRef.current?.currentLocation()?.start.index ?? 0
       let shown = false
       for (const section of book.spine.spineItems) {
         if (cancelled) return
@@ -534,20 +587,23 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       clearTimeout(t)
       setSearching(false)
     }
-  }, [find.query, find.open, ready, showResult])
+  }, [find.query, find.open, ready, showResult, tab.intent])
 
   /* ---------------------------------------------------------------- commands */
+  const zoomInShortcut = useShortcutLabel('zoomIn')
+  const zoomOutShortcut = useShortcutLabel('zoomOut')
   const cmds = useRef({ setZoom, scale, addBookmark, pageStep })
   cmds.current = { setZoom, scale, addBookmark, pageStep }
   useEffect(
     () =>
       registerReader(tab.id, {
-        zoomIn: () => cmds.current.setZoom(cmds.current.scale + 0.1),
-        zoomOut: () => cmds.current.setZoom(cmds.current.scale - 0.1),
+        zoomIn: () => cmds.current.setZoom(cmds.current.scale + 0.05),
+        zoomOut: () => cmds.current.setZoom(cmds.current.scale - 0.05),
         zoomReset: () => cmds.current.setZoom(1),
         find: () => setFind((f) => ({ ...f, open: true, focus: f.focus + 1 })),
         nextPage: () => cmds.current.pageStep(1),
         prevPage: () => cmds.current.pageStep(-1),
+        usesDefaultPageKey: (key) => !key.endsWith('Space'),
         addBookmark: () => void cmds.current.addBookmark()
       }),
     [tab.id]
@@ -606,61 +662,98 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label={tx('Smaller text')} shortcut="Ctrl+-" onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.05)}>
         <Minus size={15} />
       </ToolButton>
-      <button onClick={() => setZoom(1)} title={tx('Reset text size (Ctrl+0)')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
+      <button onClick={() => setZoom(1)} title={tx('Reset zoom')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
         {Math.round(scale * 100)}%
       </button>
-      <ToolButton label={tx('Larger text')} shortcut="Ctrl++" onClick={() => setZoom(scale + 0.1)}>
+      <ToolButton label={tx('Larger text')} shortcut={zoomInShortcut} onClick={() => setZoom(scale + 0.05)}>
         <Plus size={15} />
       </ToolButton>
     </>
   )
+  const weightLabels: Record<EpubFontWeight, string> = {
+    theme: tx('Theme'),
+    regular: tx('Regular weight'),
+    medium: tx('Medium weight'),
+    semibold: tx('Semibold'),
+    bold: tx('Bold weight')
+  }
   const right = (
-    <Dropdown>
-      <DropdownTrigger asChild>
+    <Popover.Root>
+      <Popover.Trigger asChild>
         <Button variant="ghost" size="icon-sm" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
           <Type size={15} />
         </Button>
-      </DropdownTrigger>
-      <DropdownContent align="end" className="w-72 p-2">
-        <DropdownLabel>{tx('Theme')}</DropdownLabel>
-        <div className="px-1 pb-2">
-          <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
-        </div>
-        <DropdownLabel>{tx('Layout')}</DropdownLabel>
-        <div className="px-1 pb-2">
-          <Segmented
-            size="sm"
-            value={settings.epubFlow}
-            onChange={(v) => void update({ epubFlow: v })}
-            options={[
-              { value: 'paginated', label: tx('Pages') },
-              { value: 'scrolled', label: tx('Scroll') }
-            ]}
-          />
-        </div>
-        <DropdownLabel>{tx('Font')}</DropdownLabel>
-        <div className="px-1 pb-2">
-          <Segmented size="sm" value={settings.readerFont} onChange={(v) => void update({ readerFont: v })} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
-        </div>
-        <label className="block px-1 pb-1">
-          <span className="flex justify-between text-xs text-muted">
-            Line spacing <span className="tabular-nums text-subtle">{settings.readerLineHeight.toFixed(2)}</span>
-          </span>
-          <input
-            type="range"
-            min={1.2}
-            max={2.2}
-            step={0.05}
-            value={settings.readerLineHeight}
-            onChange={(e) => void update({ readerLineHeight: Number(e.target.value) })}
-            className="mt-1 w-full accent-[var(--accent)]"
-          />
-        </label>
-      </DropdownContent>
-    </Dropdown>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          aria-label={tx('Reading appearance')}
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          className="z-50 max-h-[min(560px,var(--radix-popover-content-available-height))] w-80 max-w-[calc(100vw-16px)] overflow-y-auto rounded-lg border border-line-strong bg-elevated p-3 text-fg shadow-pop animate-pop-in"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <Segmented size="sm" value={scope} onChange={setScope} options={[
+              { value: 'book', label: tx('This book') },
+              { value: 'all', label: tx('All books') }
+            ]} />
+            {scope === 'book' && <Button size="sm" variant="ghost" disabled={!bookAppearance && tab.state.zoom === undefined} onClick={resetBookAppearance}>{tx('Reset to default')}</Button>}
+          </div>
+          <RangeRow label={tx('Text size')} value={Math.round((controls.epubTextScale ?? (scope === 'book' ? previousScale : 1)) * 100)} min={50} max={300} step={1} format={(v) => `${v}%`} onChange={(v) => update({ epubTextScale: v / 100 })} />
+          <label className="mb-3 flex items-center justify-between gap-2 px-1 text-xs text-muted">
+            {tx('Font weight')}
+            <select
+              value={controls.epubFontWeight}
+              onChange={(e) => {
+                const weight = EPUB_FONT_WEIGHTS.find((option) => option === e.target.value)
+                if (weight) void update({ epubFontWeight: weight })
+              }}
+              className="rounded-md border border-line bg-surface px-2 py-1 text-fg"
+            >
+              {EPUB_FONT_WEIGHTS.map((weight) => <option key={weight} value={weight}>{weightLabels[weight]}</option>)}
+            </select>
+          </label>
+          <p className="px-1 pb-1 text-xs text-muted">{tx('Font')}</p>
+          <div className="px-1 pb-2">
+            <Segmented size="sm" value={controls.readerFont} onChange={(v) => void update({ readerFont: v })} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
+          </div>
+          <RangeRow label={tx('Line spacing')} value={controls.readerLineHeight} min={1.1} max={2.4} step={0.05} format={(v) => v.toFixed(2)} onChange={(readerLineHeight) => void update({ readerLineHeight })} />
+          <RangeRow label={tx('Paragraph spacing')} value={controls.readerParagraphSpacing} min={0} max={2.5} step={0.05} format={(v) => `${v.toFixed(2)}em`} onChange={(readerParagraphSpacing) => void update({ readerParagraphSpacing })} />
+          <RangeRow label={tx('Reading width')} value={controls.readerWidth} min={480} max={1400} step={1} format={(v) => `${v}px`} onChange={(readerWidth) => void update({ readerWidth })} />
+          <p className="px-1 pb-1 text-xs text-muted">{tx('Alignment')}</p>
+          <div className="px-1 pb-2">
+            <Segmented
+              size="sm"
+              value={controls.readerAlign}
+              onChange={(readerAlign) => void update({ readerAlign })}
+              options={[
+                { value: 'left', label: tx('Start of line') },
+                { value: 'justify', label: tx('Justified') }
+              ]}
+            />
+          </div>
+          <p className="px-1 pb-1 text-xs text-muted">{tx('Theme')}</p>
+          <div className="px-1 pb-2">
+            <Segmented size="sm" value={controls.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
+          </div>
+          <p className="px-1 pb-1 text-xs text-muted">{tx('Layout')}</p>
+          <div className="px-1">
+            <Segmented
+              size="sm"
+              value={controls.epubFlow}
+              onChange={(v) => void update({ epubFlow: v })}
+              options={[
+                { value: 'paginated', label: tx('Pages') },
+                { value: 'scrolled', label: tx('Scroll') }
+              ]}
+            />
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 
   const curResult = results[cur]
@@ -705,15 +798,23 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             {settings.epubFlow === 'paginated' && (
               <button
                 aria-label={tx('Previous page')}
-                onClick={() => pageStep(-1)}
-                className="group flex w-12 shrink-0 items-center justify-center text-transparent hover:text-muted"
+                onClick={() => void pageStep(-1)}
+                disabled={!ready || !loc || loc.atStart}
+                className="flex w-8 shrink-0 items-center justify-center outline-offset-[-3px] transition-opacity enabled:hover:bg-black/5 enabled:hover:opacity-100 enabled:focus-visible:opacity-100 disabled:opacity-25"
+                style={{ color: look.palette.fg }}
               >
                 <ChevronLeft size={22} />
               </button>
             )}
             <div ref={hostRef} className={cn('min-w-0 flex-1', settings.epubFlow === 'paginated' ? 'my-6' : '')} />
             {settings.epubFlow === 'paginated' && (
-              <button aria-label={tx('Next page')} onClick={() => pageStep(1)} className="flex w-12 shrink-0 items-center justify-center text-transparent hover:text-muted">
+              <button
+                aria-label={tx('Next page')}
+                onClick={() => void pageStep(1)}
+                disabled={!ready || !loc || loc.atEnd}
+                className="flex w-8 shrink-0 items-center justify-center outline-offset-[-3px] transition-opacity enabled:hover:bg-black/5 enabled:hover:opacity-100 enabled:focus-visible:opacity-100 disabled:opacity-25"
+                style={{ color: look.palette.fg }}
+              >
                 <ChevronRight size={22} />
               </button>
             )}

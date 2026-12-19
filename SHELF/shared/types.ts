@@ -1,4 +1,5 @@
 // Types shared between the Electron main process and the React renderer.
+import type { ShortcutOverrides } from './shortcuts'
 
 export type DocType =
   | 'pdf'
@@ -473,7 +474,7 @@ export interface SearchHit {
   nameMatch: boolean
   /** Snippet with matched ranges delimited by \u0002 ... \u0003. */
   snippet: string | null
-  /** 1-based PDF page or EPUB chapter of the best content match. */
+  /** 1-based page, chapter, sheet or slide of the best content match, when available. */
   page: number | null
   matchCount: number
   /** True when the best match comes from OCR-recognized text. */
@@ -510,12 +511,25 @@ export type ViewMode = 'grid' | 'list'
 export type PdfMode = 'continuous' | 'single'
 export type TextTheme = 'default' | 'sepia' | 'paper'
 export type ReaderFont = 'theme' | 'book' | 'sans' | 'serif' | 'mono'
+export const EPUB_FONT_WEIGHTS = ['theme', 'regular', 'medium', 'semibold', 'bold'] as const
+export type EpubFontWeight = (typeof EPUB_FONT_WEIGHTS)[number]
 export type ReaderTheme = 'follow' | 'light' | 'sepia' | 'dark'
 export type PdfPageTone = 'original' | 'warm' | 'dark'
 export type PdfCanvas = 'theme' | 'light' | 'gray' | 'dark'
 export type EpubTheme = 'auto' | 'light' | 'dark' | 'sepia'
 export type EpubFlow = 'paginated' | 'scrolled'
 export type ZoomPreset = 'fit-width' | 'fit-page' | 'actual'
+
+export interface SavedLibraryView {
+  id: string
+  name: string
+  query: DocumentQuery
+}
+
+export type EpubAppearance = Partial<Pick<Settings,
+  'readerFont' | 'readerTheme' | 'readerWidth' | 'readerLineHeight' | 'readerParagraphSpacing' |
+  'readerAlign' | 'epubFontWeight' | 'epubFlow' | 'epubTextScale'
+>>
 
 export interface Settings {
   /** Interface language; 'auto' follows the system language. */
@@ -544,10 +558,15 @@ export interface Settings {
   pdfMode: PdfMode
   epubTheme: EpubTheme
   epubFlow: EpubFlow
+  epubFontWeight: EpubFontWeight
+  epubTextScale?: number
+  epubBooks: Record<string, EpubAppearance>
+  savedViews: SavedLibraryView[]
   ocrLanguage: string
   sidebarCollapsed: boolean
   sidebarWidth: number
   recentSearches: string[]
+  shortcuts: ShortcutOverrides
   /** Ask GitHub for a newer Shelf now and then (off unless the user turns it on: the only network access). */
   checkUpdates: boolean
   /** Optional types that folder scans also pick up (see OPTIONAL_SCAN_TYPES). */
@@ -578,10 +597,14 @@ export const DEFAULT_SETTINGS: Settings = {
   pdfMode: 'continuous',
   epubTheme: 'auto',
   epubFlow: 'paginated',
+  epubFontWeight: 'theme',
+  epubBooks: {},
+  savedViews: [],
   ocrLanguage: 'eng',
   sidebarCollapsed: false,
   sidebarWidth: 248,
   recentSearches: [],
+  shortcuts: {},
   checkUpdates: false,
   scanOptionalTypes: []
 }
@@ -611,6 +634,7 @@ export interface TabState {
   page?: number
   scroll?: number
   zoom?: number | ZoomPreset
+  rotation?: number
   mode?: PdfMode
   /** EPUB CFI. */
   location?: string
@@ -622,12 +646,16 @@ export interface PersistedTab {
   state: TabState
 }
 
-export type SplitSide = 'left' | 'right'
+export const SPLIT_SIDES = ['left', 'right', 'bottomLeft', 'bottomRight'] as const
+export type SplitSide = (typeof SPLIT_SIDES)[number]
 
-/** Two tabs shown side by side; a null side shows a document picker. */
+/** An absent bottom pane is hidden; a null pane shows a document picker. */
 export interface SplitState {
   left: string | null
   right: string | null
+  bottomLeft?: string | null
+  bottomRight?: string | null
+  rowRatio?: number
   /** Width of the left pane as a fraction of the reading area (0.2–0.8). */
   ratio: number
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Columns2, FileSearch, X } from 'lucide-react'
 import { api } from '@/lib/api'
 import { cn, displayName, timeAgo } from '@/lib/utils'
@@ -9,18 +9,39 @@ import { Button } from '@/components/ui/button'
 import { DocIcon } from '@/components/shared/DocIcon'
 import { ReaderHost } from './ReaderHost'
 import { PaneContext, TAB_MIME } from './pane'
-import type { DocumentRecord } from '@shared/types'
+import { SPLIT_SIDES, type DocumentRecord, type SplitState } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
 
-/** Two documents side by side with a draggable divider; the focused pane receives keyboard shortcuts. */
+const defaultSplit: SplitState = { left: null, right: null, ratio: 0.5 }
+const paneArea: Record<SplitSide, string> = {
+  left: '1 / 1',
+  right: '1 / 3',
+  bottomLeft: '3 / 1',
+  bottomRight: '3 / 3'
+}
+
+function gridStyle(split: SplitState): CSSProperties {
+  const row = split.rowRatio ?? 0.5
+  return {
+    gridTemplateColumns: `minmax(0, ${split.ratio}fr) 5px minmax(0, ${1 - split.ratio}fr)`,
+    gridTemplateRows: split.bottomLeft === undefined
+      ? 'minmax(0, 1fr)'
+      : `minmax(0, ${row}fr) 5px minmax(0, ${1 - row}fr)`
+  }
+}
+
+function paneStyle(split: SplitState, side: SplitSide): CSSProperties {
+  return { gridArea: side === 'bottomLeft' && split.bottomRight === undefined ? '3 / 1 / 4 / 4' : paneArea[side] }
+}
+
+/** Each grid cell contains its own reader and scrollbars. */
 export function SplitView() {
   const split = useTabs((s) => s.split)!
   const activeId = useTabs((s) => s.activeId)
-  const root = useRef<HTMLDivElement>(null)
-  const [dragging, setDragging] = useState(false)
+  const [dragging, setDragging] = useState<'column' | 'row' | null>(null)
 
-  // Clicks inside an EPUB (an iframe) never reach this document: detect focus moving into a pane's iframe.
+  // Clicks inside an EPUB (an iframe) never reach this document.
   useEffect(() => {
     const onBlur = (): void => {
       setTimeout(() => {
@@ -34,65 +55,78 @@ export function SplitView() {
     return () => window.removeEventListener('blur', onBlur)
   }, [])
 
-  const startResize = (e: React.PointerEvent): void => {
-    e.preventDefault()
-    const el = root.current
-    if (!el) return
-    const rect = el.getBoundingClientRect()
-    setDragging(true)
-    const move = (ev: PointerEvent): void => useTabs.getState().setSplitRatio((ev.clientX - rect.left) / rect.width)
-    const up = (): void => {
-      setDragging(false)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-
-  const pane = (side: SplitSide) => {
-    const tabId = split[side]
-    const focused = tabId !== null && tabId === activeId
+  const divider = (axis: 'column' | 'row') => {
+    const column = axis === 'column'
+    const ratio = column ? split.ratio : split.rowRatio ?? 0.5
+    const resize = (value: number): void => useTabs.getState().setSplitRatio(value, axis)
     return (
       <div
-        data-split-pane={side}
-        data-tab-id={tabId ?? ''}
-        data-focused={focused}
-        className="relative flex min-w-0 flex-col"
-        style={{ flexBasis: `${(side === 'left' ? split.ratio : 1 - split.ratio) * 100}%` }}
-        onPointerDownCapture={() => {
-          if (tabId && tabId !== useTabs.getState().activeId) useTabs.getState().activate(tabId)
+        role="separator"
+        aria-orientation={column ? 'vertical' : 'horizontal'}
+        aria-label={column ? tx('Resize split view') : tx('Resize split view rows')}
+        aria-valuemin={20}
+        aria-valuemax={80}
+        aria-valuenow={Math.round(ratio * 100)}
+        tabIndex={0}
+        style={{ gridArea: column ? (split.bottomRight === undefined ? '1 / 2' : '1 / 2 / 4 / 3') : '2 / 1 / 3 / 4' }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDragging(axis)
         }}
-      >
-        {/* Focus marker: a thin accent line above the pane that receives keyboard shortcuts. */}
-        <div className={cn('pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 transition-colors', focused ? 'bg-accent' : 'bg-transparent')} aria-hidden />
-        <PaneContext.Provider value={side}>
-          <div className="relative min-h-0 flex-1">{tabId ? <ReaderHost tabId={tabId} /> : <SplitPicker side={side} />}</div>
-        </PaneContext.Provider>
-      </div>
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+          const bounds = e.currentTarget.parentElement!.getBoundingClientRect()
+          const position = column ? e.clientX - bounds.left : e.clientY - bounds.top
+          const size = column ? bounds.width : bounds.height
+          if (size > 5) resize((position - 2.5) / (size - 5))
+        }}
+        onLostPointerCapture={() => setDragging(null)}
+        onDoubleClick={() => resize(0.5)}
+        onKeyDown={(e) => {
+          if (e.key === (column ? 'ArrowLeft' : 'ArrowUp')) resize(ratio - 0.05)
+          else if (e.key === (column ? 'ArrowRight' : 'ArrowDown')) resize(ratio + 0.05)
+          else return
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+        title={tx('Drag to resize · double-click to make both sides equal')}
+        className={cn('relative z-30 touch-none bg-line outline-none hover:bg-accent/60 focus-visible:bg-accent', column ? 'cursor-col-resize' : 'cursor-row-resize')}
+      />
     )
   }
 
   return (
-    <div ref={root} data-shelf="split-view" className={cn('flex h-full', dragging && 'cursor-col-resize select-none [&_iframe]:pointer-events-none')}>
-      {pane('left')}
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={tx('Resize split view')}
-        tabIndex={0}
-        onPointerDown={startResize}
-        onDoubleClick={() => useTabs.getState().setSplitRatio(0.5)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowLeft') useTabs.getState().setSplitRatio(split.ratio - 0.05)
-          if (e.key === 'ArrowRight') useTabs.getState().setSplitRatio(split.ratio + 0.05)
-        }}
-        title={tx('Drag to resize · double-click to make both sides equal')}
-        className="group relative z-30 w-[5px] shrink-0 cursor-col-resize bg-line outline-none hover:bg-accent/60 focus-visible:bg-accent"
-      >
-        <div className="absolute inset-y-0 -left-1 -right-1" />
-      </div>
-      {pane('right')}
+    <div
+      data-shelf="split-view"
+      style={gridStyle(split)}
+      className={cn('grid h-full w-full overflow-hidden', dragging && 'select-none [&_iframe]:pointer-events-none', dragging === 'column' && 'cursor-col-resize', dragging === 'row' && 'cursor-row-resize')}
+    >
+      {SPLIT_SIDES.map((side) => {
+        const tabId = split[side]
+        if (tabId === undefined) return null
+        const focused = tabId !== null && tabId === activeId
+        return (
+          <div
+            key={side}
+            data-split-pane={side}
+            data-tab-id={tabId ?? ''}
+            data-focused={focused}
+            style={paneStyle(split, side)}
+            className="relative isolate min-h-0 min-w-0 overflow-hidden"
+            onPointerDownCapture={() => {
+              if (tabId && tabId !== useTabs.getState().activeId) useTabs.getState().activate(tabId)
+            }}
+          >
+            <div className={cn('pointer-events-none absolute inset-x-0 top-0 z-20 h-0.5 transition-colors', focused ? 'bg-accent' : 'bg-transparent')} aria-hidden />
+            <PaneContext.Provider value={side}>
+              {tabId ? <ReaderHost tabId={tabId} /> : <SplitPicker side={side} />}
+            </PaneContext.Provider>
+          </div>
+        )
+      })}
+      {divider('column')}
+      {split.bottomLeft !== undefined && divider('row')}
     </div>
   )
 }
@@ -104,7 +138,7 @@ function SplitPicker({ side }: { side: SplitSide }) {
   const cache = useLibrary((s) => s.cache)
   const [q, setQ] = useState('')
   const [results, setResults] = useState<DocumentRecord[]>([])
-  const otherId = split?.[side === 'left' ? 'right' : 'left'] ?? null
+  const availableTabs = useMemo(() => tabs.filter((tab) => !SPLIT_SIDES.some((pane) => split?.[pane] === tab.id)), [tabs, split])
 
   useEffect(() => {
     let alive = true
@@ -122,15 +156,18 @@ function SplitPicker({ side }: { side: SplitSide }) {
     }
   }, [q])
 
-  const openTabs = useMemo(() => tabs.filter((t) => t.id !== otherId).map((t) => cache.get(t.docId)).filter((d): d is DocumentRecord => Boolean(d)), [tabs, otherId, cache])
-  const otherDocId = tabs.find((t) => t.id === otherId)?.docId
+  const openTabs = useMemo(() => availableTabs.map((t) => cache.get(t.docId)).filter((d): d is DocumentRecord => Boolean(d)), [availableTabs, cache])
+  const choices = results.filter((d) => {
+    const tab = tabs.find((t) => t.docId === d.id)
+    return tab ? q && availableTabs.includes(tab) : true
+  })
   const choose = (docId: number): void => useTabs.getState().fillSplit(docId, side)
 
   return (
     <div className="flex h-full flex-col bg-bg" data-shelf="split-picker">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Columns2 size={16} className="text-accent" />
-        <p className="flex-1 text-[13px] font-medium text-fg">Choose a document for the {side} side</p>
+        <p className="flex-1 text-[13px] font-medium text-fg">{tx('Choose a document')}</p>
         <Button size="icon-sm" variant="ghost" aria-label={tx('Close this side')} title={tx('Close this side')} onClick={() => useTabs.getState().closePane(side)}>
           <X size={15} />
         </Button>
@@ -158,12 +195,10 @@ function SplitPicker({ side }: { side: SplitSide }) {
           </>
         )}
         <p className="px-2 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-subtle">{q ? tx('Matching documents') : tx('Recently opened')}</p>
-        {results.filter((d) => d.id !== otherDocId && (q || !openTabs.some((o) => o.id === d.id))).length === 0 ? (
+        {choices.length === 0 ? (
           <p className="px-2 py-3 text-xs text-subtle">{q ? tx('No documents match.') : tx('Nothing else opened recently — search above.')}</p>
         ) : (
-          results
-            .filter((d) => d.id !== otherDocId && (q || !openTabs.some((o) => o.id === d.id)))
-            .map((d) => <PickerRow key={`r${d.id}`} doc={d} onChoose={choose} />)
+          choices.map((d) => <PickerRow key={`r${d.id}`} doc={d} onChoose={choose} />)
         )}
         <p className="px-2 pt-4 text-2xs text-subtle">{tx('Tip: drag any tab onto this side, or right-click a document → “Open in split view”.')}</p>
       </div>
@@ -189,12 +224,15 @@ function PickerRow({ doc, onChoose }: { doc: DocumentRecord; onChoose: (id: numb
 export function TabDropZones() {
   const dragTab = useUi((s) => s.dragTab)
   const activeId = useTabs((s) => s.activeId)
+  const split = useTabs((s) => SPLIT_SIDES.some((side) => s.split?.[side] === s.activeId && s.activeId !== null) ? s.split : null) ?? defaultSplit
   const [hover, setHover] = useState<SplitSide | null>(null)
   useEffect(() => setHover(null), [dragTab])
   if (!dragTab || !activeId) return null
   const zone = (side: SplitSide) => (
     <div
+      key={side}
       data-drop-zone={side}
+      style={paneStyle(split, side)}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(TAB_MIME)) return
         e.preventDefault()
@@ -217,14 +255,13 @@ export function TabDropZones() {
           hover === side ? 'border-accent bg-accent/15 text-fg' : 'border-line-strong bg-bg/40 text-muted'
         )}
       >
-        Drop to read on the {side}
+        {tx('Drop tab here')}
       </div>
     </div>
   )
   return (
-    <div className="absolute inset-0 z-40 flex bg-black/10 backdrop-blur-[1px]" data-shelf="split-drop">
-      {zone('left')}
-      {zone('right')}
+    <div className="absolute inset-0 z-40 grid bg-black/10 backdrop-blur-[1px]" data-shelf="split-drop" style={gridStyle(split)}>
+      {SPLIT_SIDES.filter((side) => split[side] !== undefined).map(zone)}
     </div>
   )
 }

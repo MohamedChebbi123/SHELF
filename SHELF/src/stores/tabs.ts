@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { api } from '@/lib/api'
 import { useLibrary } from './library'
-import type { SessionState, SplitSide, SplitState, TabState } from '@shared/types'
+import { SPLIT_SIDES, type SessionState, type SplitSide, type SplitState, type TabState } from '@shared/types'
 
 export type { SplitSide, SplitState }
 
@@ -32,8 +32,7 @@ interface TabsState {
   view: MainView
   closed: Tab[]
   /**
-   * Two documents shown side by side. The pair stays together: activating either tab shows both,
-   * activating any other tab shows it alone. A null side shows a document picker.
+   * Activating a tab in the split shows all its panes. Other tabs open on their own.
    */
   split: SplitState | null
   /** The last document tab that was shown (used when splitting from the library). */
@@ -57,30 +56,46 @@ interface TabsState {
   /** Splits the current document view; the other side starts with a document picker. */
   openSplit(): void
   /** Shows a tab on one side of the split (creating the split if needed). */
-  placeInSplit(tabId: string, side: SplitSide): void
+  placeInSplit(tabId: string, side?: SplitSide): void
   /** Opens a document in the empty side of the split (from the picker). */
   fillSplit(docId: number, side: SplitSide): void
   /** Stops showing one side; its tab stays open and the other document fills the view. */
   closePane(side: SplitSide): void
   closeSplit(): void
   swapSplit(): void
-  setSplitRatio(ratio: number): void
+  setSplitRatio(ratio: number, axis?: 'column' | 'row'): void
 }
 
 const newId = (): string => Math.random().toString(36).slice(2, 10)
 let nonce = 0
-const other = (side: SplitSide): SplitSide => (side === 'left' ? 'right' : 'left')
 const clampRatio = (r: number): number => Math.min(0.8, Math.max(0.2, r))
 
 /** Drops split sides that refer to closed tabs; no split remains without at least one document. */
 function sanitizeSplit(split: SplitState | null, tabs: Tab[]): SplitState | null {
   if (!split) return null
-  const alive = (id: string | null): string | null => (id && tabs.some((t) => t.id === id) ? id : null)
-  const left = alive(split.left)
-  const right = alive(split.right)
-  if (!left && !right) return null
-  if (left === right) return null
-  return { left, right, ratio: clampRatio(split.ratio) }
+  const seen = new Set<string>()
+  const next = { ...split, ratio: clampRatio(split.ratio) }
+  const invalid: SplitSide[] = []
+  for (const side of SPLIT_SIDES) {
+    const id = next[side]
+    if (!id) continue
+    if (seen.has(id) || !tabs.some((t) => t.id === id)) invalid.push(side)
+    else seen.add(id)
+  }
+  return seen.size ? (invalid.length ? removePanes(next, invalid) : next) : null
+}
+
+function removePanes(split: SplitState, removed: SplitSide[]): SplitState | null {
+  const panes = SPLIT_SIDES.filter((side) => !removed.includes(side) && split[side] !== undefined).map((side) => split[side] ?? null)
+  if (panes.length < 2 || !panes.some(Boolean)) return null
+  const next: SplitState = { left: panes[0], right: panes[1], ratio: split.ratio, rowRatio: split.rowRatio }
+  if (panes.length >= 3) next.bottomLeft = panes[2]
+  if (panes.length === 4) next.bottomRight = panes[3]
+  return next
+}
+
+export function splitSideFor(split: SplitState | null, id: string | null): SplitSide | undefined {
+  return split && id ? SPLIT_SIDES.find((side) => split[side] === id) : undefined
 }
 
 /** Keeps the two tabs of a split next to each other in the tab strip (left one first). */
@@ -96,7 +111,7 @@ function groupPair(tabs: Tab[], split: SplitState | null): Tab[] {
 
 /** True when the given tab is currently shown in a split pane. */
 export function inSplit(split: SplitState | null, id: string | null): boolean {
-  return Boolean(split && id && (split.left === id || split.right === id))
+  return splitSideFor(split, id) !== undefined
 }
 
 export const useTabs = create<TabsState>((set, get) => ({
@@ -118,16 +133,17 @@ export const useTabs = create<TabsState>((set, get) => ({
     const existing = !opts.newTab ? tabs.find((t) => t.docId === docId) : undefined
     if (existing) {
       set({ tabs: intent ? tabs.map((t) => (t.id === existing.id ? { ...t, intent } : t)) : tabs })
-      if (opts.split) get().placeInSplit(existing.id, 'right')
+      if (opts.split) get().placeInSplit(existing.id)
       else if (!opts.background) get().activate(existing.id)
       return
     }
     const tab: Tab = { id: newId(), docId, state: {}, intent }
     if (opts.current && activeId && !opts.split) {
       const split = get().split
+      const side = splitSideFor(split, activeId)
       set({
         tabs: tabs.map((t) => (t.id === activeId ? tab : t)),
-        split: split ? { ...split, left: split.left === activeId ? tab.id : split.left, right: split.right === activeId ? tab.id : split.right } : null,
+        split: split && side ? { ...split, [side]: tab.id } : split,
         activeId: tab.id,
         lastId: tab.id
       })
@@ -137,7 +153,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     const next = [...tabs]
     next.splice(idx === -1 ? next.length : idx + 1, 0, tab)
     set({ tabs: next })
-    if (opts.split) get().placeInSplit(tab.id, 'right')
+    if (opts.split) get().placeInSplit(tab.id)
     else if (!opts.background) get().activate(tab.id)
   },
 
@@ -155,13 +171,11 @@ export const useTabs = create<TabsState>((set, get) => ({
     const next = tabs.filter((t) => t.id !== id)
     let nextActive = activeId
     let nextSplit = split
-    if (inSplit(split, id)) {
-      // Closing one document of a pair: the other one takes the whole view.
-      const remaining = split!.left === id ? split!.right : split!.left
-      nextSplit = null
-      if (activeId === id) nextActive = remaining ?? next[Math.min(idx, next.length - 1)]?.id ?? null
-    } else if (activeId === id) {
-      nextActive = next[Math.min(idx, next.length - 1)]?.id ?? null
+    const side = splitSideFor(split, id)
+    if (split && side) nextSplit = removePanes(split, [side])
+    if (activeId === id) {
+      const remaining = split && side ? SPLIT_SIDES.find((pane) => pane !== side && split[pane]) : undefined
+      nextActive = (remaining && split?.[remaining]) ?? next[Math.min(idx, next.length - 1)]?.id ?? null
     }
     set({
       tabs: next,
@@ -182,13 +196,11 @@ export const useTabs = create<TabsState>((set, get) => ({
     const kept = tabs.slice(0, idx + 1)
     const nextActive = kept.some((t) => t.id === activeId) ? activeId : id
     const nextSplit = sanitizeSplit(split, kept)
-    // A pair that lost one of its documents is no longer a split.
-    const lost = Boolean(split && ((split.left && !nextSplit?.left) || (split.right && !nextSplit?.right)))
     set({
       tabs: kept,
       activeId: nextActive,
       lastId: nextActive,
-      split: lost ? null : nextSplit,
+      split: nextSplit,
       closed: [...closed, ...tabs.slice(idx + 1)].slice(-20)
     })
   },
@@ -242,22 +254,31 @@ export const useTabs = create<TabsState>((set, get) => ({
   openSplit() {
     const { activeId, split } = get()
     if (!activeId) return
-    if (inSplit(split, activeId)) return
-    set({ split: { left: activeId, right: null, ratio: split?.ratio ?? 0.5 } })
+    if (split && inSplit(split, activeId)) {
+      if (SPLIT_SIDES.some((side) => split[side] === null)) return
+      const side = SPLIT_SIDES.find((side) => split[side] === undefined)
+      if (side) set({ split: { ...split, [side]: null } })
+      return
+    }
+    set({ split: { left: activeId, right: null, ratio: 0.5 } })
   },
-  placeInSplit(tabId, side) {
+  placeInSplit(tabId, target) {
     const { split, activeId, lastId, tabs } = get()
+    if (!tabs.some((tab) => tab.id === tabId)) return
+    const source = splitSideFor(split, tabId)
+    if (source && !target) return get().activate(tabId)
+    const existing = inSplit(split, activeId ?? lastId) ? split : null
+    const side = target ?? SPLIT_SIDES.find((pane) => existing?.[pane] === null)
+      ?? SPLIT_SIDES.find((pane) => existing && existing[pane] === undefined)
+      ?? 'right'
     let next: SplitState
-    if (!split) {
+    if (!existing) {
       // Pair the tab with the document being read (or the last one read, from the library).
       const partnerId = activeId && activeId !== tabId ? activeId : lastId && lastId !== tabId && tabs.some((t) => t.id === lastId) ? lastId : null
       next = side === 'right' ? { left: partnerId, right: tabId, ratio: 0.5 } : { left: tabId, right: partnerId, ratio: 0.5 }
-    } else if (split[side] === tabId) {
-      next = split
-    } else if (split[other(side)] === tabId) {
-      next = { ...split, [side]: tabId, [other(side)]: split[side] }
     } else {
-      next = { ...split, [side]: tabId }
+      next = { ...existing, [side]: tabId }
+      if (source && source !== side) next[source] = existing[side] ?? null
     }
     set({ split: next, tabs: groupPair(tabs, next), activeId: tabId, lastId: tabId, view: get().view })
   },
@@ -268,7 +289,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     let tab = tabs.find((t) => t.docId === docId)
     if (!tab) {
       tab = { id: newId(), docId, state: {} }
-      const anchor = split?.[other(side)] ?? get().activeId
+      const anchor = get().activeId ?? split?.left
       const idx = tabs.findIndex((t) => t.id === anchor)
       const next = [...tabs]
       next.splice(idx === -1 ? next.length : idx + 1, 0, tab)
@@ -279,8 +300,9 @@ export const useTabs = create<TabsState>((set, get) => ({
   closePane(side) {
     const { split, activeId } = get()
     if (!split) return
-    const remaining = split[other(side)]
-    set({ split: null, activeId: remaining ?? activeId, lastId: remaining ?? activeId })
+    const remaining = SPLIT_SIDES.find((pane) => pane !== side && split[pane])
+    const nextActive = activeId === split[side] ? (remaining && split[remaining]) ?? null : activeId
+    set({ split: removePanes(split, [side]), activeId: nextActive, lastId: nextActive })
   },
   closeSplit() {
     set({ split: null })
@@ -289,11 +311,15 @@ export const useTabs = create<TabsState>((set, get) => ({
     const { split } = get()
     if (!split) return
     const next = { ...split, left: split.right, right: split.left, ratio: 1 - split.ratio }
+    if (split.bottomRight !== undefined) {
+      next.bottomLeft = split.bottomRight
+      next.bottomRight = split.bottomLeft
+    }
     set({ split: next, tabs: groupPair(get().tabs, next) })
   },
-  setSplitRatio(ratio) {
+  setSplitRatio(ratio, axis = 'column') {
     const { split } = get()
-    if (split) set({ split: { ...split, ratio: clampRatio(ratio) } })
+    if (split) set({ split: { ...split, [axis === 'column' ? 'ratio' : 'rowRatio']: clampRatio(ratio) } })
   }
 }))
 
