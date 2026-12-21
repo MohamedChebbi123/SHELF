@@ -14,6 +14,7 @@ import {
   Plus,
   Search,
   Settings,
+  ScanText,
   Star,
   Tag as TagIcon,
   TriangleAlert
@@ -362,6 +363,9 @@ export function Sidebar() {
 
       <div className="shrink-0 border-t border-line px-2 py-2">
         {!collapsed && <LibraryStatus total={total} />}
+        <SidebarItem collapsed={collapsed} icon={<Layers />} label={tx('Study sessions')} onClick={() => useUi.getState().showLibraryTool('study')} />
+        <SidebarItem collapsed={collapsed} icon={<Search />} label={tx('Duplicate finder')} onClick={() => useUi.getState().showLibraryTool('duplicates')} />
+        <SidebarItem collapsed={collapsed} icon={<ScanText />} label={tx('OCR queue')} onClick={() => useUi.getState().showOcrPanel('queue')} />
         <SidebarItem
           collapsed={collapsed}
           icon={<Settings />}

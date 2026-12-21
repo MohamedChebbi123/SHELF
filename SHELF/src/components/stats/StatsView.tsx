@@ -41,7 +41,7 @@ function DailyChart({ daily }: { daily: ReadingStats['daily'] }) {
   const H = 140
   const total = daily.reduce((n, d) => n + d.minutes, 0)
   return (
-    <figure data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
+    <figure data-tour="stats-chart" data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
       <figcaption className="mb-3 flex items-baseline justify-between">
         <span className="text-[13px] font-medium text-fg">{tx('Reading time per day')}</span>
         <span className="text-xs text-subtle">{tx('Last 30 days · {total}', { total: formatDuration(total * 60_000) })}</span>
@@ -139,6 +139,7 @@ export function StatsView() {
             <Button
               variant="ghost"
               size="sm"
+              data-tour="stats-reset"
               onClick={() =>
                 useUi.getState().askConfirm({
                   title: tx('Reset reading statistics?'),
@@ -165,7 +166,7 @@ export function StatsView() {
           </div>
         ) : (
           <>
-            <div className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-3">
+            <div data-tour="stats-totals" className="mt-5 grid grid-cols-2 gap-2.5 md:grid-cols-3">
               <Tile icon={<Clock />} label={tx('Total reading time')} value={formatDuration(stats.totalActiveMs)} hint={plural(stats.sessions, 'session')} />
               <Tile icon={<FileText />} label={tx('Pages read')} value={stats.pagesRead.toLocaleString(getLocale())} hint={tx('PDF pages read for at least 10 seconds')} />
               <Tile icon={<BookCheck />} label={tx('Finished')} value={stats.completed.toLocaleString(getLocale())} hint={tx('Read to the end')} />
@@ -183,7 +184,7 @@ export function StatsView() {
             </div>
 
             <div className="mt-2.5 grid gap-2.5 md:grid-cols-2">
-              <section data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
+              <section data-tour="stats-most" data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
                 <h2 className="mb-2 text-[13px] font-medium text-fg">{tx('Most read')}</h2>
                 {stats.topDocuments.map((d) => (
                   <button
@@ -198,7 +199,7 @@ export function StatsView() {
                   </button>
                 ))}
               </section>
-              <section data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
+              <section data-tour="stats-recent" data-shelf="panel" className="rounded-xl border border-line bg-surface p-4">
                 <h2 className="mb-2 text-[13px] font-medium text-fg">{tx('Recent sessions')}</h2>
                 {stats.recent.map((r, i) => (
                   <div key={i} className="flex items-center gap-2.5 px-1.5 py-1.5">

@@ -3,7 +3,7 @@ import { parentPort } from 'node:worker_threads'
 import { readFile, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { existsSync, writeFileSync } from 'node:fs'
-import { decodeText } from '../services/text'
+import { decodeText, normalizeIndexedText as normalizeSpace } from '../services/text'
 import { fingerprintFile } from '../services/fingerprint'
 import { EpubError, indexEpub, renderCover } from './epub'
 import { convertFile, FormatError, isConverted, type ConvertedType } from '../formats'
@@ -29,9 +29,6 @@ async function loadPdfJs(): Promise<PdfJs> {
   pdfjs ??= (await import('pdfjs-dist/legacy/build/pdf.mjs')) as unknown as PdfJs
   return pdfjs
 }
-
-const normalizeSpace = (s: string): string =>
-  s.replace(/[ \t\f\v ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
 
 async function indexPdf(job: IndexJob, data: Uint8Array): Promise<IndexResult> {
   const lib = await loadPdfJs()
@@ -193,6 +190,9 @@ function describe(e: unknown): string {
 
 async function run(job: IndexJob): Promise<IndexResult> {
   try {
+    if (job.type === 'video') {
+      return { id: job.id, ok: true, pages: [], pageCount: null, title: null, thumb: false, truncated: false }
+    }
     if (job.type === 'docx') return await indexDocx(job)
     if (job.type === 'epub') return await indexEpub(job)
     if (isConverted(job.type)) return await indexConverted(job, job.type)

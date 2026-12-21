@@ -166,12 +166,12 @@ export function LibraryView() {
           </div>
           <div className="flex shrink-0 items-center gap-2 pt-0.5">
             <Tip label={tx('Open documents')} shortcut={openShortcut}>
-              <Button variant="ghost" size="md" onClick={() => void openFiles()}>
+              <Button data-tour="open" variant="ghost" size="md" onClick={() => void openFiles()}>
                 <FilePlus2 size={15} /> {tx('Open')}
               </Button>
             </Tip>
             <Tip label={tx('Add a folder to your library')} shortcut={folderShortcut}>
-              <Button variant="primary" onClick={() => void addFolder()}>
+              <Button data-tour="add-folder" variant="primary" onClick={() => void addFolder()}>
                 <FolderPlus size={15} /> {tx('Add Folder')}
               </Button>
             </Tip>
@@ -184,6 +184,7 @@ export function LibraryView() {
             <div className="relative w-72 max-w-[40%] @max-[760px]/toolbar:w-auto @max-[760px]/toolbar:max-w-none @max-[760px]/toolbar:min-w-[150px] @max-[760px]/toolbar:flex-1">
               <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
               <input
+                data-tour="name-filter"
                 ref={inputRef}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -202,20 +203,20 @@ export function LibraryView() {
               )}
             </div>
             <Tip label={tx('Search inside documents')} shortcut={searchShortcut}>
-              <Button variant="ghost" aria-label={tx('Search contents')} onClick={() => useUi.getState().openSearch(draft)}>
+              <Button data-tour="content-search" variant="ghost" aria-label={tx('Search contents')} onClick={() => useUi.getState().openSearch(draft)}>
                 <FileSearch size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Search contents')}</span>
               </Button>
             </Tip>
             <div className="flex-1 @max-[760px]/toolbar:hidden" />
             {source.kind === 'folder' && (
               <Tip label={flat ? tx('Browse folder by folder') : tx('Show every document, including all subfolders')}>
-                <Button variant="ghost" active={flat} aria-label={flat ? tx('All subfolders') : tx('Folders')} onClick={() => useLibrary.getState().setFlat(!flat)}>
+                <Button data-tour="subfolders" variant="ghost" active={flat} aria-label={flat ? tx('All subfolders') : tx('Folders')} onClick={() => useLibrary.getState().setFlat(!flat)}>
                   <FolderTree size={15} /> <span className="@max-[760px]/toolbar:sr-only">{flat ? tx('All subfolders') : tx('Folders')}</span>
                 </Button>
               </Tip>
             )}
             <FilterMenu count={filterCount} />
-            <Button size="sm" onClick={() => saveLibraryView(draft, savedView)}>{savedView ? tx('Update saved view') : tx('Save library view')}</Button>
+            <Button data-tour="save-view" size="sm" onClick={() => saveLibraryView(draft, savedView)}>{savedView ? tx('Update saved view') : tx('Save library view')}</Button>
             <SortMenu />
             <Segmented
               value={view}
@@ -235,7 +236,7 @@ export function LibraryView() {
 
       {selection.size > 0 && <BulkBar />}
 
-      <div className="relative min-h-0 flex-1">
+      <div data-tour="library-items" className="relative min-h-0 flex-1">
         {!loaded ? (
           <LoadingGrid />
         ) : noLibrary ? (
@@ -262,7 +263,7 @@ function SortMenu() {
   return (
     <Dropdown>
       <DropdownTrigger asChild>
-        <Button variant="ghost" size="md" aria-label={tx('Sort: {order}', { order: tx(SORTS.find((s) => s.key === sort)?.label ?? '') })} title={tx('Sort')}>
+        <Button variant="ghost" data-tour="sort" size="md" aria-label={tx('Sort: {order}', { order: tx(SORTS.find((s) => s.key === sort)?.label ?? '') })} title={tx('Sort')}>
           <ArrowDownUp size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx(SORTS.find((s) => s.key === sort)?.label ?? '')}</span>
         </Button>
       </DropdownTrigger>
@@ -301,7 +302,7 @@ function FilterMenu({ count }: { count: number }) {
       }}
     >
       <DropdownTrigger asChild>
-        <Button variant="ghost" size="md" active={count > 0} aria-label={count > 0 ? tx('Filter ({count} active)', { count }) : tx('Filter')} title={tx('Filter')}>
+        <Button variant="ghost" data-tour="filter" size="md" active={count > 0} aria-label={count > 0 ? tx('Filter ({count} active)', { count }) : tx('Filter')} title={tx('Filter')}>
           <ListFilter size={15} /> <span className="@max-[760px]/toolbar:sr-only">{tx('Filter')}</span>
           {count > 0 && <span className="rounded bg-accent px-1 text-2xs font-semibold text-accent-fg">{count}</span>}
         </Button>

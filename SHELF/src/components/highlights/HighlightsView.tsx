@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Download, ExternalLink, Highlighter, Search, Trash2, X } from 'lucide-react'
+import { Download, ExternalLink, Highlighter, Link2, Search, Trash2, X } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { openDoc } from '@/lib/actions'
+import { copyHighlightLink } from '@/lib/readerLinks'
 import { cn, displayName, formatDate, plural } from '@/lib/utils'
 import { toast } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Dropdown, DropdownCheck, DropdownContent, DropdownLabel, DropdownTrigge
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { DocIcon } from '@/components/shared/DocIcon'
 import { NoteEditor } from '@/components/reader/SidePanel'
+import { ShelfNoteText } from '@/components/reader/ShelfNoteText'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, pdfHighlightLastPage, type HighlightColor, type HighlightWithDoc } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
@@ -135,7 +137,7 @@ export function HighlightsView() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder={tx('Search highlights and notes…')}
-              aria-label={tx('Search highlights')}
+              data-tour="highlights-search" aria-label={tx('Search highlights')}
               spellCheck={false}
               className="h-8 w-full rounded-md border border-line bg-surface pl-8 pr-8 text-[13px] text-fg outline-none placeholder:text-subtle focus:border-accent/60 focus:ring-2 focus:ring-accent/20"
             />
@@ -145,7 +147,7 @@ export function HighlightsView() {
               </button>
             )}
           </div>
-          <div className="flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1" role="group" aria-label={tx('Filter by color')}>
+          <div className="flex items-center gap-1 rounded-md border border-line bg-surface px-1.5 py-1" data-tour="highlights-color" role="group" aria-label={tx('Filter by color')}>
             {HIGHLIGHT_COLORS.map((c) => (
               <button
                 key={c}
@@ -159,7 +161,7 @@ export function HighlightsView() {
           </div>
           <Dropdown>
             <DropdownTrigger asChild>
-              <Button variant="ghost" active={docId !== null}>
+              <Button data-tour="highlights-doc" variant="ghost" active={docId !== null}>
                 {docId ? docs.find((d) => d.id === docId)?.label ?? tx('Document') : tx('All documents')}
               </Button>
             </DropdownTrigger>
@@ -177,7 +179,7 @@ export function HighlightsView() {
           </Dropdown>
           <Dropdown>
             <DropdownTrigger asChild>
-              <Button variant="ghost" active={range !== 'any'}>
+              <Button data-tour="highlights-date" variant="ghost" active={range !== 'any'}>
                 {tx(DATE_RANGES.find((r) => r.key === range)?.label ?? '')}
               </Button>
             </DropdownTrigger>
@@ -204,6 +206,7 @@ export function HighlightsView() {
             </button>
           )}
           <Button
+            data-tour="highlights-export"
             className="ml-auto"
             disabled={exporting || items === null || items.length === 0}
             title={tx('Save the highlights shown here, with their notes and the notes of their documents, as a Markdown file')}
@@ -228,7 +231,7 @@ export function HighlightsView() {
         ) : (
           <div className="mx-auto max-w-[860px] space-y-2.5 pt-1">
             {grouped.map((h) => (
-              <article key={h.id} data-shelf="panel" className="group rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong">
+              <article data-tour="highlight-item" key={h.id} data-shelf="panel" className="group rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong">
                 <div className="flex gap-3">
                   <span className="w-1 shrink-0 rounded-full" style={{ background: HIGHLIGHT_HEX[h.color] }} aria-hidden />
                   <div className="min-w-0 flex-1">
@@ -244,7 +247,7 @@ export function HighlightsView() {
                         onCancel={() => setEditing(null)}
                       />
                     ) : (
-                      h.note && <p className="mt-2 select-text whitespace-pre-wrap rounded-md bg-surface-2 px-3 py-2 text-[13px] leading-relaxed text-muted">{h.note}</p>
+                      h.note && <p className="mt-2 select-text whitespace-pre-wrap rounded-md bg-surface-2 px-3 py-2 text-[13px] leading-relaxed text-muted"><ShelfNoteText text={h.note} /></p>
                     )}
                     <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
                       <DocIcon type={h.docType} size={13} />
@@ -272,6 +275,9 @@ export function HighlightsView() {
                           onClick={() => openDoc({ id: h.documentId, missing: h.docMissing, name: h.docName }, { highlightId: h.id, page: h.page ?? undefined })}
                         >
                           <ExternalLink size={13} /> {tx('Open')}
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" aria-label={tx('Copy Shelf link')} title={tx('Copy Shelf link')} onClick={() => void copyHighlightLink(h.id)}>
+                          <Link2 size={14} />
                         </Button>
                         <Button size="icon-sm" variant="ghost" className="hover:text-danger" onClick={() => void remove(h)} aria-label={tx('Delete highlight')}>
                           <Trash2 size={13} />

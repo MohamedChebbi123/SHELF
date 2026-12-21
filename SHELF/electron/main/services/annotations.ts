@@ -37,9 +37,14 @@ export function listHighlights(docId: number): Highlight[] {
 }
 
 export function getHighlight(id: number): Highlight {
+  const highlight = findHighlight(id)
+  if (!highlight) throw new Error(tx('Highlight not found.'))
+  return highlight
+}
+
+export function findHighlight(id: number): Highlight | null {
   const r = getDb().prepare('SELECT * FROM highlights WHERE id = ?').get(id) as HighlightRow | undefined
-  if (!r) throw new Error(tx('Highlight not found.'))
-  return mapHighlight(r)
+  return r ? mapHighlight(r) : null
 }
 
 /** Highlights matching a query, newest first. `limit` caps the result (the Highlights page shows at most 2000). */

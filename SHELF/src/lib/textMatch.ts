@@ -1,3 +1,5 @@
+import type { PassageAnchor } from '@shared/types'
+
 // Case- and accent-insensitive matching that preserves character offsets (1:1 folding per UTF-16 unit).
 const foldCache = new Map<string, string>()
 
@@ -46,6 +48,31 @@ export function findAll(text: string, q: string, limit = 10_000): Array<[number,
   return out
 }
 
+/** Ranks repeated occurrences by surrounding text, then by their relative position in the section. */
+export function passageMatch(text: string, matches: Array<[number, number]>, anchor: PassageAnchor): number {
+  const before = normalizeQuery(anchor.before)
+  const after = normalizeQuery(anchor.after)
+  let best = -1
+  let bestScore = -1
+  let bestDistance = Infinity
+  matches.forEach(([start, end], index) => {
+    const left = normalizeQuery(text.slice(Math.max(0, start - 180), start))
+    const right = normalizeQuery(text.slice(end, end + 180))
+    let prefix = 0
+    let suffix = 0
+    while (prefix < Math.min(after.length, right.length) && after[prefix] === right[prefix]) prefix++
+    while (suffix < Math.min(before.length, left.length) && before[before.length - suffix - 1] === left[left.length - suffix - 1]) suffix++
+    const score = prefix + suffix
+    const distance = Math.abs(start / text.length - (anchor.position ?? 0))
+    if (score > bestScore || (score === bestScore && distance < bestDistance)) {
+      best = index
+      bestScore = score
+      bestDistance = distance
+    }
+  })
+  return best
+}
+
 export interface TextMap {
   text: string
   nodes: Text[]
@@ -53,7 +80,7 @@ export interface TextMap {
 }
 
 /** Collects text nodes (and <br> as '\n') under a root, with each node's start offset. */
-export function collectText(root: Node): TextMap {
+export function collectText(root: Node, separateBlocks = false): TextMap {
   const nodes: Text[] = []
   const starts: number[] = []
   let text = ''
@@ -66,7 +93,7 @@ export function collectText(root: Node): TextMap {
       nodes.push(n as Text)
       starts.push(text.length)
       text += (n as Text).data
-    } else if ((n as Element).tagName === 'BR') {
+    } else if ((n as Element).tagName === 'BR' || (separateBlocks && /^(P|DIV|LI|TR|TD|TH|H[1-6]|BLOCKQUOTE|PRE|SECTION|ARTICLE|DD|DT)$/i.test((n as Element).tagName))) {
       text += '\n'
     }
   }

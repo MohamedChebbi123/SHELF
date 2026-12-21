@@ -116,7 +116,7 @@ const ORDER: Record<SortKey, string> = {
 }
 
 export function queryDocuments(q: DocumentQuery): DocumentRecord[] {
-  const where: string[] = []
+  const where = ['d.id NOT IN (SELECT document_id FROM hidden_duplicates)']
   const params: unknown[] = []
   let order = ORDER[q.sort] ?? ORDER.added
 

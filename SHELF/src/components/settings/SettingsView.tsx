@@ -9,6 +9,8 @@ import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Segmented, Switch } from '@/components/ui/misc'
 import { ShortcutSettings } from './ShortcutSettings'
+import { OCR_QUALITY_LABEL, ocrLanguageOptions } from '@/components/reader/OcrBanner'
+import { OCR_QUALITIES } from '@shared/types'
 import { OPTIONAL_SCAN_TYPES, SORT_KEYS, SORT_LABELS, type ExcludedFile, type OptionalScanType, type FolderRecord, type OcrLanguage, type SortKey, type StorageStats, type UpdateStatus } from '@shared/types'
 import { getLocale, LANGUAGES, t as tx } from '@shared/i18n'
 
@@ -114,6 +116,7 @@ export function SettingsView() {
         {SECTIONS.map((name) => (
           <button
             key={name}
+            data-tour={`settings-${name}`}
             onClick={() => {
               setSection(name)
               document.getElementById(`settings-${name}`)?.scrollIntoView({ behavior: 'smooth' })
@@ -403,6 +406,9 @@ function BackupCard() {
 
 function OcrCard() {
   const lang = useApp((x) => x.settings.ocrLanguage)
+  const quality = useApp((x) => x.settings.ocrQuality)
+  const retries = useApp((x) => x.settings.ocrRetries)
+  const pixels = useApp((x) => x.settings.ocrMaxMegapixels)
   const set = useApp((x) => x.updateSettings)
   const [langs, setLangs] = useState<OcrLanguage[]>([])
   const load = (): void => {
@@ -418,16 +424,25 @@ function OcrCard() {
         <Select
           value={lang}
           onChange={(ocrLanguage) => void set({ ocrLanguage })}
-          options={[
-            ...langs.map((l) => ({ value: l.code, label: tx(l.name) })),
-            ...(langs.some((l) => l.code === 'eng') && langs.some((l) => l.code === 'fra') ? [{ value: 'eng+fra', label: tx('English + French') }] : [])
-          ]}
+          options={ocrLanguageOptions(langs)}
         />
+      </Row>
+      <Row label={tx('OCR quality')}>
+        <Select value={quality} onChange={(ocrQuality) => void set({ ocrQuality })}
+          options={OCR_QUALITIES.map((value) => ({ value, label: tx(OCR_QUALITY_LABEL[value]) }))} />
+      </Row>
+      <Row label={tx('Automatic OCR retries')}>
+        <Switch checked={retries} onCheckedChange={(ocrRetries) => void set({ ocrRetries })} aria-label={tx('Automatic OCR retries')} />
+      </Row>
+      <Row label={tx('OCR render limit')} hint={tx('Maximum megapixels per OCR render.')}>
+        <Select value={String(pixels)} onChange={(value) => void set({ ocrMaxMegapixels: Number(value) })}
+          options={[2, 4, 6, 8, 10, 12, 16].map((value) => ({ value: String(value), label: `${value} MP` }))} />
       </Row>
       <div className="py-3.5">
         <div className="mb-2 flex items-center justify-between gap-4">
           <div>
             <p className="text-[13px] text-fg">{tx('Installed languages')}</p>
+            <p className="mt-0.5 text-xs text-subtle">Tesseract.js · LSTM</p>
             <p className="mt-0.5 text-xs text-subtle">
               {tx('English, French and Arabic are built in: choose one above, nothing to install. For another language, get its .traineddata file (for example from the tessdata_best repository) and install it here. Shelf never downloads language data.')}
             </p>

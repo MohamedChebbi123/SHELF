@@ -1,80 +1,19 @@
 // Optional, user-started OCR for scanned PDFs and pictures. One job at a time in a dedicated worker thread.
 // Recognized text is stored in doc_pages (source = 'ocr') and therefore indexed by FTS5 automatically.
-import { app } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
-import { gzipSync } from 'node:zlib'
+import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
+import { saveOcrPage } from './ocrResults'
+import { prepareLanguages } from './ocrLanguages'
+import { logOcr } from '../ocr/diagnostics'
 import { getDb } from '../db/database'
 import { broadcast, notifyChanged } from '../events'
 import { pdfjsDataDir } from '../paths'
 import { getOcrJob, getOcrRow, updateOcrJob, upsertOcrJob } from './ocrJobs'
 import type { OcrMessage, OcrStart } from '../ocr/protocol'
-import type { OcrJob, OcrLanguage } from '../../../shared/types'
+import type { OcrBatchResult, OcrJob, OcrOptions, OcrPageState, OcrQueueEntry } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
-/** Language packs shipped with Shelf (tessdata 4.0 "best_int", from the @tesseract.js-data packages). */
-const BUNDLED: Record<string, string> = { eng: 'English', fra: 'French', ara: 'Arabic' }
-const NAMES: Record<string, string> = {
-  ...BUNDLED,
-  deu: 'German',
-  spa: 'Spanish',
-  ita: 'Italian',
-  por: 'Portuguese',
-  nld: 'Dutch',
-  tur: 'Turkish',
-  rus: 'Russian',
-  chi_sim: 'Chinese (Simplified)',
-  jpn: 'Japanese'
-}
-
-function tessdataDir(): string {
-  const dir = join(app.getPath('userData'), 'tessdata')
-  mkdirSync(dir, { recursive: true })
-  return dir
-}
-
-function bundledFile(code: string): string {
-  return join(app.getAppPath(), 'node_modules', '@tesseract.js-data', code, '4.0.0_best_int', `${code}.traineddata.gz`)
-}
-
-export function listLanguages(): OcrLanguage[] {
-  const installed = readdirSync(tessdataDir())
-    .map((f) => /^([a-z_]+)\.traineddata\.gz$/.exec(f)?.[1])
-    .filter((c): c is string => Boolean(c) && !(c! in BUNDLED))
-  return [
-    ...Object.entries(BUNDLED)
-      .filter(([code]) => existsSync(bundledFile(code)))
-      .map(([code, name]) => ({ code, name, bundled: true })),
-    ...installed.map((code) => ({ code, name: NAMES[code] ?? code, bundled: false }))
-  ]
-}
-
-/** Copies a user-chosen .traineddata(.gz) file into Shelf's language folder (never downloaded). */
-export function installLanguage(file: string): OcrLanguage {
-  const m = /^([a-z_]{3,12})\.traineddata(\.gz)?$/i.exec(basename(file))
-  if (!m) throw new Error(tx('Choose a Tesseract language file named like "deu.traineddata" or "deu.traineddata.gz".'))
-  const code = m[1].toLowerCase()
-  // Real language files are 1–50 MB; refuse anything absurd before reading it into memory.
-  if (statSync(file).size > 200 * 1024 * 1024) throw new Error(tx('This file is too large to be a Tesseract language file.'))
-  const data = readFileSync(file)
-  const gz = data[0] === 0x1f && data[1] === 0x8b ? data : gzipSync(data)
-  if (gz.length < 10_000) throw new Error(tx('This language file looks incomplete.'))
-  writeFileSync(join(tessdataDir(), `${code}.traineddata.gz`), gz)
-  return { code, name: NAMES[code] ?? code, bundled: code in BUNDLED }
-}
-
-/** Ensures every requested language file is present in the local language folder used by the OCR worker. */
-function prepareLanguages(language: string): string {
-  const dir = tessdataDir()
-  for (const code of language.split('+')) {
-    const target = join(dir, `${code}.traineddata.gz`)
-    if (existsSync(target)) continue
-    if (code in BUNDLED && existsSync(bundledFile(code))) copyFileSync(bundledFile(code), target)
-    else throw new Error(tx('The OCR language “{code}” is not installed. Add it in Settings → Text recognition (OCR).', { code }))
-  }
-  return dir
-}
+export { installLanguage, listLanguages } from './ocrLanguages'
 
 /* ---------------------------------------------------------------- jobs */
 
@@ -87,168 +26,309 @@ export interface OcrWorker {
   terminate(): Promise<number>
 }
 
-let createWorker = (): OcrWorker => new Worker(join(__dirname, 'ocr.js')) as unknown as OcrWorker
+let createWorker = (): OcrWorker => new Worker(join(__dirname, 'ocr.js'), {
+  resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 48 }
+}) as unknown as OcrWorker
 
 /** Tests only: replaces the OCR worker thread (tesseract.js) with a fake. */
-export function setOcrWorkerFactory(factory: () => OcrWorker): void {
+export function setOcrWorkerFactory(factory: () => OcrWorker, deadlines?: { initialization: number; page: number }): void {
   createWorker = factory
+  if (deadlines) ({ initialization: initializationMs, page: pageMs } = deadlines)
 }
 
-let current: { docId: number; worker: OcrWorker; cancelled: boolean } | null = null
+let initializationMs = 45_000
+let pageMs = 120_000
+let current: { docId: number; cancelled: boolean; stop: () => void } | null = null
 let shuttingDown = false
 const queue: number[] = []
-let emitTimer: NodeJS.Timeout | null = null
+let emitTimer: ReturnType<typeof setTimeout> | null = null
 
 function emit(job: OcrJob | null, immediate = false): void {
-  if (!job) return
+  if (!job || shuttingDown) return
   if (immediate) {
+    if (emitTimer) clearTimeout(emitTimer)
+    emitTimer = null
     broadcast('ocr:progress', job)
     return
   }
-  if (emitTimer) return
-  emitTimer = setTimeout(() => {
+  if (!emitTimer) emitTimer = setTimeout(() => {
     emitTimer = null
-    if (shuttingDown) return // the database may already be closed
+    if (shuttingDown) return
     const latest = getOcrJob(job.documentId)
     if (latest) broadcast('ocr:progress', latest)
   }, 250)
 }
 
-/** Pages without native text that have not been recognized yet. */
-function pagesToRecognize(docId: number, pageCount: number): { todo: number[]; total: number; done: number } {
-  const rows = getDb().prepare('SELECT page, source FROM doc_pages WHERE doc_id = ?').all(docId) as { page: number; source: string }[]
-  const native = new Set(rows.filter((r) => r.source === 'text').map((r) => r.page))
-  const ocr = new Set(rows.filter((r) => r.source === 'ocr').map((r) => r.page))
-  const todo: number[] = []
-  let total = 0
-  for (let p = 1; p <= pageCount; p++) {
-    if (native.has(p)) continue
-    total++
-    if (!ocr.has(p)) todo.push(p)
-  }
-  return { todo, total, done: total - todo.length }
+interface OcrDocument {
+  path: string
+  type: 'pdf' | 'image'
+  page_count: number
+  missing: number
+  modified_at: number
+  size: number
+  index_status: string
 }
 
-export function startOcr(docId: number, language: string): OcrJob {
-  const doc = getDb().prepare('SELECT type, page_count, missing, modified_at, index_status FROM documents WHERE id = ?').get(docId) as
-    | { type: string; page_count: number | null; missing: number; modified_at: number; index_status: string }
-    | undefined
+const readDocument = (id: number): OcrDocument | undefined => getDb().prepare(
+  'SELECT path, type, page_count, missing, modified_at, size, index_status FROM documents WHERE id = ?'
+).get(id) as OcrDocument | undefined
+
+const work = (id: number, all = false) => getDb().prepare(
+  'SELECT page, state, crashes FROM ocr_pages WHERE document_id = ? AND (in_job = 1 OR ? = 1) ORDER BY page'
+).all(id, Number(all)) as { page: number; state: OcrPageState; crashes: number }[]
+
+function plan(id: number, doc: OcrDocument, options: OcrOptions, legacy = false): number[] {
+  const rows = getDb().prepare('SELECT page, source FROM doc_pages WHERE doc_id = ?').all(id) as { page: number; source: string }[]
+  const prior = new Map(work(id, true).map((r) => [r.page, r.state]))
+  const recognized = new Set(rows.filter((r) => r.source === 'ocr').map((r) => r.page))
+  const native = new Set(rows.filter((r) => r.source === 'text').map((r) => r.page))
+  const pages: number[] = []
+  const selected = options.pages ? new Set(options.pages) : null
+  for (let page = options.from ?? 1; page <= Math.min(options.to ?? doc.page_count, doc.page_count); page++) {
+    if (selected && !selected.has(page)) continue
+    const state = prior.get(page)
+    if (options.mode === 'retry') {
+      if (state === 'failed' || state === 'low-confidence' || state === 'pending' || state === 'processing' || state === 'cancelled') pages.push(page)
+    } else if (options.mode === 'force' || options.reprocess || (!recognized.has(page) &&
+        (state !== 'skipped' && state !== 'blank') && !(legacy && native.has(page)))) pages.push(page)
+  }
+  return pages
+}
+
+function savePlan(id: number, pages: number[]): void {
+  const db = getDb()
+  db.prepare('UPDATE ocr_pages SET in_job = 0 WHERE document_id = ?').run(id)
+  const add = db.prepare(`INSERT INTO ocr_pages(document_id, page, state, in_job) VALUES (?, ?, 'pending', 1)
+    ON CONFLICT(document_id, page) DO UPDATE SET state = 'pending', in_job = 1, crashes = 0, error = NULL`)
+  for (const page of pages) add.run(id, page)
+}
+
+export function startOcr(id: number, language: string, options: OcrOptions = {}): OcrJob {
+  const doc = readDocument(id)
   if (!doc) throw new Error(tx('Document not found.'))
   if (doc.type !== 'pdf' && doc.type !== 'image') throw new Error(tx('Text recognition is available for PDF documents and pictures only.'))
   if (doc.missing) throw new Error(tx('This file is unavailable.'))
   if (!doc.page_count || doc.index_status === 'pending') throw new Error(tx('Wait until the document has been indexed, then try again.'))
-  prepareLanguages(language) // fail early when a language is missing
-
-  const existing = getOcrJob(docId)
-  if (existing && (existing.status === 'queued' || existing.status === 'running')) return existing // no duplicate jobs
-
-  const { todo, total, done } = pagesToRecognize(docId, doc.page_count)
-  if (!todo.length) {
-    const job = upsertOcrJob(docId, { status: 'done', language, pages_total: total, pages_done: done, file_mtime: doc.modified_at })
-    emit(job, true)
-    return job
+  if ((options.from ?? 1) > doc.page_count || (options.to ?? doc.page_count) < (options.from ?? 1) ||
+      options.pages?.some((page) => page > doc.page_count || page < 1)) throw new Error(tx('Choose a valid OCR page range.'))
+  const existing = getOcrJob(id)
+  if (existing?.status === 'queued' || existing?.status === 'running') return existing
+  if (options.mode === 'resume' && existing?.status === 'cancelled' && getOcrRow(id)?.file_mtime === doc.modified_at) {
+    getDb().prepare("UPDATE ocr_pages SET state = 'pending' WHERE document_id = ? AND in_job = 1 AND state = 'cancelled'").run(id)
+    const resumed = updateOcrJob(id, { status: 'queued', error: null })!
+    queue.push(id)
+    emit(resumed, true)
+    void pump()
+    return resumed
   }
-  const job = upsertOcrJob(docId, { status: 'queued', language, pages_total: total, pages_done: done, file_mtime: doc.modified_at })
-  queue.push(docId)
+  prepareLanguages(language)
+  const pages = plan(id, doc, options)
+  if (!pages.length && existing) return existing
+  const db = getDb()
+  const job = db.transaction(() => {
+    upsertOcrJob(id, { status: pages.length ? 'queued' : 'done', language, pages_total: pages.length, file_mtime: doc.modified_at })
+    db.prepare('UPDATE ocr_jobs SET options = ? WHERE document_id = ?').run(JSON.stringify(options), id)
+    savePlan(id, pages)
+    return getOcrJob(id)!
+  })()
+  if (pages.length) queue.push(id)
   emit(job, true)
   void pump()
   return job
 }
 
-export function cancelOcr(docId: number): void {
-  const qi = queue.indexOf(docId)
-  if (qi !== -1) queue.splice(qi, 1)
-  if (current?.docId === docId) {
+export function startBatch(ids: number[], language: string, options: OcrOptions): OcrBatchResult[] {
+  prepareLanguages(language)
+  return [...new Set(ids)].map((documentId): OcrBatchResult => {
+    try {
+      const existing = getOcrRow(documentId)
+      if (existing?.status === 'running' || existing?.status === 'queued') return { documentId, status: 'active' }
+      const job = startOcr(documentId, language, options)
+      return { documentId, status: job.status === 'queued' || job.status === 'running' ? 'queued' : 'complete' }
+    } catch (error) {
+      return { documentId, status: 'skipped', error: (error as Error).message }
+    }
+  })
+}
+
+export function listOcrQueue(offset: number): { entries: OcrQueueEntry[]; more: boolean } {
+  const limit = 50
+  const rows = getDb().prepare(`SELECT j.document_id, COALESCE(NULLIF(d.user_title, ''), NULLIF(d.title, ''), d.name) AS name, d.missing
+    FROM ocr_jobs j JOIN documents d ON d.id = j.document_id
+    ORDER BY CASE j.status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
+      CASE WHEN j.status = 'queued' THEN j.updated_at END, j.updated_at DESC, j.document_id DESC
+    LIMIT ? OFFSET ?`).all(limit + 1, offset) as { document_id: number; name: string; missing: number }[]
+  return { entries: rows.slice(0, limit).map((row) => ({ job: getOcrJob(row.document_id)!, name: row.name, missing: Boolean(row.missing) })), more: rows.length > limit }
+}
+
+export function retryOcr(id: number): OcrJob {
+  const row = getOcrRow(id)
+  if (!row) throw new Error(tx('Document not found.'))
+  const options = JSON.parse(row.options) as OcrOptions
+  return startOcr(id, row.language, { ...options, mode: row.status === 'cancelled' ? 'resume' : 'retry' })
+}
+
+export function cancelOcr(id: number): void {
+  const position = queue.indexOf(id)
+  if (position !== -1) queue.splice(position, 1)
+  const job = getOcrJob(id)
+  if (job?.status !== 'queued' && job?.status !== 'running') return
+  if (current?.docId === id) {
     current.cancelled = true
-    void current.worker.terminate()
+    current.stop()
   }
-  const job = getOcrJob(docId)
-  if (job && (job.status === 'queued' || job.status === 'running')) emit(updateOcrJob(docId, { status: 'cancelled', error: null }), true)
+  getDb().transaction(() => {
+    getDb().prepare("UPDATE ocr_pages SET state = 'cancelled' WHERE document_id = ? AND in_job = 1 AND state IN ('pending', 'processing')").run(id)
+    updateOcrJob(id, { status: 'cancelled', error: null })
+  })()
+  emit(getOcrJob(id), true)
+}
+
+function synchronizeProgress(id: number): void {
+  const done = getDb().prepare("SELECT count(*) FROM ocr_pages WHERE document_id = ? AND in_job = 1 AND state NOT IN ('pending','processing','cancelled')").pluck().get(id) as number
+  updateOcrJob(id, { pages_done: done })
 }
 
 async function pump(): Promise<void> {
-  if (current || !queue.length) return
-  const docId = queue.shift()!
-  const row = getOcrRow(docId)
-  const doc = getDb().prepare('SELECT path, type, page_count, missing FROM documents WHERE id = ?').get(docId) as
-    | { path: string; type: string; page_count: number; missing: number }
-    | undefined
-  if (!row || !doc || doc.missing || row.status !== 'queued') return pump()
-  const { todo } = pagesToRecognize(docId, doc.page_count)
+  if (current || !queue.length || shuttingDown) return
+  const id = queue.shift()!
+  const row = getOcrRow(id)
+  const doc = readDocument(id)
+  if (!row || row.status !== 'queued') return pump()
+  if (!doc || doc.missing || doc.modified_at !== row.file_mtime) {
+    emit(updateOcrJob(id, { status: 'failed', error: 'The file changed during OCR. Refresh the library and try again.' }), true)
+    return pump()
+  }
+  const db = getDb()
+  const options = JSON.parse(row.options) as OcrOptions
   let langPath: string
   try {
     langPath = prepareLanguages(row.language)
   } catch (e) {
-    emit(updateOcrJob(docId, { status: 'failed', error: (e as Error).message }), true)
+    logOcr({ event: 'missing-language', docId: id, language: row.language })
+    emit(updateOcrJob(id, { status: 'failed', error: (e as Error).message }), true)
     return pump()
   }
+  const run = { docId: id, cancelled: false, stop: () => {} }
+  current = run
+  emit(updateOcrJob(id, { status: 'running', error: null }), true)
+  let initFailures = 0
+  const valid = () => {
+    const latest = readDocument(id)
+    return latest && !latest.missing && latest.path === doc.path && latest.modified_at === row.file_mtime && latest.size === doc.size && getOcrRow(id)?.status === 'running'
+  }
 
-  const worker = createWorker()
-  const me = { docId, worker, cancelled: false }
-  current = me
-  emit(updateOcrJob(docId, { status: 'running', error: null }), true)
-  const db = getDb()
-  const drop = db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND page = ? AND source = 'ocr'")
-  const ins = db.prepare("INSERT INTO doc_pages (doc_id, page, content, source) VALUES (?, ?, ?, 'ocr')")
-
-  await new Promise<void>((resolveRun) => {
-    let finished = false
-    const finish = (patch: Parameters<typeof updateOcrJob>[1]): void => {
-      if (finished) return
-      finished = true
-      if (shuttingDown) return resolveRun() // the database may already be closed; the job stays resumable
-      emit(updateOcrJob(docId, patch), true)
-      notifyChanged(['documents'])
-      resolveRun()
-    }
-    worker.on('message', (m: OcrMessage) => {
-      if (m.type === 'page') {
-        // Store every processed page (even blank ones) so resumed jobs skip it.
-        const still = db.prepare('SELECT 1 FROM documents WHERE id = ?').get(docId)
-        if (!still) return
-        db.transaction(() => {
-          drop.run(docId, m.page)
-          ins.run(docId, m.page, m.text)
-        })()
-        const job = getOcrRow(docId)
-        if (job) {
-          updateOcrJob(docId, { pages_done: Math.min(job.pages_total, job.pages_done + 1) })
-          emit(getOcrJob(docId))
-        }
-        notifyChanged(['documents'])
-      } else if (m.type === 'done') {
-        finish({ status: 'done', error: null })
-        void worker.terminate()
-      } else if (m.type === 'error') {
-        finish({ status: 'failed', error: m.message })
-        void worker.terminate()
+  try {
+    while (!run.cancelled && !shuttingDown && valid()) {
+      const pages = work(id).filter((p) => p.state === 'pending').map((p) => p.page)
+      if (!pages.length) break
+      const scheduled = new Set(pages)
+      let worker: OcrWorker
+      try {
+        worker = createWorker()
+      } catch {
+        emit(updateOcrJob(id, { status: 'failed', error: 'The OCR engine stopped unexpectedly.' }), true)
+        break
       }
-    })
-    worker.on("error", (e: Error) => finish({ status: "failed", error: tx('The OCR engine stopped unexpectedly ({error}).', { error: e.message }) }))
-    worker.on('exit', () => {
-      if (me.cancelled) finish({ status: 'cancelled', error: null })
-      else finish({ status: 'failed', error: tx('The OCR engine stopped unexpectedly.') })
-    })
-    const start: OcrStart = { type: 'start', source: doc.type === 'image' ? 'image' : 'pdf', path: doc.path, pages: todo, language: row.language, langPath, pdfjsDir: pdfjsDataDir() }
-    worker.postMessage(start)
-  })
-  if (current === me) current = null
-  void pump()
+      let activePage: number | undefined
+      let ready = false
+      const outcome = await new Promise<{ type: 'done' | 'stop' | 'crash' | 'fatal'; error?: string }>((resolve) => {
+        let finished = false
+        let timer: ReturnType<typeof setTimeout>
+        const finish = (type: 'done' | 'stop' | 'crash' | 'fatal', error?: string) => {
+          if (finished) return
+          finished = true
+          clearTimeout(timer)
+          resolve({ type, error })
+        }
+        const watch = (ms: number, message: string) => {
+          clearTimeout(timer)
+          timer = setTimeout(() => finish('crash', message), ms)
+        }
+        watch(initializationMs, 'OCR initialization timed out. Check the language pack and retry.')
+        run.stop = () => finish('stop')
+        worker.on('message', (m) => {
+          if (finished || run.cancelled || shuttingDown || !valid()) return finish('stop')
+          if (m.type === 'ready') {
+            ready = true
+            watch(pageMs, 'OCR page processing timed out. Try a lower quality preset.')
+          } else if (m.type === 'processing') {
+            if (!scheduled.has(m.page)) return finish('crash')
+            activePage = m.page
+            db.prepare("UPDATE ocr_pages SET state = 'processing' WHERE document_id = ? AND page = ? AND state = 'pending'").run(id, m.page)
+            watch(pageMs, 'OCR page processing timed out. Try a lower quality preset.')
+          } else if (m.type === 'page') {
+            if (!scheduled.delete(m.page)) return finish('crash')
+            db.transaction(() => {
+              saveOcrPage(id, row.file_mtime, m)
+              synchronizeProgress(id)
+            })()
+            activePage = undefined
+            watch(pageMs, 'OCR page processing timed out. Try a lower quality preset.')
+            emit(getOcrJob(id))
+            broadcast('ocr:page', { documentId: id, page: m.page })
+            notifyChanged(['documents'])
+          } else if (m.type === 'done') finish(work(id).some((p) => p.state === 'pending' || p.state === 'processing') ? 'crash' : 'done')
+          else if (m.type === 'error') finish('fatal', m.message)
+        })
+        worker.on('error', () => finish('crash'))
+        worker.on('exit', () => finish('crash'))
+        try {
+          worker.postMessage({ type: 'start', source: doc.type, path: doc.path, pages, language: row.language, options, langPath, pdfjsDir: pdfjsDataDir() })
+        } catch {
+          finish('crash')
+        }
+      })
+      await worker.terminate().catch(() => undefined)
+      if (run.cancelled || shuttingDown || !valid()) break
+      if (outcome.type === 'done' || outcome.type === 'stop') break
+      const error = outcome.error ?? 'The OCR engine stopped unexpectedly.'
+      logOcr({ event: outcome.type, docId: id, page: activePage, error })
+      if (outcome.type === 'fatal' || (!ready && activePage === undefined && ++initFailures > 1)) {
+        db.prepare("UPDATE ocr_pages SET state = 'failed', error = ? WHERE document_id = ? AND in_job = 1 AND state IN ('pending','processing')").run(error, id)
+        synchronizeProgress(id)
+        emit(updateOcrJob(id, { status: 'failed', error }), true)
+        break
+      }
+      if (ready || activePage !== undefined) {
+        const page = activePage ?? work(id).find((p) => p.state === 'pending')?.page
+        if (page !== undefined) db.prepare(`UPDATE ocr_pages SET crashes = crashes + 1, state = CASE WHEN crashes >= 1 THEN 'failed' ELSE 'pending' END,
+          error = ? WHERE document_id = ? AND page = ?`).run(error, id, page)
+        synchronizeProgress(id)
+      }
+    }
+    if (!run.cancelled && !shuttingDown && getOcrRow(id)?.status === 'running') {
+      const states = work(id)
+      const stale = !valid()
+      const failed = states.length > 0 && states.every((p) => p.state === 'failed')
+      const error = stale ? 'The file changed during OCR. Refresh the library and try again.' : failed ? 'No text recognized on a nonblank page.' : null
+      emit(updateOcrJob(id, { status: stale || failed ? 'failed' : 'done', error }), true)
+      notifyChanged(['documents'])
+    }
+  } finally {
+    if (current === run) current = null
+    void pump()
+  }
 }
 
-/** Resume jobs that were queued or running when Shelf last closed (recognized pages are kept). */
+/** Resume durable work. A pre-upgrade job still uses its original scan-only page selection. */
 export function resumeOcrJobs(): void {
-  const rows = getDb().prepare("SELECT document_id FROM ocr_jobs WHERE status IN ('queued', 'running') ORDER BY updated_at").all() as {
-    document_id: number
-  }[]
-  for (const r of rows) {
-    updateOcrJob(r.document_id, { status: 'queued' })
-    if (!queue.includes(r.document_id)) queue.push(r.document_id)
+  const db = getDb()
+  const rows = db.prepare("SELECT document_id FROM ocr_jobs WHERE status IN ('queued', 'running') ORDER BY updated_at").pluck().all() as number[]
+  for (const id of rows) {
+    const doc = readDocument(id)
+    if (!doc) continue
+    db.transaction(() => {
+      if (!work(id).length) savePlan(id, plan(id, doc, {}, true))
+      db.prepare("UPDATE ocr_pages SET state = 'pending' WHERE document_id = ? AND in_job = 1 AND state = 'processing'").run(id)
+      updateOcrJob(id, { status: 'queued', pages_total: work(id).length })
+      synchronizeProgress(id)
+    })()
+    if (!queue.includes(id)) queue.push(id)
   }
   void pump()
 }
 
-/** On quit: stop the worker but leave the job 'running' so it resumes next time. */
 export function shutdownOcr(): void {
   shuttingDown = true
   queue.length = 0
@@ -256,13 +336,10 @@ export function shutdownOcr(): void {
   emitTimer = null
   if (current) {
     current.cancelled = true
-    void current.worker.terminate()
+    current.stop()
   }
 }
 
 export function ocrPageTexts(docId: number): Array<{ page: number; text: string }> {
-  return getDb().prepare("SELECT page, content AS text FROM doc_pages WHERE doc_id = ? AND source = 'ocr' ORDER BY page").all(docId) as Array<{
-    page: number
-    text: string
-  }>
+  return getDb().prepare("SELECT page, content AS text FROM doc_pages WHERE doc_id = ? AND source = 'ocr' ORDER BY page").all(docId) as Array<{ page: number; text: string }>
 }

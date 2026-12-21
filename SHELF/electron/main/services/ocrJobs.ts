@@ -1,7 +1,7 @@
 // Persistence for OCR jobs (one per document). The pipeline itself lives in ocr.ts.
 import { getDb } from '../db/database'
 import { t as tx } from '../../../shared/i18n'
-import type { OcrJob, OcrStatus } from '../../../shared/types'
+import type { OcrJob, OcrPageState, OcrStatus } from '../../../shared/types'
 
 interface OcrRow {
   document_id: number
@@ -12,6 +12,7 @@ interface OcrRow {
   error: string | null
   file_mtime: number
   updated_at: number
+  options: string
 }
 
 const map = (r: OcrRow): OcrJob => ({
@@ -27,7 +28,12 @@ const map = (r: OcrRow): OcrJob => ({
 
 export function getOcrJob(docId: number): OcrJob | null {
   const r = getDb().prepare('SELECT * FROM ocr_jobs WHERE document_id = ?').get(docId) as OcrRow | undefined
-  return r ? map(r) : null
+  if (!r) return null
+  const rows = getDb().prepare('SELECT state, count(*) AS n FROM ocr_pages WHERE document_id = ? AND in_job = 1 GROUP BY state').all(docId) as { state: OcrPageState; n: number }[]
+  const errors = getDb().prepare("SELECT page, error FROM ocr_pages WHERE document_id = ? AND in_job = 1 AND state = 'failed' AND error IS NOT NULL ORDER BY page LIMIT 12")
+    .all(docId) as { page: number; error: string }[]
+  return { ...map(r), pageStates: Object.fromEntries(rows.map((row) => [row.state, row.n])),
+    pageErrors: errors.map(({ page, error }) => ({ page, message: tx(error) })) }
 }
 
 export function getOcrRow(docId: number): OcrRow | undefined {

@@ -1,7 +1,7 @@
 // Local full-text search over SQLite FTS5, combined with filename matching.
 import { getDb } from '../db/database'
 import { AUTHOR, LANG_KEY, YEAR, getDocuments, likeEscape } from './documents'
-import { languageKey, type DocumentRecord, type SearchHit, type SearchQuery, type SearchResponse } from '../../../shared/types'
+import { languageKey, type AnnotationSearchHit, type DocumentRecord, type PassageResults, type SearchHit, type SearchPassage, type SearchQuery, type SearchResponse } from '../../../shared/types'
 import type Database from 'better-sqlite3'
 import {
   EXTRA_STEM_LANGUAGES,
@@ -57,7 +57,7 @@ export function parseFieldFilters(q: string): { rest: string; filters: FieldFilt
 }
 
 /** Ids of the documents matching field operators, or null when there are none. */
-function fieldMatches(db: Database.Database, f: FieldFilters): Set<number> | null {
+function fieldConditions(f: FieldFilters): { where: string[]; params: (string | number)[] } {
   const where: string[] = []
   const params: (string | number)[] = []
   if (f.author) {
@@ -72,7 +72,13 @@ function fieldMatches(db: Database.Database, f: FieldFilters): Set<number> | nul
     where.push(`${YEAR} BETWEEN ? AND ?`)
     params.push(f.yearFrom, f.yearTo ?? f.yearFrom)
   }
+  return { where, params }
+}
+
+function fieldMatches(db: Database.Database, f: FieldFilters): Set<number> | null {
+  const { where, params } = fieldConditions(f)
   if (!where.length) return null
+  where.push('d.id NOT IN (SELECT document_id FROM hidden_duplicates)')
   const ids = db.prepare(`SELECT d.id FROM documents d WHERE ${where.join(' AND ')}`).pluck().all(...params) as number[]
   return new Set(ids)
 }
@@ -217,7 +223,91 @@ interface PageHit {
   source: string
 }
 
+const PASSAGE_BATCH_SIZE = 10
+
+/** Lazily list occurrences in reading order for one result. The main search keeps its existing ranking. */
+export function searchPassages(docId: number, query: string, offset: number): PassageResults {
+  const terms = parseTerms(parseFieldFilters(query).rest)
+  if (!terms.length) return { passages: [], nextOffset: null }
+  const db = getDb()
+  const exprs = terms.map((term, i) => ftsTerm(term, i === terms.length - 1, wordVariants(db, term)))
+  const pages = db.prepare(`SELECT p.page, p.source, highlight(fts_pages, 0, char(2), char(3)) AS marked
+    FROM doc_pages p JOIN fts_pages ON fts_pages.rowid = p.id
+    WHERE p.doc_id = ? AND fts_pages MATCH ? ORDER BY p.page, p.id`)
+  const expression = exprs.join(' AND ')
+  const allTerms = terms.length === 1 || db.prepare(`SELECT 1 FROM doc_pages p JOIN fts_pages ON fts_pages.rowid = p.id
+    WHERE p.doc_id = ? AND fts_pages MATCH ? LIMIT 1`).get(docId, expression)
+  const passages: SearchPassage[] = []
+  let seen = 0
+  for (const row of pages.iterate(docId, allTerms ? expression : exprs.join(' OR ')) as Iterable<{ page: number; source: string; marked: string }>) {
+    const plain = row.marked.replace(/[\u0002\u0003]/g, '')
+    let markers = 0
+    for (const match of row.marked.matchAll(/\u0002([^\u0002\u0003]+)\u0003/g)) {
+      const start = match.index - markers
+      markers += 2
+      if (seen++ < offset) continue
+      if (passages.length === PASSAGE_BATCH_SIZE) return { passages, nextOffset: offset + passages.length }
+      const text = match[1].slice(0, 500)
+      const end = start + text.length
+      const before = plain.slice(Math.max(0, start - 80), start)
+      const after = plain.slice(end, end + 80)
+      const snippet = `${start > before.length ? '…' : ''}${before}\u0002${text}\u0003${after}${end + after.length < plain.length ? '…' : ''}`
+      passages.push({ page: row.page, text, before, after, position: start / plain.length, snippet, ocr: row.source === 'ocr' })
+    }
+  }
+  return { passages, nextOffset: null }
+}
+
+export function searchAnnotations(query: SearchQuery): AnnotationSearchHit[] {
+  const db = getDb()
+  const { rest, filters } = parseFieldFilters(query.q)
+  const terms = parseTerms(rest)
+  if (!terms.length) return []
+  const expression = terms.map((t, i) => ftsTerm(t, i === terms.length - 1)).join(' AND ')
+  const { where, params } = fieldConditions(filters)
+  where.push('d.id NOT IN (SELECT document_id FROM hidden_duplicates)')
+  if (query.types?.length) {
+    where.push(`d.type IN (${query.types.map(() => '?').join(',')})`)
+    params.push(...query.types)
+  }
+  if (query.folderId === 0) where.push('d.folder_id IS NULL')
+  else if (query.folderId) {
+    where.push('d.folder_id = ?')
+    params.push(query.folderId)
+  }
+  for (const tag of new Set(query.tagIds)) {
+    where.push('EXISTS (SELECT 1 FROM document_tags t WHERE t.document_id = d.id AND t.tag_id = ?)')
+    params.push(tag)
+  }
+  const additional = where.length ? ` AND ${where.join(' AND ')}` : ''
+  const limit = Math.min(query.limit ?? 80, 300)
+  type Row = { id: number; document_id: number; page: number | null; snip: string; comment: string | null; kind: 'note' | 'highlight' }
+  const snippets = (table: string, column: number) => `snippet(${table}, ${column}, char(2), char(3), '…', 18)`
+  const notes = db.prepare(`SELECT n.id, n.document_id, NULL AS page, ${snippets('fts_document_notes', 0)} AS snip, NULL AS comment, 'note' AS kind
+    FROM fts_document_notes JOIN document_notes n ON n.id = fts_document_notes.rowid JOIN documents d ON d.id = n.document_id
+    WHERE fts_document_notes MATCH ?${additional} ORDER BY rank, n.updated_at DESC, n.id DESC LIMIT ?`).all(expression, ...params, limit) as Row[]
+  const highlights = db.prepare(`SELECT h.id, h.document_id, h.page, ${snippets('fts_highlights', 0)} AS snip, ${snippets('fts_highlights', 1)} AS comment, 'highlight' AS kind
+    FROM fts_highlights JOIN highlights h ON h.id = fts_highlights.rowid JOIN documents d ON d.id = h.document_id
+    WHERE fts_highlights MATCH ?${additional} ORDER BY rank, h.updated_at DESC, h.id DESC LIMIT ?`).all(expression, ...params, limit) as Row[]
+  const rows = [...notes, ...highlights]
+  const documents = new Map(getDocuments([...new Set(rows.map((row) => row.document_id))]).map((doc) => [doc.id, doc]))
+  return rows.flatMap((row) => {
+    const document = documents.get(row.document_id)
+    return document ? [{ document, id: row.id, kind: row.kind, page: row.page,
+      snippet: row.snip.includes('\u0002') ? row.snip : null,
+      commentSnippet: row.comment?.includes('\u0002') ? row.comment : null }] : []
+  })
+}
+
 export function search(query: SearchQuery): SearchResponse {
+  const start = performance.now()
+  const documents = query.scope === 'annotations' ? { hits: [], tookMs: 0 } : searchDocuments(query)
+  if (!query.scope || query.scope === 'documents') return documents
+  const annotations = searchAnnotations(query)
+  return { ...documents, annotations, tookMs: Math.round(performance.now() - start) }
+}
+
+function searchDocuments(query: SearchQuery): SearchResponse {
   const t0 = performance.now()
   const { rest, filters, fields } = parseFieldFilters(query.q)
   const terms = parseTerms(rest)
@@ -245,7 +335,7 @@ export function search(query: SearchQuery): SearchResponse {
     .join(' AND ')
   const nameParams = terms.flatMap((t) => Array(3).fill(`%${likeEscape(t.text)}%`) as string[])
   const nameIds = (
-    db.prepare(`SELECT d.id FROM documents d WHERE ${nameWhere} ORDER BY length(d.name) LIMIT 300`).all(...nameParams) as {
+    db.prepare(`SELECT d.id FROM documents d WHERE d.id NOT IN (SELECT document_id FROM hidden_duplicates) AND ${nameWhere} ORDER BY length(d.name) LIMIT 300`).all(...nameParams) as {
       id: number
     }[]
   ).map((r) => r.id)
@@ -262,7 +352,7 @@ export function search(query: SearchQuery): SearchResponse {
   const pageQuery = db.prepare(
     `SELECT p.doc_id, p.page, snippet(fts_pages, 0, char(2), char(3), '…', 14) AS snip, bm25(fts_pages) AS score, p.source
      FROM fts_pages JOIN doc_pages p ON p.id = fts_pages.rowid
-     WHERE fts_pages MATCH ? ORDER BY score LIMIT 3000`
+     WHERE fts_pages MATCH ? AND p.doc_id NOT IN (SELECT document_id FROM hidden_duplicates) ORDER BY score LIMIT 3000`
   )
   let error: string | undefined
   let exprs: string[] = []
@@ -273,7 +363,8 @@ export function search(query: SearchQuery): SearchResponse {
     // 3. Terms spread across different pages of the same document.
     if (terms.length > 1 && byDoc.size < limit) {
       const termDocs = db.prepare(
-        `SELECT DISTINCT p.doc_id FROM fts_pages JOIN doc_pages p ON p.id = fts_pages.rowid WHERE fts_pages MATCH ? LIMIT 20000`
+        `SELECT DISTINCT p.doc_id FROM fts_pages JOIN doc_pages p ON p.id = fts_pages.rowid
+         WHERE fts_pages MATCH ? AND p.doc_id NOT IN (SELECT document_id FROM hidden_duplicates) LIMIT 20000`
       )
       let docSet: number[] = []
       for (const i of terms.keys()) {

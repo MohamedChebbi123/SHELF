@@ -51,6 +51,7 @@ export function AppearanceStudio() {
             <div key={t.id}>
               {header && <p className="mb-0.5 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-subtle">{tx(header)}</p>}
               <button
+                data-tour={`appearance-${t.id}`}
                 onClick={() => setTab(t.id)}
                 aria-current={tab === t.id}
                 className={cn('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] text-muted hover:bg-hover hover:text-fg', tab === t.id && 'bg-active text-fg')}
@@ -77,15 +78,16 @@ export function AppearanceStudio() {
                 {preview && ` · ${tx('previewing {name}', { name: PRESET_BY_ID[preview].name })}`}
               </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => void importThemeFile()}>
+            <Button variant="ghost" size="sm" data-tour="theme-import" onClick={() => void importThemeFile()}>
               <FileUp size={13} /> {tx('Import theme')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => void exportCurrentTheme()}>
+            <Button variant="ghost" size="sm" data-tour="theme-export" onClick={() => void exportCurrentTheme()}>
               <Download size={13} /> {tx('Export theme')}
             </Button>
             <Button
               variant="ghost"
               size="sm"
+              data-tour="theme-reset"
               disabled={customizedCount === 0 || Boolean(preview)}
               onClick={() =>
                 useUi.getState().askConfirm({

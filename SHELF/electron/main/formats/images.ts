@@ -59,12 +59,16 @@ const MAX_SIDE = 6000
  * A picture the browser engine can show: the bytes as they are for PNG, JPEG, GIF, WebP and BMP; page `index` of a
  * TIFF converted to PNG.
  */
-export async function displayableImage(bytes: Uint8Array, index = 0): Promise<{ data: Uint8Array; mime: string }> {
+export async function displayableImage(bytes: Uint8Array, index = 0, maxDecodePixels?: number): Promise<{ data: Uint8Array; mime: string }> {
   const mime = sniffImage(bytes)
   if (!mime) throw new FormatError(tx('This picture is in a format Shelf cannot show.'))
   if (mime !== 'image/tiff') return { data: bytes, mime }
   const { utif: u, buffer, pages } = await tiffPages(bytes)
   const ifd = pages[Math.min(Math.max(0, index), pages.length - 1)]
+  const width = ifd['t256'], height = ifd['t257']
+  if (maxDecodePixels && Array.isArray(width) && Array.isArray(height) && Number(width[0]) * Number(height[0]) > maxDecodePixels) {
+    throw new FormatError('The image exceeds the OCR decode limit (40 megapixels).')
+  }
   let rgba: Uint8Array
   try {
     u.decodeImage(buffer, ifd)

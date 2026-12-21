@@ -20,13 +20,15 @@ import {
   Star,
   Tag,
   Layers,
-  Clipboard
+  Clipboard,
+  Volume2
 } from 'lucide-react'
 import { copyPath, openExternal, reindex, setFavorite, showInFolder } from '@/lib/actions'
 import { cn, displayName } from '@/lib/utils'
 import { toggleFullscreen, useShortcutLabel } from '@/hooks/useShortcuts'
 import { useTabs } from '@/stores/tabs'
 import { useUi } from '@/stores/ui'
+import { PageHelpButton } from '@/components/help/HelpCenter'
 import { usePane } from './pane'
 import { Button } from '@/components/ui/button'
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from '@/components/ui/menu'
@@ -51,10 +53,10 @@ export function ToolbarDivider() {
   return <div className="mx-1 h-4 w-px shrink-0 bg-line-strong" />
 }
 
-export function ToolButton({ label, shortcut, onClick, children, active, disabled }: { label: string; shortcut?: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean }) {
+export function ToolButton({ label, shortcut, onClick, children, active, disabled, tour }: { label: string; shortcut?: string; onClick: () => void; children: ReactNode; active?: boolean; disabled?: boolean; tour?: string }) {
   return (
     <Tip label={label} shortcut={shortcut}>
-      <Button variant="ghost" size="icon-sm" onClick={onClick} active={active} disabled={disabled} aria-label={label}>
+      <Button data-tour={tour} variant="ghost" size="icon-sm" onClick={onClick} active={active} disabled={disabled} aria-label={label}>
         {children}
       </Button>
     </Tip>
@@ -79,7 +81,7 @@ export function ReaderToolbar({ doc, percent, center, right, panelOpen, onToggle
         <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
           {fromSearch && (
             <Tip label={tx('Back to results')} shortcut={searchShortcut}>
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => useUi.getState().openSearch()}>
+              <Button data-tour="reader-results" size="sm" variant="ghost" className="shrink-0" onClick={() => useUi.getState().openSearch()}>
                 <ArrowLeft size={14} />
                 <span className={cn(pane && 'hidden')}>{tx('Results')}</span>
               </Button>
@@ -95,54 +97,61 @@ export function ReaderToolbar({ doc, percent, center, right, panelOpen, onToggle
             </p>
           </div>
         </div>
-        {!pane && <div className="flex shrink-0 items-center gap-0.5">{center}</div>}
+        {!pane && <div data-tour="reader-navigation" className="flex shrink-0 items-center gap-0.5">{center}</div>}
         <div className="flex flex-1 items-center justify-end gap-0.5">
+          {focus && <PageHelpButton page={pane ? 'split' : 'reader'} />}
           {!pane && right}
           {!pane && <ToolbarDivider />}
           {pane ? (
             <>
               {canAddPane && (
-                <ToolButton label={tx('Add split pane')} onClick={() => useTabs.getState().openSplit()}>
+                <ToolButton tour="split-add" label={tx('Add split pane')} onClick={() => useTabs.getState().openSplit()}>
                   <Plus size={15} />
                 </ToolButton>
               )}
-              <ToolButton label={tx('Close this side (the tab stays open)')} onClick={() => useTabs.getState().closePane(pane)}>
+              <ToolButton tour="split-close" label={tx('Close this side (the tab stays open)')} onClick={() => useTabs.getState().closePane(pane)}>
                 <X size={15} />
               </ToolButton>
             </>
           ) : (
-            <ToolButton label={tx('Split view — read another document side by side')} shortcut={splitShortcut} onClick={() => useTabs.getState().openSplit()}>
+            <ToolButton tour="reader-split" label={tx('Split view — read another document side by side')} shortcut={splitShortcut} onClick={() => useTabs.getState().openSplit()}>
               <Columns2 size={15} />
             </ToolButton>
           )}
           {!pane && (
             <>
-              <ToolButton label={tx('Find in document')} shortcut={findShortcut} onClick={onFind}>
+              <ToolButton tour="reader-find" label={tx('Find in document')} shortcut={findShortcut} onClick={onFind}>
                 <Search size={15} />
               </ToolButton>
-              <ToolButton label={tx('Add bookmark')} shortcut={bookmarkShortcut} onClick={onBookmark}>
+              <ToolButton tour="reader-bookmark" label={tx('Add bookmark')} shortcut={bookmarkShortcut} onClick={onBookmark}>
                 <BookmarkPlus size={15} />
               </ToolButton>
             </>
           )}
+          {(['pdf', 'epub', 'image'].includes(doc.type)) && <ToolButton label={tx('Read aloud')} onClick={() => {
+              const tab = useTabs.getState().tabs.find((item) => item.docId === doc.id)
+              useUi.getState().showReadAloud({ docId: doc.id, page: doc.type === 'pdf' ? (tab?.state.page ?? 1) : 0, name: displayName(doc) })
+            }}>
+              <Volume2 size={15} />
+            </ToolButton>}
           {!pane && (
-            <ToolButton label={doc.favorite ? tx('Remove from favorites') : tx('Add to favorites')} shortcut={favoriteShortcut} onClick={() => void setFavorite([doc.id], !doc.favorite)}>
+            <ToolButton tour="reader-favorite" label={doc.favorite ? tx('Remove from favorites') : tx('Add to favorites')} shortcut={favoriteShortcut} onClick={() => void setFavorite([doc.id], !doc.favorite)}>
               <Star size={15} className={cn(doc.favorite && 'fill-amber-400 text-amber-400')} />
             </ToolButton>
           )}
           {!pane && (
-            <ToolButton label={tx('Outline, bookmarks & details')} onClick={onTogglePanel} active={panelOpen}>
+            <ToolButton tour="reader-panel" label={tx('Outline, bookmarks & details')} onClick={onTogglePanel} active={panelOpen}>
               <PanelRight size={15} />
             </ToolButton>
           )}
           {!pane && (
-            <ToolButton label={focus ? tx('Exit full screen') : tx('Full screen')} shortcut={fullscreenShortcut} onClick={() => void toggleFullscreen()}>
+            <ToolButton tour="reader-fullscreen" label={focus ? tx('Exit full screen') : tx('Full screen')} shortcut={fullscreenShortcut} onClick={() => void toggleFullscreen()}>
               {focus ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             </ToolButton>
           )}
           <Dropdown>
             <DropdownTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={tx('More')}>
+              <Button variant="ghost" size="icon-sm" data-tour="reader-more" aria-label={tx('More')}>
                 <MoreHorizontal size={15} />
               </Button>
             </DropdownTrigger>

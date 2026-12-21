@@ -10,6 +10,7 @@ import {
   Image,
   Images,
   Presentation,
+  Video,
   type LucideIcon
 } from 'lucide-react'
 import type { DocType } from '@shared/types'
@@ -30,7 +31,8 @@ export const TYPE_COLOR: Record<DocType, string> = {
   txt: '#9a9aa2',
   md: '#59a87c',
   image: '#c46cc4',
-  cbz: '#d0587e'
+  cbz: '#d0587e',
+  video: '#717fe0'
 }
 
 const ICON: Record<DocType, LucideIcon> = {
@@ -48,7 +50,8 @@ const ICON: Record<DocType, LucideIcon> = {
   txt: FileText,
   md: FileCode2,
   image: Image,
-  cbz: Images
+  cbz: Images,
+  video: Video
 }
 
 const BADGE: Partial<Record<DocType, string>> = { image: 'IMG' }

@@ -81,10 +81,14 @@ Eleven built-in themes, live color, font and density controls, custom background
   - **Pictures and comics** (`.cbz`): fit to the window, zoom, page through with the arrow keys
 - **Tabs and split view.** Browser-style tabs, restored on restart and reorderable by dragging. Read two
   documents side by side: an exam and its correction, a book and your notes.
+- **Tutorial videos.** Open a local MP4, M4V or WebM in Shelf. Press **Ctrl+\\** and choose a document for the other pane. Playback depends on the video and audio codecs in the file.
+- **Study sessions.** Save open tabs and their split layout under a name from **Study sessions** in the sidebar.
+- **Duplicate finder.** Compare file contents, review matching paths, and hide or restore copies in your library. Shelf keeps their files and annotations.
+- **Batch OCR.** Select PDFs or pictures in the library and choose **Batch OCR** to queue them with one language and quality preset.
+- **Read aloud.** In the PDF, EPUB, or image reader, use **Read aloud** to listen to indexed or OCR text with an installed offline system voice.
 - **Highlights and notes.** Highlight PDFs and EPUBs in four colors, annotate highlights, keep notes per
   document, and find everything again on the Highlights page.
-- **OCR for scanned PDFs and pictures.** Optional and fully offline (Tesseract). English, French and Arabic are included;
-  other languages can be added from a `.traineddata` file.
+- **OCR for scanned PDFs and pictures.** In the reader, open **Text recognition (OCR)**, choose a language and quality preset, and select **Recognize text**. Shelf checks for scanned content even when a page has a selectable footer. Use **Force OCR** for pages the automatic check skips, and select a range or enter pages such as `1, 3–5` to limit the job. Cancel and resume without losing finished pages. English, French, Arabic, and mixed language options work offline. Add other languages from a `.traineddata` file in Settings. [Read about OCR 2.0](PROJECT_DOCUMENTATION/OCR_2_0.md)
 - **Bookmarks, progress and statistics.** Resume where you left off. Reading time counts only active reading.
 - **Backup and restore.** Save your highlights, notes, tags, collections, progress and settings to one file and
   restore them on this or another computer.
@@ -238,8 +242,7 @@ report helps a lot. It contains file paths from your library, so review it first
 - Windows and Linux (x64) only. Shelf is mainly tested on Windows 10/11; the Linux builds are newer, and the `.rpm`
   has not been tested on Fedora yet.
 - Unless a release says it is code-signed, the Windows installer is unsigned (SmartScreen warning on first run).
-- Highlights work in PDF and EPUB only. A PDF highlight can span up to 50 pages, and every page it covers must be
-  loaded while you select (scroll through them). Scanned pages are searchable after OCR but cannot be highlighted.
+- A PDF highlight can span up to 50 loaded pages. OCR 2.0 adds selectable text and highlights to scanned PDFs and pictures. Older OCR results remain searchable. Reprocess their pages to add word positions. Select native PDF text and OCR text separately when both appear on one page.
 - Password-protected PDFs can be read, but Shelf does not save the password, so their text is not indexed for
   search.
 - DRM-protected EPUB and Kindle books, `.doc`, `.xls`, `.ppt`, `.ods`, `.odp`, `.cbr` and other formats are not

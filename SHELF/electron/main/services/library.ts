@@ -9,7 +9,7 @@ import { notifyChanged, broadcast } from '../events'
 import { pdfjsDataDir, thumbPath } from '../paths'
 import { recentEvents, trace, writeReport } from '../diagnostics'
 import { createGuardedFs, FsTimeoutError, withTimeout, type FsBackend, type GuardedFs } from './fsGuard'
-import { fingerprintFileAsync } from './fingerprint'
+import { fingerprintFile, fingerprintFileAsync } from './fingerprint'
 import { SUPPORTED_EXT } from './text'
 import { getDocuments, removeThumb } from './documents'
 import { getSettings } from './settings'
@@ -338,11 +338,26 @@ export function relinkDocument(id: number, newPathRaw: string): DocumentRecord {
   if (clash) throw new Error(tx('That file is already in your library.'))
   const st = statSync(newPath)
   const folder = listFolders().find((f) => isInside(newPath, f.path))
-  db.prepare('DELETE FROM excluded_paths WHERE path = ?').run(newPath) // chosen by the user: keep it in the library
-  db.prepare(
-    `UPDATE documents SET path = ?, name = ?, folder_id = ?, rel_dir = ?, size = ?, modified_at = ?, missing = 0,
-       index_status = 'pending' WHERE id = ?`
-  ).run(newPath, basename(newPath), folder?.id ?? null, folder ? relDirOf(folder.path, newPath) : '', st.size, Math.floor(st.mtimeMs), id)
+  const modified = Math.floor(st.mtimeMs)
+  const ocr = getOcrRow(id)
+  const previousFingerprint = ocr ? db.prepare('SELECT fingerprint FROM documents WHERE id = ?').pluck().get(id) : null
+  const sameContents = newPath === doc.path && st.size === doc.size && modified === doc.modifiedAt ||
+    typeof previousFingerprint === 'string' && previousFingerprint === fingerprintFile(newPath)
+  db.transaction(() => {
+    db.prepare('DELETE FROM excluded_paths WHERE path = ?').run(newPath)
+    db.prepare(
+      `UPDATE documents SET path = ?, name = ?, folder_id = ?, rel_dir = ?, size = ?, modified_at = ?, missing = 0,
+         index_status = 'pending' WHERE id = ?`
+    ).run(newPath, basename(newPath), folder?.id ?? null, folder ? relDirOf(folder.path, newPath) : '', st.size, modified, id)
+    if (ocr && sameContents) {
+      db.prepare('UPDATE ocr_jobs SET file_mtime = ? WHERE document_id = ?').run(modified, id)
+      db.prepare('UPDATE ocr_layouts SET file_mtime = ? WHERE document_id = ?').run(modified, id)
+    } else if (ocr) {
+      db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND source = 'ocr'").run(id)
+      db.prepare('DELETE FROM ocr_layouts WHERE document_id = ?').run(id)
+      db.prepare('DELETE FROM ocr_jobs WHERE document_id = ?').run(id)
+    }
+  })()
   notifyChanged(['documents'], true)
   scanner.kickIndexing()
   return getDocuments([id])[0]
@@ -361,8 +376,13 @@ export function requestReindex(ids: number[] | 'all'): void {
 
 /** Rebuilds the FTS index structure from stored text (fast; no file access). */
 export function rebuildFts(): void {
-  getDb().prepare("INSERT INTO fts_pages(fts_pages) VALUES ('rebuild')").run()
-  getDb().prepare("INSERT INTO fts_pages(fts_pages) VALUES ('optimize')").run()
+  const db = getDb()
+  db.transaction(() => {
+    for (const index of ['fts_pages', 'fts_document_notes', 'fts_highlights']) {
+      db.prepare(`INSERT INTO ${index}(${index}) VALUES ('rebuild')`).run()
+      db.prepare(`INSERT INTO ${index}(${index}) VALUES ('optimize')`).run()
+    }
+  })()
 }
 
 /* ---------------------------------------------------------------- Scanner */
@@ -837,8 +857,8 @@ export class LibraryScanner {
    */
   private store(r: IndexResult, job: PendingDoc): StoreOutcome {
     const db = getDb()
-    const cur = db.prepare('SELECT path, modified_at, missing, type FROM documents WHERE id = ?').get(r.id) as
-      | { path: string; modified_at: number; missing: number; type: DocType }
+    const cur = db.prepare('SELECT path, modified_at, missing, type, fingerprint FROM documents WHERE id = ?').get(r.id) as
+      | { path: string; modified_at: number; missing: number; type: DocType; fingerprint: string | null }
       | undefined
     if (!cur) return 'removed' // removed while indexing
     if (cur.path !== job.path || cur.modified_at !== job.modified_at) {
@@ -849,10 +869,12 @@ export class LibraryScanner {
       // Native text is replaced; OCR text is kept unless the file itself changed since it was recognized.
       db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND source = 'text'").run(r.id)
       const ocr = getOcrRow(r.id)
-      if (ocr && ocr.file_mtime !== cur.modified_at) {
+      if (ocr && (ocr.file_mtime !== cur.modified_at || (cur.fingerprint && r.ok && r.fingerprint && r.fingerprint !== cur.fingerprint))) {
         db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND source = 'ocr'").run(r.id)
         db.prepare('DELETE FROM ocr_jobs WHERE document_id = ?').run(r.id)
+        db.prepare('DELETE FROM ocr_layouts WHERE document_id = ?').run(r.id)
       }
+      db.prepare('DELETE FROM ocr_layouts WHERE document_id = ? AND file_mtime <> ?').run(r.id, cur.modified_at)
       if (!r.ok) {
         const missing = r.error === 'File not found.'
         db.prepare("UPDATE documents SET index_status = 'failed', index_error = ?, missing = ? WHERE id = ?").run(
@@ -863,12 +885,10 @@ export class LibraryScanner {
         return
       }
       const ins = db.prepare("INSERT INTO doc_pages (doc_id, page, content, source) VALUES (?, ?, ?, 'text')")
-      const dropOcr = db.prepare("DELETE FROM doc_pages WHERE doc_id = ? AND page = ? AND source = 'ocr'")
       let len = 0
       r.pages.forEach((text, i) => {
         if (!text) return
         len += text.length
-        dropOcr.run(r.id, i + 1) // never index the same page twice
         ins.run(r.id, i + 1, text)
       })
       db.prepare(

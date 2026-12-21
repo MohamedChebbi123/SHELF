@@ -37,10 +37,15 @@ function withDirs(fn: (root: string) => Promise<void>): () => Promise<void> {
 }
 
 test(
-  'a backup restores highlights, notes, thumbnails and backgrounds into another library',
+  'a backup restores highlights, notes, OCR work and layouts, thumbnails and backgrounds into another library',
   withDirs(async (root) => {
     const source = join(root, 'source')
     const db = library(source, 'Original')
+    db.exec(`INSERT INTO doc_pages (doc_id, page, content, source) VALUES (1, 1, 'recognized phrase', 'ocr');
+      INSERT INTO ocr_jobs(document_id, status, language, pages_total, pages_done, file_mtime, created_at, updated_at)
+        VALUES (1, 'queued', 'eng', 2, 1, 0, 1, 1);
+      INSERT INTO ocr_pages(document_id, page, state) VALUES (1, 1, 'completed'), (1, 2, 'pending');
+      INSERT INTO ocr_layouts(document_id, page, file_mtime, data) VALUES (1, 1, 0, '{"width":1200,"height":800}');`)
     mkdirSync(join(source, 'thumbnails'))
     writeFileSync(join(source, 'thumbnails', '1.jpg'), 'thumb-of-original')
     mkdirSync(join(source, 'backgrounds'))
@@ -65,6 +70,9 @@ test(
     const restored = new Database(join(target, 'shelf.db'), { readonly: true })
     assert.equal((restored.prepare('SELECT text FROM highlights').get() as { text: string }).text, 'Original highlight')
     assert.equal((restored.prepare('SELECT body FROM document_notes').get() as { body: string }).body, 'Original note')
+    assert.equal(restored.prepare("SELECT content FROM doc_pages WHERE source = 'ocr'").pluck().get(), 'recognized phrase')
+    assert.equal(restored.prepare('SELECT state FROM ocr_pages WHERE page = 2').pluck().get(), 'pending')
+    assert.equal(restored.prepare('SELECT data FROM ocr_layouts WHERE page = 1').pluck().get(), '{"width":1200,"height":800}')
     restored.close()
     assert.equal(readFileSync(join(target, 'thumbnails', '1.jpg'), 'utf8'), 'thumb-of-original')
     assert.ok(existsSync(join(target, 'backgrounds', '0123456789abcdef.png')))

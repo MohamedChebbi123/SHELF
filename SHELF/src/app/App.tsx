@@ -25,10 +25,14 @@ import { AppearanceStudio } from '@/components/appearance/AppearanceStudio'
 import { SearchOverlay } from '@/components/search/SearchOverlay'
 import { CommandPalette } from '@/components/search/CommandPalette'
 import { Dialogs } from '@/components/dialogs/Dialogs'
+import { OcrDialogs } from '@/components/dialogs/OcrDialogs'
+import { LibraryTools } from '@/components/dialogs/LibraryTools'
+import { ReadAloud } from '@/components/reader/ReadAloud'
+import { HelpCenter } from '@/components/help/HelpCenter'
 import { t as tx } from '@shared/i18n'
 
 export function App() {
-  useBootstrap()
+  const bootstrapped = useBootstrap()
   useAppearanceRuntime()
   useShortcuts()
   useDropImport()
@@ -80,6 +84,10 @@ export function App() {
       <CommandPalette />
       <SearchOverlay />
       <Dialogs />
+      <OcrDialogs />
+      <LibraryTools />
+      <ReadAloud />
+      <HelpCenter bootstrapped={bootstrapped} />
       <Toaster />
       <DropOverlay />
       <PreviewBar />

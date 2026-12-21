@@ -2,7 +2,7 @@
   "name": "shelf",
   "productName": "Shelf",
   "desktopName": "shelf.desktop",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Shelf — a private, local-first library and reader for PDFs, EPUB books and documents.",
   "private": true,
   "main": "out/main/index.js",
@@ -78,7 +78,9 @@
       "buildResources": "build"
     },
     "files": [
-      "out/**",
+      "out/main/**",
+      "out/preload/**",
+      "out/renderer/**",
       "build/icon.png",
       "package.json",
       "!node_modules/**/*.map",
@@ -198,7 +200,9 @@
       ],
       "icon": "build/icon.png",
       "files": [
-        "out/**",
+        "out/main/**",
+        "out/preload/**",
+        "out/renderer/**",
         "build/icon.png",
         "package.json",
         "!node_modules/better-sqlite3/prebuilds/linux-x64*"
@@ -236,6 +240,7 @@
       "icon": "build/icon.png",
       "category": "Office",
       "mimeTypes": [
+        "x-scheme-handler/shelf-link",
         "application/pdf",
         "application/epub+zip",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -252,7 +257,9 @@
       "maintainer": "Mohamed Chebbi",
       "synopsis": "A private, local-first library and reader for your documents",
       "files": [
-        "out/**",
+        "out/main/**",
+        "out/preload/**",
+        "out/renderer/**",
         "build/icon.png",
         "package.json",
         "!node_modules/better-sqlite3/prebuilds/win32-x64*"

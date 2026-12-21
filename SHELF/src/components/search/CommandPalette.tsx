@@ -3,6 +3,8 @@ import { Dialog as D } from 'radix-ui'
 import { ArrowLeftRight, BarChart3, BookOpen, Clock, Columns2, FilePlus2, FileSearch, FolderPlus, Highlighter, Layers, Library, Maximize2, Moon, Palette, PanelLeft, RefreshCw, RotateCcw, Search, Settings, Star, Sun, Tag } from 'lucide-react'
 import { api } from '@/lib/api'
 import { addFolder, newCollection, newTag, openDoc, openFiles, refreshAll } from '@/lib/actions'
+import { openShelfLinks } from '@/lib/readerLinks'
+import { shelfLinkToken } from '@shared/readerLinks'
 import { cn, displayName } from '@/lib/utils'
 import { toggleFullscreen } from '@/hooks/useShortcuts'
 import { useApp } from '@/stores/app'
@@ -45,6 +47,8 @@ function commands(): Item[] {
   const dark = app.settings.theme !== 'light'
   const keys = app.settings.shortcuts
   const items: Item[] = [
+    { id: 'study-sessions', label: tx('Study sessions'), icon: <Layers />, group: 'Actions', run: () => useUi.getState().showLibraryTool('study') },
+    { id: 'find-duplicates', label: tx('Duplicate finder'), icon: <FileSearch />, group: 'Actions', run: () => useUi.getState().showLibraryTool('duplicates') },
     { id: 'go-all', label: tx('All Documents'), icon: <Library />, group: 'Go to', run: go('all') },
     { id: 'go-recent', label: tx('Recently Opened'), icon: <Clock />, group: 'Go to', run: go('recent') },
     { id: 'go-fav', label: tx('Favorites'), icon: <Star />, group: 'Go to', run: go('favorites') },
@@ -77,6 +81,7 @@ function commands(): Item[] {
       }
     })),
     { id: 'search', label: tx('Search inside documents'), icon: <FileSearch />, shortcut: shortcutLabel(keys, 'search'), group: 'Actions', run: () => useUi.getState().openSearch() },
+    { id: 'getting-started', label: tx('Getting started'), icon: <BookOpen />, group: 'Actions', run: () => useUi.getState().showHelp('tutorials') },
     { id: 'add-folder', label: tx('Add folder…'), icon: <FolderPlus />, shortcut: shortcutLabel(keys, 'addFolder'), group: 'Actions', run: () => void addFolder() },
     { id: 'open-file', label: tx('Open documents…'), icon: <FilePlus2 />, shortcut: shortcutLabel(keys, 'openFiles'), group: 'Actions', run: () => void openFiles() },
     { id: 'refresh', label: tx('Refresh all folders'), icon: <RefreshCw />, group: 'Actions', run: () => void refreshAll() },
@@ -147,6 +152,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   }, [q])
 
   const items = useMemo(() => {
+    const url = q.trim()
+    if (shelfLinkToken(url)) {
+      const item: Item = { id: 'open-link', label: tx('Open Shelf link'), icon: <BookOpen />, group: 'Actions', run: () => void openShelfLinks([url]) }
+      return [item]
+    }
     const query = q.trim().toLowerCase()
     const cmd = query ? all.filter((c) => c.label.toLowerCase().includes(query) || c.hint?.toLowerCase().includes(query)) : all.filter((c) => c.group === 'Actions').slice(0, 5)
     const docItems: Item[] = docs.map((d) => ({

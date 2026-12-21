@@ -7,7 +7,9 @@ import { openExternal } from '@/lib/actions'
 import { registerReader } from '@/lib/readerBus'
 import { useShortcutLabel } from '@/hooks/useShortcuts'
 import { clearHighlights, setHighlights } from '@/lib/highlights'
-import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
+import { collectText, findAll, normalizeQuery, passageMatch, rangesFor } from '@/lib/textMatch'
+import { openShelfLinks, reportMissingPassage } from '@/lib/readerLinks'
+import { shelfLinkToken } from '@shared/readerLinks'
 import { clamp } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
@@ -18,7 +20,7 @@ import { RangeRow } from './ReaderRange'
 import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
-import { SidePanel, type OutlineEntry, type PanelTab } from './SidePanel'
+import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { anchorFromSelection, parseAnchor, resolveAnchor } from './pdfAnchors'
 import { useFlowHighlights } from './useFlowHighlights'
 import { useProgressSaver } from './useProgressSaver'
@@ -49,6 +51,9 @@ function assetPath(src: string): string {
 
 /** Sanitizes converted HTML; relative images (Markdown, saved web pages) go through the confined shelf://asset handler. */
 function sanitize(html: string, docId: number, rewriteImages: boolean): string {
+  DOMPurify.addHook('uponSanitizeAttribute', (node, event) => {
+    if (node.tagName === 'A' && event.attrName === 'href' && shelfLinkToken(event.attrValue)) event.forceKeepAttr = true
+  })
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node.tagName === 'A') {
       const href = node.getAttribute('href') ?? ''
@@ -79,6 +84,7 @@ function sanitize(html: string, docId: number, rewriteImages: boolean): string {
     })
   } finally {
     DOMPurify.removeHook('afterSanitizeAttributes')
+    DOMPurify.removeHook('uponSanitizeAttribute')
   }
 }
 
@@ -92,7 +98,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [percent, setPercent] = useState(0)
-  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [panel, setPanel] = useReaderPanel(tab.intent)
   const [outline, setOutline] = useState<OutlineEntry[] | null>(null)
   const [bmNonce, setBmNonce] = useState(0)
   const [scale, setScale] = useState(typeof tab.state.zoom === 'number' ? tab.state.zoom : 1)
@@ -106,6 +112,9 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const saveProgress = useProgressSaver(doc.id)
   const owner = `flow:${tab.id}`
   useReadingSession(doc.id, doc.type, tab.id, () => frac.current)
+  const tablePassage = doc.type === 'xlsx' || doc.type === 'csv' ? tab.intent?.passage : undefined
+  const tablePage = tablePassage?.page
+  const tablePosition = tablePassage?.position
 
   useEffect(() => {
     let cancelled = false
@@ -113,7 +122,8 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     setError(null)
     void (async () => {
       try {
-        const [c, progress] = await Promise.all([api('docs:content', doc.id), api('progress:get', doc.id)])
+        const target = tablePage !== undefined && tablePosition !== undefined ? { page: tablePage, position: tablePosition } : undefined
+        const [c, progress] = await Promise.all([api('docs:content', doc.id, target), api('progress:get', doc.id)])
         if (cancelled) return
         const remember = useApp.getState().settings.rememberPosition
         pendingScroll.current = {
@@ -131,7 +141,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       clearHighlights(owner)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id, reload])
+  }, [doc.id, reload, tablePage, tablePosition])
 
   const html = useMemo(() => {
     if (!content) return null
@@ -249,29 +259,54 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     const article = articleRef.current
     const q = normalizeQuery(find.query)
     const pageHint = tab.intent?.search === find.query ? tab.intent?.page : undefined
+    const passage = tab.intent?.search === find.query ? tab.intent.passage : undefined
     const sections = doc.type === 'pptx' ? ':scope > div > section' : doc.type === 'xlsx' ? ':scope > div > h2' : null
-    const section = article && pageHint && sections ? article.querySelectorAll(sections)[pageHint - 1] : undefined
+    const sectionList = article && pageHint && sections ? article.querySelectorAll(sections) : null
+    const section = sectionList && pageHint ? sectionList[Math.min(pageHint, sectionList.length) - 1] : undefined
     if (!find.open || !q || !article || !content) {
       setRanges([])
       setHighlights(owner, [])
       return
     }
     const t = setTimeout(() => {
-      const map = collectText(article)
-      const r = rangesFor(map, findAll(map.text, q, 5000))
+      const map = collectText(article, true)
+      const matches = findAll(map.text, q, 5000)
+      const r = rangesFor(map, matches)
       setRanges(r)
       if (section) {
-        const k = r.findIndex((match) => {
-          if (doc.type === 'pptx') return section.contains(match.startContainer)
-          const table = section.nextElementSibling
-          return section.contains(match.startContainer) || table?.contains(match.startContainer)
-        })
-        if (k !== -1) {
-          setCur(k)
-          return
+        const table = doc.type === 'xlsx' ? section.nextElementSibling : null
+        if (passage) {
+          // Locate the requested sheet or slide even when earlier sections filled the find result limit.
+          const scope = collectText(table ?? section, true)
+          const within = findAll(scope.text, q, 5000)
+          const windowPosition = table?.getAttribute('data-match-position')
+          const anchor = windowPosition == null ? passage : { ...passage, position: Number(windowPosition) }
+          const selected = passageMatch(scope.text, within, anchor)
+          const range = selected < 0 ? undefined : rangesFor(scope, [within[selected]])[0]
+          if (range) {
+            const index = r.findIndex((candidate) => candidate.startContainer === range.startContainer && candidate.startOffset === range.startOffset)
+            if (index === -1) setRanges([...r, range])
+            setCur(index === -1 ? r.length : index)
+            return
+          }
+          reportMissingPassage(passage)
+        } else {
+          const index = r.findIndex((range) => section.contains(range.startContainer) || table?.contains(range.startContainer))
+          if (index !== -1) {
+            setCur(index)
+            return
+          }
         }
         setRanges([])
         section.scrollIntoView({ block: 'start' })
+        return
+      }
+      if (passage) {
+        const windowPosition = article.querySelector('[data-match-position]')?.getAttribute('data-match-position')
+        const anchor = windowPosition == null ? passage : { ...passage, position: Number(windowPosition) }
+        const selected = passageMatch(map.text, matches, anchor)
+        if (selected >= 0) setCur(selected)
+        else reportMissingPassage(passage)
         return
       }
       const el = scrollRef.current
@@ -316,7 +351,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     } catch (e) {
       toast.error(errorMessage(e))
     }
-  }, [doc.id])
+  }, [doc.id, setPanel])
 
   const cmds = useRef({ setZoom, scale, addBookmark })
   cmds.current = { setZoom, scale, addBookmark }
@@ -359,6 +394,8 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       }
       const target = articleRef.current?.querySelector(`[id="${CSS.escape(id)}"],[id="user-content-${CSS.escape(id)}"],[name="${CSS.escape(id)}"]`)
       target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (shelfLinkToken(href)) {
+      void openShelfLinks([href])
     } else if (/^(https?:|mailto:)/i.test(href)) {
       // The main process validates the address and asks before opening it in the browser.
       window.open(href, '_blank', 'noopener')
@@ -373,7 +410,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const zoomOutShortcut = useShortcutLabel('zoomOut')
   const right = (
     <>
-      <ToolButton label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton tour="reader-size" label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.1)}>
         <Minus size={15} />
       </ToolButton>
       <button onClick={() => setZoom(1)} title={tx('Reset zoom')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
@@ -385,7 +422,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       <ToolbarDivider />
       <Dropdown>
         <DropdownTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
+          <Button variant="ghost" size="icon-sm" data-tour="reader-appearance" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
             <Type size={15} />
           </Button>
         </DropdownTrigger>
@@ -518,6 +555,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         {panel && (
           <SidePanel
             docId={doc.id}
+            annotationTarget={tab.intent?.annotation ? { ...tab.intent.annotation, nonce: tab.intent.nonce } : undefined}
             tab={panel}
             onTab={setPanel}
             onClose={() => setPanel(null)}

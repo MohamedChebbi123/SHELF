@@ -76,6 +76,8 @@ export function reconcileMoved(db: Database.Database, since: number, fingerprint
       ).run(n.path, row.folder_id, row.rel_dir, row.name, row.created_at, n.modified_at, fp, old.id)
       // Same content: the existing text index stays valid.
       db.prepare('UPDATE documents SET indexed_mtime = modified_at WHERE id = ? AND index_status IN (\'indexed\', \'empty\')').run(old.id)
+      db.prepare('UPDATE ocr_layouts SET file_mtime = ? WHERE document_id = ?').run(n.modified_at, old.id)
+      db.prepare('UPDATE ocr_jobs SET file_mtime = ? WHERE document_id = ?').run(n.modified_at, old.id)
     })()
     moved.push({ id: old.id, from: old.path, to: n.path })
   }

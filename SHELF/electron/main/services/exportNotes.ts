@@ -1,6 +1,7 @@
 // Exports highlights and document notes as a Markdown file that reads well as plain text too
 // (Obsidian, Notion, Word, any text editor).
 import { pdfHighlightLastPage, type DocType, type DocumentNote, type HighlightWithDoc } from '../../../shared/types'
+import { t as tx } from '../../../shared/i18n'
 
 export interface ExportDocument {
   id: number
@@ -38,7 +39,7 @@ export function highlightsToMarkdown(
   docs: ExportDocument[],
   highlights: HighlightWithDoc[],
   notes: DocumentNote[],
-  opts: { title?: string; exportedAt?: number } = {}
+  opts: { title?: string; exportedAt?: number; links?: ReadonlyMap<number, string> } = {}
 ): string {
   const exportedAt = opts.exportedAt ?? Date.now()
   const out: string[] = []
@@ -68,6 +69,8 @@ export function highlightsToMarkdown(
         out.push('', quote(h.text))
         const info = [where(doc.type, h.page, h.location), COLOR_LABEL[h.color] ?? h.color, day(h.createdAt)].filter(Boolean).join(' · ')
         out.push('', `<sub>${info}</sub>`)
+        const link = opts.links?.get(h.id)
+        if (link) out.push('', `[${tx('Open in Shelf')}](${link})`)
         if (h.note.trim()) out.push('', `**Note:** ${h.note.replace(/\r\n?/g, '\n').trim()}`)
       }
     }

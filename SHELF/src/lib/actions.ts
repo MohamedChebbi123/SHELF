@@ -27,12 +27,13 @@ async function tryRun(fn: () => Promise<unknown>, failure: string): Promise<bool
   }
 }
 
-export async function addFolder(): Promise<void> {
+export async function addFolder(): Promise<boolean> {
   const folder = await attempt(() => api('folders:pick'), 'Could not add folder')
   if (folder) {
     await useApp.getState().loadFolders()
     toast.success(tx('Added “{name}” — scanning for documents…', { name: folder.name }))
   }
+  return Boolean(folder)
 }
 
 export async function addFolderPath(path: string): Promise<void> {

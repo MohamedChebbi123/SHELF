@@ -8,6 +8,7 @@ import { EpubReader } from './EpubReader'
 import { FlowReader } from './FlowReader'
 import { ImageReader } from './ImageReader'
 import { PdfReader } from './PdfReader'
+import { VideoReader } from './VideoReader'
 import { IMAGE_TYPES } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
@@ -43,8 +44,11 @@ export function ReaderHost({ tabId }: { tabId?: string }) {
         <span className="mt-2 block break-all font-mono text-2xs text-subtle">{doc.path}</span>
       </EmptyState>
     )
-  if (doc.type === 'pdf') return <PdfReader key={tab.id} tab={tab} doc={doc} />
-  if (doc.type === 'epub') return <EpubReader key={tab.id} tab={tab} doc={doc} />
-  if (IMAGE_TYPES.includes(doc.type)) return <ImageReader key={tab.id} tab={tab} doc={doc} />
-  return <FlowReader key={tab.id} tab={tab} doc={doc} />
+  // A relink or a refreshed file revision must not resolve a passage against the old reader contents.
+  const key = `${tab.id}:${doc.path}:${doc.modifiedAt}`
+  if (doc.type === 'pdf') return <PdfReader key={key} tab={tab} doc={doc} />
+  if (doc.type === 'epub') return <EpubReader key={key} tab={tab} doc={doc} />
+  if (doc.type === 'video') return <VideoReader key={key} doc={doc} />
+  if (IMAGE_TYPES.includes(doc.type)) return <ImageReader key={key} tab={tab} doc={doc} />
+  return <FlowReader key={key} tab={tab} doc={doc} />
 }

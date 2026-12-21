@@ -20,6 +20,7 @@ import {
   DropdownTrigger
 } from '@/components/ui/menu'
 import { Tip } from '@/components/ui/misc'
+import { PageHelpButton } from '@/components/help/HelpCenter'
 import { t as tx } from '@shared/i18n'
 
 const VIEW_LABEL = { library: 'Library', settings: 'Settings', highlights: 'Highlights', stats: 'Statistics', appearance: 'Appearance Studio' } as const
@@ -131,6 +132,7 @@ export function TopBar() {
           </DropdownContent>
         </Dropdown>
       )}
+      <PageHelpButton page={homeActive ? view : inSplit(split, activeId) ? 'split' : 'reader'} className="no-drag mb-1" />
     </header>
   )
 }

@@ -1,5 +1,7 @@
 // Spanish interface texts, keyed by the English text. A missing entry shows English. Keep {placeholders} unchanged.
 
+import { helpMessages } from './help'
+
 /** Singular / plural forms for counted nouns (see plural()). */
 export const ES_NOUNS: Record<string, [string, string]> = {
   document: ['documento', 'documentos'],
@@ -26,6 +28,32 @@ export const ES_NOUNS: Record<string, [string, string]> = {
 }
 
 export const es: Record<string, string> = {
+  'No documents from this session are in the library.': 'No hay documentos de esta sesión en la biblioteca.',
+  'Study sessions': 'Sesiones de estudio',
+  'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Guarda las pestañas abiertas y su disposición. Al abrir una sesión se reemplazan las pestañas actuales.',
+  'Session name': 'Nombre de la sesión',
+  'Duplicate finder': 'Buscar duplicados',
+  'Choose copies to hide. Keep at least one copy in each group.': 'Elige las copias que quieras ocultar. Conserva al menos una por grupo.',
+  'Hide selected copies': 'Ocultar copias seleccionadas',
+  'Comparing files…': 'Comparando archivos…',
+  'No duplicate files found.': 'No se encontraron archivos duplicados.',
+  'Matching copies': 'Copias idénticas',
+  'Show in library': 'Mostrar en la biblioteca',
+  'The selected voice could not read this text.': 'La voz seleccionada no pudo leer este texto.',
+  'No indexed text is available here. Run OCR on scanned pages.': 'Aquí no hay texto indexado. Ejecuta OCR en las páginas escaneadas.',
+  'Read aloud': 'Leer en voz alta',
+  'No offline system voices are available.': 'No hay voces del sistema disponibles sin conexión.',
+  'System voice': 'Voz del sistema',
+  'Play': 'Reproducir',
+  'Resume': 'Continuar',
+  'Pause': 'Pausar',
+  'Stop': 'Detener',
+  'Could not play this video': 'No se pudo reproducir este vídeo',
+  'Open in default app': 'Abrir en la aplicación predeterminada',
+  'The file may be unavailable or use an unsupported video or audio codec.': 'Puede que el archivo no esté disponible o que use un códec de vídeo o audio incompatible.',
+  'Video': 'Vídeo',
+  'Videos': 'Vídeos',
+  ...helpMessages('es'),
   "slide {n}": "diap. {n}",
   "sheet {n}": "hoja {n}",
   "Update saved view": "Actualizar vista guardada",

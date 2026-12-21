@@ -71,7 +71,8 @@ export function anchorFromSelection(layer: HTMLElement, range: Range): { anchor:
   const text = map.text.slice(start, end).replace(/\s+/g, ' ').trim()
   if (!text) return null
   return {
-    anchor: { start, end, prefix: map.text.slice(Math.max(0, start - CONTEXT), start), suffix: map.text.slice(end, end + CONTEXT) },
+    anchor: { start, end, prefix: map.text.slice(Math.max(0, start - CONTEXT), start), suffix: map.text.slice(end, end + CONTEXT),
+      ...(layer.hasAttribute('data-ocr-layer') ? { ocr: true } : {}) },
     text
   }
 }

@@ -7,7 +7,7 @@ import { convertFile, isConverted } from '../formats'
 import { comicPages, displayableImage, imagePageCount, openComic } from '../formats/images'
 import type JSZip from 'jszip'
 import { stat } from 'node:fs/promises'
-import type { DocContent, DocType } from '../../../shared/types'
+import type { DocContent, DocType, TableReadingTarget } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const MAX_READ_BYTES = 1024 * 1024 * 1024
@@ -119,7 +119,7 @@ export async function readImagePage(id: number, index: number): Promise<{ data: 
   throw new Error(tx('Not a picture or comic.'))
 }
 
-export async function readContent(id: number): Promise<DocContent> {
+export async function readContent(id: number, target?: TableReadingTarget): Promise<DocContent> {
   const { path, type } = await resolveDoc(id)
   try {
     if (type === 'docx') {
@@ -138,7 +138,7 @@ export async function readContent(id: number): Promise<DocContent> {
       }
     }
     if (isConverted(type)) {
-      const c = await convertFile(path, type)
+      const c = await convertFile(path, type, target)
       return { kind: 'html', html: c.html, warnings: c.warnings.slice(0, 5), assets: c.assets }
     }
     if (type === 'txt' || type === 'md') {

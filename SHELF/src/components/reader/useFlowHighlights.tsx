@@ -10,12 +10,12 @@ type Selection =
   | (ToolbarAnchor & { mode: 'create'; location: string; text: string })
   | (ToolbarAnchor & { mode: 'edit'; id: number })
 
-export function useFlowHighlights(docId: number, owner: string, articleRef: RefObject<HTMLElement | null>, content: unknown, html: string | null, enabled: boolean) {
+export function useFlowHighlights(docId: number, owner: string, articleRef: RefObject<HTMLElement | null>, content: unknown, html: string | null, enabled: boolean, page?: number) {
   const { highlights, add, update, remove } = useHighlights(docId)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [resolved, setResolved] = useState<Array<{ highlight: Highlight; range: Range; start: number; end: number }>>([])
   const group = `${owner}:annotation:`
-  const visibleHighlights = useMemo(() => enabled ? highlights : [], [enabled, highlights])
+  const visibleHighlights = useMemo(() => enabled ? highlights.filter((highlight) => page === undefined || highlight.page === page) : [], [enabled, highlights, page])
 
   useLayoutEffect(() => {
     const article = articleRef.current
@@ -65,7 +65,7 @@ export function useFlowHighlights(docId: number, owner: string, articleRef: RefO
   const toolbar = selection?.mode === 'create' ? (
     <HighlightToolbar mode="create" rect={selection.rect} text={selection.text} onClose={close}
       onCreate={(color, note) => {
-        void add({ page: null, location: selection.location, text: selection.text, color, note })
+        void add({ page: page ?? null, location: selection.location, text: selection.text, color, note })
         document.getSelection()?.removeAllRanges()
         close()
       }}

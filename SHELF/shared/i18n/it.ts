@@ -1,5 +1,7 @@
 // Italian interface texts, keyed by the English text. A missing entry shows English. Keep {placeholders} unchanged.
 
+import { helpMessages } from './help'
+
 /** Singular / plural forms for counted nouns (see plural()). */
 export const IT_NOUNS: Record<string, [string, string]> = {
   document: ['documento', 'documenti'],
@@ -26,6 +28,32 @@ export const IT_NOUNS: Record<string, [string, string]> = {
 }
 
 export const it: Record<string, string> = {
+  'No documents from this session are in the library.': 'Nessun documento di questa sessione è nella biblioteca.',
+  'Study sessions': 'Sessioni di studio',
+  'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Salva le schede aperte e la loro disposizione. Aprire una sessione sostituisce le schede attuali.',
+  'Session name': 'Nome della sessione',
+  'Duplicate finder': 'Ricerca duplicati',
+  'Choose copies to hide. Keep at least one copy in each group.': 'Scegli le copie da nascondere. Conserva almeno una copia per gruppo.',
+  'Hide selected copies': 'Nascondi le copie selezionate',
+  'Comparing files…': 'Confronto dei file…',
+  'No duplicate files found.': 'Nessun file duplicato trovato.',
+  'Matching copies': 'Copie identiche',
+  'Show in library': 'Mostra nella biblioteca',
+  'The selected voice could not read this text.': 'La voce selezionata non ha potuto leggere il testo.',
+  'No indexed text is available here. Run OCR on scanned pages.': 'Qui non è disponibile testo indicizzato. Esegui l’OCR sulle pagine scansionate.',
+  'Read aloud': 'Leggi ad alta voce',
+  'No offline system voices are available.': 'Nessuna voce di sistema offline disponibile.',
+  'System voice': 'Voce di sistema',
+  'Play': 'Riproduci',
+  'Resume': 'Riprendi',
+  'Pause': 'Metti in pausa',
+  'Stop': 'Interrompi',
+  'Could not play this video': 'Impossibile riprodurre questo video',
+  'Open in default app': 'Apri nell’app predefinita',
+  'The file may be unavailable or use an unsupported video or audio codec.': 'Il file potrebbe non essere disponibile o usare un codec video o audio non supportato.',
+  'Video': 'Video',
+  'Videos': 'Video',
+  ...helpMessages('it'),
   "slide {n}": "diap. {n}",
   "sheet {n}": "foglio {n}",
   "Update saved view": "Aggiorna vista salvata",

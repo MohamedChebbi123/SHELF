@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ExternalLink, FileWarning, Minus, Plus, RotateCw } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
@@ -12,8 +12,13 @@ import { Button } from '@/components/ui/button'
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from '@/components/ui/menu'
 import { EmptyState, Spinner } from '@/components/ui/misc'
 import { OcrBanner } from './OcrBanner'
+import { mountOcrText, useOcrLayout } from './ocrLayer'
+import { useFlowHighlights } from './useFlowHighlights'
+import { FindBar } from './FindBar'
+import { collectText, findAll, normalizeQuery, passageMatch, rangesFor } from '@/lib/textMatch'
+import { setHighlights } from '@/lib/highlights'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
-import { SidePanel, type PanelTab } from './SidePanel'
+import { SidePanel, useReaderPanel } from './SidePanel'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import type { DocumentRecord } from '@shared/types'
@@ -30,6 +35,7 @@ const KEEP = 3
  */
 export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const scrollRef = useRef<HTMLDivElement>(null)
+  const textRef = useRef<HTMLDivElement>(null)
   const [count, setCount] = useState<number | null>(null)
   const [index, setIndex] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -39,13 +45,18 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const sideways = rotation % 180 !== 0
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
-  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [panel, setPanel] = useReaderPanel(tab.intent)
   const [bmNonce, setBmNonce] = useState(0)
   const [urls, setUrls] = useState<Map<number, string>>(new Map())
   const loading = useRef(new Set<number>())
   const saveProgress = useProgressSaver(doc.id)
   const frac = useRef(0)
   const session = useReadingSession(doc.id, doc.type, tab.id, () => frac.current)
+  const ocr = useOcrLayout(doc.id, index + 1, doc.modifiedAt)
+  const [find, setFind] = useState({ open: false, query: '', focus: 0 })
+  const [matchIndex, setMatchIndex] = useState(0)
+  const [matches, setMatches] = useState<Range[]>([])
+  const owner = `image:${tab.id}:${index}`
 
   /* ---------------------------------------------------------------- loading */
   useEffect(() => {
@@ -182,7 +193,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     } catch (e) {
       toast.error(errorMessage(e))
     }
-  }, [doc.id, index])
+  }, [doc.id, index, setPanel])
 
   const zoomInShortcut = useShortcutLabel('zoomIn')
   const zoomOutShortcut = useShortcutLabel('zoomOut')
@@ -194,7 +205,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         zoomIn: () => cmds.current.setZoom(cmds.current.scale * 1.2),
         zoomOut: () => cmds.current.setZoom(cmds.current.scale / 1.2),
         zoomReset: () => cmds.current.setZoom('fit-page'),
-        find: () => toast.info(tx('Pictures have no text to find. Recognized text (OCR) is found by the library search.')),
+        find: () => setFind((previous) => ({ ...previous, open: true, focus: previous.focus + 1 })),
         nextPage: () => cmds.current.go(cmds.current.index + 1),
         prevPage: () => cmds.current.go(cmds.current.index - 1),
         firstPage: () => cmds.current.go(0),
@@ -233,6 +244,51 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     return () => el.removeEventListener('wheel', onWheel)
   }, [count, session])
 
+
+  const w = natural ? Math.round(natural.w * scale) : undefined
+  const h = natural ? Math.round(natural.h * scale) : undefined
+  const frameWidth = sideways ? h : w
+  const frameHeight = sideways ? w : h
+  useLayoutEffect(() => {
+    if (!ocr || !textRef.current || !frameWidth || !frameHeight) return
+    const layer = mountOcrText(textRef.current, ocr, { width: frameWidth, height: frameHeight }, rotation)
+    return () => layer.remove()
+  }, [ocr, frameWidth, frameHeight, rotation])
+  const annotations = useFlowHighlights(doc.id, owner, textRef, ocr, `${frameWidth}:${frameHeight}:${rotation}`, Boolean(ocr), index + 1)
+  const { highlights, rangeForHighlight } = annotations
+  const [highlightFocus, setHighlightFocus] = useState<number | undefined>()
+  useEffect(() => {
+    const intent = tab.intent
+    if (intent?.search) setFind((previous) => ({ open: true, query: intent.search!, focus: previous.focus + 1 }))
+    if (intent?.highlightId) setHighlightFocus(intent.highlightId)
+  }, [tab.intent])
+  useEffect(() => {
+    if (!highlightFocus || !count) return
+    const highlight = highlights.find((item) => item.id === highlightFocus)
+    if (!highlight?.page) return
+    if (highlight.page !== index + 1) { setIndex(clamp(highlight.page - 1, 0, count - 1)); return }
+    const range = rangeForHighlight(highlight)
+    if (!range) return
+    range.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    setHighlightFocus(undefined)
+  }, [highlightFocus, highlights, rangeForHighlight, index, count])
+  useLayoutEffect(() => {
+    const root = textRef.current
+    const query = normalizeQuery(find.query)
+    if (!root || !ocr || !find.open || !query) { setMatches([]); return }
+    const map = collectText(root)
+    const found = findAll(map.text, query)
+    const passage = tab.intent?.search === find.query ? tab.intent.passage : undefined
+    setMatches(rangesFor(map, found))
+    setMatchIndex(passage ? Math.max(0, passageMatch(map.text, found, passage)) : 0)
+  }, [ocr, frameWidth, frameHeight, rotation, find.open, find.query, tab.intent])
+  useEffect(() => {
+    const match = matches[matchIndex]
+    setHighlights(owner, matches, match ?? null)
+    match?.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    return () => setHighlights(owner, [])
+  }, [matches, matchIndex, owner])
+  const openFind = () => setFind((previous) => ({ ...previous, open: true, focus: previous.focus + 1 }))
 
   /* ---------------------------------------------------------------- render */
   if (error) {
@@ -281,7 +337,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           <ToolbarDivider />
         </>
       )}
-      <ToolButton label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
+      <ToolButton tour="reader-size" label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
         <Minus size={15} />
       </ToolButton>
       <Dropdown>
@@ -314,10 +370,6 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     </>
   )
 
-  const w = natural ? Math.round(natural.w * scale) : undefined
-  const h = natural ? Math.round(natural.h * scale) : undefined
-  const frameWidth = sideways ? h : w
-  const frameHeight = sideways ? w : h
   return (
     <div className="flex h-full flex-col">
       <ReaderToolbar
@@ -327,11 +379,21 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         onRotate={(degrees) => useTabs.getState().updateState(tab.id, { rotation: (rotation + degrees + 360) % 360 })}
         panelOpen={panel !== null}
         onTogglePanel={() => setPanel(panel ? null : 'bookmarks')}
-        onFind={() => toast.info(tx('Pictures have no text to find. Recognized text (OCR) is found by the library search.'))}
+        onFind={openFind}
         onBookmark={() => void addBookmark()}
       />
       {doc.type === 'image' && <OcrBanner doc={doc} />}
+      {tab.intent?.passage?.page === index + 1 && (
+        <p className="shrink-0 border-b border-line bg-surface px-4 py-2 text-[13px] text-muted" dir="auto">
+          {tab.intent.passage.before}<mark className="bg-accent-soft text-fg">{tab.intent.passage.text}</mark>{tab.intent.passage.after}
+        </p>
+      )}
       <div className="relative flex min-h-0 flex-1">
+        {find.open && <FindBar query={find.query} onQuery={(query) => setFind((value) => ({ ...value, query }))}
+          total={matches.length} current={matchIndex} searching={false} focusNonce={find.focus}
+          onPrev={() => setMatchIndex((i) => (i - 1 + matches.length) % Math.max(1, matches.length))}
+          onNext={() => setMatchIndex((i) => (i + 1) % Math.max(1, matches.length))}
+          onClose={() => setFind((value) => ({ ...value, open: false }))} />}
         <div
           ref={scrollRef}
           tabIndex={-1}
@@ -368,6 +430,8 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                     transform: `translate(-50%, -50%) rotate(${rotation}deg)`
                   } : undefined}
                 />
+                {ocr && <div ref={textRef} className="textLayer" style={{ pointerEvents: 'none' }} data-ocr-layer
+                  onMouseUp={annotations.onSelection} onClick={annotations.onClick} />}
               </div>
             </div>
           )}
@@ -375,6 +439,7 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         {panel && (
           <SidePanel
             docId={doc.id}
+            annotationTarget={tab.intent?.annotation ? { ...tab.intent.annotation, nonce: tab.intent.nonce } : undefined}
             tab={panel}
             onTab={setPanel}
             onClose={() => setPanel(null)}
@@ -384,9 +449,15 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             onAddBookmark={() => void addBookmark()}
             onOpenBookmark={(b) => b.page && go(b.page - 1)}
             describeBookmark={(b) => tx('Page {page}', { page: b.page ?? '?' })}
+            highlights={doc.type === 'image' ? annotations.highlights : undefined}
+            onOpenHighlight={(highlight) => setHighlightFocus(highlight.id)}
+            onUpdateHighlight={(id, patch) => void annotations.update(id, patch)}
+            onRemoveHighlight={(id) => void annotations.remove(id)}
+            describeHighlight={(highlight) => tx('Page {page}', { page: highlight.page ?? '?' })}
           />
         )}
       </div>
+      {annotations.toolbar}
     </div>
   )
 }

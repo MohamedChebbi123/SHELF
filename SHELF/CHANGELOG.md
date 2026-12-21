@@ -2,6 +2,24 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.13.0
+
+### Added
+
+- Watch local MP4, M4V, and WebM tutorials beside a document in split view. Playback depends on the codecs available to Shelf.
+- Save open tabs and their split layout as a named study session.
+- Find duplicate files by content, review their paths, and hide or restore copies while keeping their annotations and files.
+- Read PDF, EPUB, and OCR text aloud with an installed offline system voice.
+- Queue OCR for multiple PDFs or pictures with one language and quality preset. Track, cancel, and retry jobs from the OCR queue.
+- Search document text, highlights, and notes. Expand document results to find individual passages and copy local links to passages or highlights.
+- Open **Getting started** for tutorials and on-page guides in the app.
+
+### Improved
+
+- OCR recognizes scanned content on pages with selectable text, supports page ranges and quality presets, and offers selectable text and highlights for newly recognized PDFs and pictures.
+- OCR preserves completed pages across cancellation and restart, handles stalled workers, and supports mixed-language recognition and optional local language files.
+- Search results show more precise positions in PDFs, EPUBs, spreadsheets, and presentations. Note exports can include local links back to Shelf.
+
 ## 0.12.0
 
 ### Added

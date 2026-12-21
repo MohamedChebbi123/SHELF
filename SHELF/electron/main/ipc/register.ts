@@ -17,20 +17,24 @@ import * as org from '../services/organize'
 import { readContent, readEpubData, readImageInfo, readImagePage, readPdfData } from '../services/content'
 import * as ann from '../services/annotations'
 import { getOcrJob } from '../services/ocrJobs'
+import { readOcrLayout } from '../services/ocrResults'
 import * as stats from '../services/stats'
 import * as ocr from '../services/ocr'
 import * as appearance from '../services/appearance'
-import { search } from '../services/search'
+import { search, searchPassages } from '../services/search'
+import { highlightLink, passageLink, resolveReaderLink } from '../services/readerLinks'
 import { documentQuery, getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
 import { checkForUpdates, getUpdateStatus, installUpdate, openUpdatePage, scheduleUpdateChecks } from '../services/updater'
 import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
-import { takeLaunchDocuments } from '../openFiles'
+import { takeLaunchDocuments, takeLaunchReaderLinks } from '../openFiles'
 import * as sidecar from '../services/sidecar'
 import { writeMetadataToFile, writeMetadataToFiles } from '../services/fileMetadata'
 import { getLocale, plural, t as tx } from '../../../shared/i18n'
 import { grantPath, takeGrants } from '../pathGrants'
 import { PATH_GRANT_CHANNEL } from '../../../shared/ipc'
+import { deleteStudySession, getStudySessions, saveStudySession } from '../services/settings'
+import { findDuplicates, listHiddenDuplicates, setDuplicatesHidden } from '../services/duplicates'
 
 const id = z.number().int().positive()
 const ids = z.array(id).max(100_000)
@@ -132,6 +136,20 @@ export function registerIpc(): void {
     windowOf(e)?.webContents.setZoomFactor(f)
   })
   handle('app:takeLaunchDocuments', null, () => takeLaunchDocuments())
+  handle('links:takeLaunch', null, () => takeLaunchReaderLinks())
+  handle('links:resolve', z.tuple([z.string().max(100)]), (_e, url) => resolveReaderLink(url))
+  handle('links:copyHighlight', z.tuple([id]), (_e, highlightId) => {
+    clipboard.writeText(highlightLink(ann.getHighlight(highlightId)))
+  })
+  handle('links:copyPassage', z.tuple([id, z.object({
+    page: id,
+    text: z.string().min(1).max(500),
+    before: z.string().max(80),
+    after: z.string().max(80),
+    position: z.number().min(0).max(1).optional()
+  })]), (_e, documentId, anchor) => {
+    clipboard.writeText(passageLink(documentId, anchor))
+  })
 
   /* Backup & restore */
   const backupFilter = (): Electron.FileFilter => ({ name: tx('Shelf backup'), extensions: [BACKUP_EXTENSION] })
@@ -251,6 +269,25 @@ export function registerIpc(): void {
   handle('update:openPage', null, () => openUpdatePage())
   handle('session:get', null, () => getSession())
   handle('session:set', z.tuple([sessionSchema]), (_e, s) => setSession(s))
+  handle('study:list', null, getStudySessions)
+  handle('study:save', z.tuple([z.string().trim().min(1).max(120), sessionSchema]), (_e, name, layout) => saveStudySession(name, layout))
+  handle('study:delete', z.tuple([z.uuid()]), (_e, key) => deleteStudySession(key))
+  handle('docs:duplicates', null, findDuplicates)
+  handle('docs:hiddenDuplicates', null, listHiddenDuplicates)
+  handle('docs:setDuplicatesHidden', z.tuple([ids, z.boolean()]), (_e, documents, hidden) => {
+    setDuplicatesHidden(documents, hidden)
+    notifyChanged(['documents'])
+  })
+  handle('docs:speechText', z.tuple([id, z.number().int().nonnegative()]), (_e, docId, fromPage) => {
+    return getDb().prepare(`
+      SELECT page, content AS text FROM (
+        SELECT p.page, p.content, row_number() OVER (PARTITION BY p.page ORDER BY (p.source = 'ocr') DESC, p.id) AS rank
+        FROM doc_pages p JOIN documents d ON d.id = p.doc_id
+        WHERE p.doc_id = ? AND p.page >= ? AND length(trim(p.content)) > 0
+          AND d.missing = 0 AND d.type IN ('pdf','epub','image')
+      ) WHERE rank = 1 ORDER BY page LIMIT 8
+    `).all(docId, fromPage) as Array<{ page: number; text: string }>
+  })
 
   /* Folders */
   handle('folders:list', null, () => lib.listFolders())
@@ -396,7 +433,7 @@ export function registerIpc(): void {
     return lib.addFiles(paths)
   })
   handle('docs:pdfData', z.tuple([id]), (_e, d) => readPdfData(d))
-  handle('docs:content', z.tuple([id]), (_e, d) => readContent(d))
+  handle('docs:content', z.tuple([id, z.object({ page: id, position: z.number().min(0).max(1) }).optional()]), (_e, d, target) => readContent(d, target))
   handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
   handle('docs:images', z.tuple([id]), (_e, d) => readImageInfo(d))
   handle('docs:image', z.tuple([id, z.number().int().min(0).max(100_000)]), (_e, d, i) => readImagePage(d, i))
@@ -453,7 +490,22 @@ export function registerIpc(): void {
     if (res.canceled || !res.filePaths[0]) return null
     return ocr.installLanguage(res.filePaths[0])
   })
-  handle('ocr:start', z.tuple([id, lang]), (_e, d, l) => ocr.startOcr(d, l))
+  handle('ocr:start', z.tuple([id, lang, z.object({
+    quality: z.enum(['fast', 'balanced', 'high']).optional(),
+    mode: z.enum(['auto', 'force', 'retry', 'resume']).optional(),
+    from: id.optional(),
+    to: id.optional(),
+    pages: z.array(id).min(1).max(10000).optional(),
+    reprocess: z.boolean().optional(),
+    retries: z.boolean().optional(),
+    maxMegapixels: z.number().int().min(2).max(16).optional()
+  }).optional()]), (_e, d, l, options) => ocr.startOcr(d, l, options))
+  handle('ocr:layout', z.tuple([id, id]), (_e, d, p) => readOcrLayout(d, p))
+  handle('ocr:startBatch', z.tuple([z.array(id).min(1).max(500), lang, z.object({
+    quality: z.enum(['fast', 'balanced', 'high']), retries: z.boolean(), maxMegapixels: z.number().int().min(2).max(16)
+  })]), (_e, documents, language, options) => ocr.startBatch(documents, language, options))
+  handle('ocr:queue', z.tuple([z.number().int().min(0).max(100_000)]), (_e, offset) => ocr.listOcrQueue(offset))
+  handle('ocr:retry', z.tuple([id]), (_e, d) => ocr.retryOcr(d))
   handle('ocr:cancel', z.tuple([id]), (_e, d) => ocr.cancelOcr(d))
   handle('ocr:status', z.tuple([id]), (_e, d) => getOcrJob(d))
   handle('ocr:pageTexts', z.tuple([id]), (_e, d) => ocr.ocrPageTexts(d))
@@ -578,7 +630,12 @@ export function registerIpc(): void {
       }
       const res = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (res.canceled || !res.filePath) return null
-      writeFileSync(res.filePath, highlightsToMarkdown(records, highlights, notes, { title }), 'utf8')
+      const links = getDb().transaction(() => new Map(highlights.flatMap((h) => {
+        // The document or highlight may have been removed while the save dialog was open.
+        const current = ann.findHighlight(h.id)
+        return current?.documentId === h.documentId && current.createdAt === h.createdAt ? [[h.id, highlightLink(current)] as const] : []
+      })))()
+      writeFileSync(res.filePath, highlightsToMarkdown(records, highlights, notes, { title, links }), 'utf8')
       return res.filePath
     }
   )
@@ -658,6 +715,7 @@ export function registerIpc(): void {
     z.tuple([
       z.object({
         q: z.string().max(500),
+        scope: z.enum(['documents', 'annotations', 'all']).optional(),
         types: z.array(docType).optional(),
         folderId: z.number().int().min(0).nullable().optional(),
         tagIds: z.array(id).max(50).optional(),
@@ -667,4 +725,5 @@ export function registerIpc(): void {
     (_e, q) => search(q)
   )
   handle('search:rebuild', null, () => lib.rebuildFts())
+  handle('search:passages', z.tuple([id, z.string().max(500), z.number().int().min(0).max(6_000_000)]), (_e, documentId, q, offset) => searchPassages(documentId, q, offset))
 }

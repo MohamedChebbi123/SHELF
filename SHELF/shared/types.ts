@@ -18,7 +18,8 @@ export type DocType =
   | 'pptx'
   | 'image'
   | 'cbz'
-export const DOC_TYPES: DocType[] = ['pdf', 'epub', 'mobi', 'fb2', 'docx', 'odt', 'rtf', 'pptx', 'xlsx', 'csv', 'html', 'md', 'txt', 'image', 'cbz']
+  | 'video'
+export const DOC_TYPES: DocType[] = ['pdf', 'epub', 'mobi', 'fb2', 'docx', 'odt', 'rtf', 'pptx', 'xlsx', 'csv', 'html', 'md', 'txt', 'image', 'cbz', 'video']
 export const DOC_TYPE_LABEL: Record<DocType, string> = {
   pdf: 'PDF',
   epub: 'EPUB',
@@ -34,10 +35,17 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
   xlsx: 'Excel',
   pptx: 'PowerPoint',
   image: 'Image',
-  cbz: 'Comic (CBZ)'
+  cbz: 'Comic (CBZ)',
+  video: 'Video'
+}
+export const VIDEO_MIME: Readonly<Partial<Record<string, string>>> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm'
 }
 /** File extensions Shelf reads, and the type each one is stored as. */
 export const SUPPORTED_EXT: Record<string, DocType> = {
+  ...Object.fromEntries(Object.keys(VIDEO_MIME).map((ext) => [ext, 'video'])),
   '.pdf': 'pdf',
   '.epub': 'epub',
   '.docx': 'docx',
@@ -90,7 +98,8 @@ export const DOC_TYPE_TITLE: Record<DocType, string> = {
   xlsx: 'Spreadsheets',
   pptx: 'Presentations',
   image: 'Images',
-  cbz: 'Comics'
+  cbz: 'Comics',
+  video: 'Videos'
 }
 /** Always listed in the sidebar; the other types appear once the library holds one. */
 export const CLASSIC_TYPES: readonly DocType[] = ['pdf', 'epub', 'docx', 'txt', 'md']
@@ -234,6 +243,7 @@ export const HIGHLIGHT_HEX: Record<HighlightColor, string> = {
 
 /** PDF text anchor: character offsets in the page text (zoom-independent) plus the quoted text for fallback matching. */
 export interface PdfAnchor {
+  ocr?: boolean
   start: number
   end: number
   prefix: string
@@ -299,8 +309,50 @@ export interface DocumentNote {
 }
 
 export type OcrStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+export interface OcrQueueEntry {
+  job: OcrJob
+  name: string
+  missing: boolean
+}
+export type OcrBatchResult = { documentId: number; status: 'queued' | 'active' | 'complete' } |
+  { documentId: number; status: 'skipped'; error: string }
+export const OCR_QUALITIES = ['fast', 'balanced', 'high'] as const
+export type OcrQuality = typeof OCR_QUALITIES[number]
+export interface OcrOptions {
+  quality?: OcrQuality
+  mode?: 'auto' | 'force' | 'retry' | 'resume'
+  from?: number
+  to?: number
+  pages?: number[]
+  reprocess?: boolean
+  retries?: boolean
+  maxMegapixels?: number
+}
+export type OcrPageState = 'pending' | 'processing' | 'completed' | 'low-confidence' | 'blank' | 'failed' | 'cancelled' | 'skipped'
+export interface OcrBox {
+  text: string
+  x: number
+  y: number
+  w: number
+  h: number
+  confidence: number
+}
+export interface OcrLayout {
+  width: number
+  height: number
+  words: OcrBox[]
+  lines: OcrBox[]
+  confidence: number
+  language: string
+  engine: string
+  model: string
+  durationMs: number
+  score: number
+}
 
 export interface OcrJob {
+  pageStates?: Partial<Record<OcrPageState, number>>
+  pageErrors?: Array<{ page: number; message: string }>
   documentId: number
   status: OcrStatus
   language: string
@@ -461,8 +513,19 @@ export interface DocumentDetails {
   ocr: OcrJob | null
 }
 
+export type SearchScope = 'documents' | 'annotations' | 'all'
+export interface AnnotationSearchHit {
+  document: DocumentRecord
+  id: number
+  kind: 'note' | 'highlight'
+  page: number | null
+  snippet: string | null
+  commentSnippet: string | null
+}
+
 export interface SearchQuery {
   q: string
+  scope?: SearchScope
   types?: DocType[]
   folderId?: number | null
   tagIds?: number[]
@@ -483,10 +546,40 @@ export interface SearchHit {
 
 export interface SearchResponse {
   hits: SearchHit[]
+  annotations?: AnnotationSearchHit[]
   tookMs: number
   error?: string
   /** When nothing was found: the query with misspelled words replaced by close words from the library. */
   suggestion?: string
+}
+
+/** A particular occurrence, with surrounding text to distinguish repeats. */
+export interface PassageAnchor {
+  page: number
+  text: string
+  before: string
+  after: string
+  /** Relative position within the indexed text, used when the surrounding text is identical. */
+  position?: number
+}
+
+export interface SearchPassage extends PassageAnchor {
+  snippet: string
+  ocr: boolean
+}
+
+export type TableReadingTarget = Pick<PassageAnchor, 'page'> & { position: number }
+
+export interface PassageResults {
+  passages: SearchPassage[]
+  nextOffset: number | null
+}
+
+export interface LinkDestination {
+  documentId: number
+  highlightId?: number
+  passage?: PassageAnchor
+  highlightMissing?: boolean
 }
 
 export type ScanPhase = 'idle' | 'scanning' | 'indexing' | 'cancelling'
@@ -563,6 +656,9 @@ export interface Settings {
   epubBooks: Record<string, EpubAppearance>
   savedViews: SavedLibraryView[]
   ocrLanguage: string
+  ocrQuality: OcrQuality
+  ocrRetries: boolean
+  ocrMaxMegapixels: number
   sidebarCollapsed: boolean
   sidebarWidth: number
   recentSearches: string[]
@@ -601,6 +697,9 @@ export const DEFAULT_SETTINGS: Settings = {
   epubBooks: {},
   savedViews: [],
   ocrLanguage: 'eng',
+  ocrQuality: 'balanced',
+  ocrRetries: true,
+  ocrMaxMegapixels: 10,
   sidebarCollapsed: false,
   sidebarWidth: 248,
   recentSearches: [],
@@ -658,6 +757,17 @@ export interface SplitState {
   rowRatio?: number
   /** Width of the left pane as a fraction of the reading area (0.2–0.8). */
   ratio: number
+}
+
+export interface StudySession {
+  id: string
+  name: string
+  layout: SessionState
+}
+
+export interface DuplicateFile {
+  id: number
+  path: string
 }
 
 export interface SessionState {

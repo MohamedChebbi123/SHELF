@@ -4,7 +4,8 @@
 import JSZip from 'jszip'
 import { getLocale, t as tx } from '../../../shared/i18n'
 import { docxCoreProperties } from '../indexer/meta'
-import { decodeText } from '../services/text'
+import { decodeText, normalizeIndexedText } from '../services/text'
+import type { TableReadingTarget } from '../../../shared/types'
 import { escapeHtml, FormatError, MAX_TEXT_CHARS, type Converted } from './types'
 
 /** Rows shown per sheet; the rest is still indexed and can be found by search. */
@@ -12,23 +13,44 @@ export const MAX_SHOWN_ROWS = 5000
 const MAX_COLUMNS = 512
 
 /** An HTML table of the first rows; the first row is the header when `header` is set. */
-function tableHtml(rows: string[][], header: boolean): string {
+function tableHtml(rows: string[][], header: boolean, window?: { start: number; position: number }): string {
   if (!rows.length) return ''
   const width = Math.min(MAX_COLUMNS, rows.reduce((w, r) => Math.max(w, r.length), 0))
-  const shown = rows.slice(0, MAX_SHOWN_ROWS)
+  const start = window?.start ?? 0
+  const shown = rows.slice(start, start + (window ? 501 : MAX_SHOWN_ROWS))
   const cells = (r: string[], tag: 'th' | 'td'): string => {
     let out = ''
     for (let i = 0; i < width; i++) out += `<${tag}>${escapeHtml(r[i] ?? '')}</${tag}>`
     return out
   }
-  const [head, ...body] = header ? shown : [null, ...shown]
-  let html = '<table>'
+  const head = header ? rows[0] : null
+  const body = header && start === 0 ? shown.slice(1) : shown
+  let html = window ? `<table data-match-position="${window.position}">` : '<table>'
   if (head) html += `<thead><tr>${cells(head, 'th')}</tr></thead>`
   html += `<tbody>${body.map((r) => `<tr>${cells(r as string[], 'td')}</tr>`).join('')}</tbody></table>`
-  if (rows.length > MAX_SHOWN_ROWS) {
+  if (window) {
+    html += `<p><em>${escapeHtml(tx('Showing rows {start}–{end} of {total} around the match.', { start: start + 1, end: start + shown.length, total: rows.length }))}</em></p>`
+  } else if (rows.length > MAX_SHOWN_ROWS) {
     html += `<p><em>${escapeHtml(tx('Only the first {shown} of {total} rows are shown. All of them can be found by search.', { shown: MAX_SHOWN_ROWS.toLocaleString(getLocale()), total: rows.length.toLocaleString(getLocale()) }))}</em></p>`
   }
   return html
+}
+
+/** Use a bounded window around a match beyond the rows normally rendered. */
+function tableWindow(rows: string[][], indexed: string, target?: TableReadingTarget): { start: number; position: number } | undefined {
+  if (!target || rows.length <= MAX_SHOWN_ROWS) return undefined
+  const offset = Math.floor(normalizeIndexedText(indexed).length * target.position)
+  let length = 0
+  for (const [i, row] of rows.entries()) {
+    const line = normalizeIndexedText(row.filter(Boolean).join(' '))
+    if (!line) continue
+    length += line.length + 1
+    if (length <= offset) continue
+    if (i < MAX_SHOWN_ROWS - 100) return undefined
+    const start = Math.max(0, i - 250)
+    return { start, position: (i - start) / Math.min(rows.length - start, 501) }
+  }
+  return undefined
 }
 
 /** Search text of a table: one line per row, cells separated by spaces; stops at the indexer's limit. */
@@ -125,13 +147,14 @@ export function parseCsv(text: string, delimiter = detectDelimiter(text)): strin
   return rows.filter((r) => r.length > 1 || r[0] !== '')
 }
 
-export async function convertCsv(bytes: Uint8Array): Promise<Converted> {
+export async function convertCsv(bytes: Uint8Array, target?: TableReadingTarget): Promise<Converted> {
   const { text } = decodeText(bytes)
   const rows = parseCsv(text)
   const header = rows.length > 1 && rows[0].every((c) => c.trim() !== '' && Number.isNaN(Number(c)))
+  const textIndex = tableText(rows, MAX_TEXT_CHARS)
   return {
-    html: rows.length ? tableHtml(rows, header) : '',
-    pages: [tableText(rows, MAX_TEXT_CHARS)],
+    html: rows.length ? tableHtml(rows, header, tableWindow(rows, textIndex, target)) : '',
+    pages: [textIndex],
     pageCount: null,
     title: null,
     warnings: []
@@ -291,16 +314,17 @@ export async function readWorkbook(bytes: Uint8Array): Promise<{ sheets: SheetDa
   return { sheets, core: (await read('docProps/core.xml')) ?? null }
 }
 
-export async function convertXlsx(bytes: Uint8Array): Promise<Converted> {
+export async function convertXlsx(bytes: Uint8Array, target?: TableReadingTarget): Promise<Converted> {
   const { sheets, core } = await readWorkbook(bytes)
   if (!sheets.length) throw new FormatError(tx('This workbook has no sheets that can be shown.'))
   let budget = MAX_TEXT_CHARS
   const pages: string[] = []
   let html = ''
-  for (const s of sheets) {
+  for (const [i, s] of sheets.entries()) {
     // Sheets are separate sections, so the outline lists them.
-    html += `<h2>${escapeHtml(s.name)}</h2>\n${s.rows.length ? tableHtml(s.rows, false) : `<p><em>${escapeHtml(tx('This sheet is empty.'))}</em></p>`}\n`
     const text = tableText(s.rows, budget)
+    const window = target?.page === i + 1 ? tableWindow(s.rows, text, target) : undefined
+    html += `<h2>${escapeHtml(s.name)}</h2>\n${s.rows.length ? tableHtml(s.rows, false, window) : `<p><em>${escapeHtml(tx('This sheet is empty.'))}</em></p>`}\n`
     budget = Math.max(0, budget - text.length)
     pages.push(text)
   }

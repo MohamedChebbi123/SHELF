@@ -16,6 +16,8 @@ import { scheduleUpdateChecks, stopUpdateChecks } from './services/updater'
 import { resolveLanguage, setLanguage, t as tx } from '../../shared/i18n'
 import { openFromOperatingSystem } from './openFiles'
 import { resolveAsset } from './assetPath'
+import { serveVideo } from './services/video'
+import { SHELF_LINK_SCHEME } from '../../shared/readerLinks'
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }
@@ -29,13 +31,17 @@ const RENDERER_DIR = join(__dirname, '../renderer')
 const RENDERER_URL = 'shelf://app/index.html'
 
 let mainWindow: BrowserWindow | null = null
+const pendingLaunches: string[][] = []
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   // A second launch (e.g. double-clicking a document while Shelf is open) focuses this window and opens its files.
   app.on('second-instance', (_event, argv) => {
-    if (!mainWindow) return
+    if (!mainWindow) {
+      pendingLaunches.push(argv)
+      return
+    }
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.focus()
     openFromOperatingSystem(argv)
@@ -236,6 +242,12 @@ function registerShelfProtocol(): void {
       const m = /^\/(\d+)$/.exec(pathname)
       return m ? serveFile(thumbPath(Number(m[1])), true) : new Response('Not found', { status: 404 })
     }
+    if (url.hostname === 'video') {
+      const match = /^\/(\d+)$/.exec(pathname)
+      const row = match && getDb().prepare("SELECT path FROM documents WHERE id = ? AND type = 'video' AND missing = 0")
+        .get(Number(match[1])) as { path: string } | undefined
+      return row ? serveVideo(row.path, request) : new Response(null, { status: 404 })
+    }
     if (url.hostname === 'asset') {
       const m = /^\/(\d+)\/(.+)$/.exec(pathname)
       if (!m) return new Response('Not found', { status: 404 })
@@ -279,9 +291,13 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
   registerShelfProtocol()
   registerIpc()
+  if (app.isPackaged && !process.env['SHELF_USER_DATA'] && process.platform === 'win32' && !app.isDefaultProtocolClient(SHELF_LINK_SCHEME)) {
+    app.setAsDefaultProtocolClient(SHELF_LINK_SCHEME)
+  }
   createWindow()
   // Documents passed on the command line ("Open with → Shelf").
   openFromOperatingSystem(process.argv)
+  for (const argv of pendingLaunches.splice(0)) openFromOperatingSystem(argv)
 
   // Resume interrupted indexing and catch up with changes made while Shelf was closed.
   setTimeout(() => {

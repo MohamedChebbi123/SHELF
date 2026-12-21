@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Highlighter,
   Info,
+  Link2,
   ListTree,
   NotebookPen,
   Pencil,
@@ -14,6 +15,9 @@ import {
   X
 } from 'lucide-react'
 import { api, errorMessage } from '@/lib/api'
+import { copyHighlightLink } from '@/lib/readerLinks'
+import { ShelfNoteText } from './ShelfNoteText'
+import type { AnnotationTarget, Tab } from '@/stores/tabs'
 import { cn, formatDate, timeAgo } from '@/lib/utils'
 import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
@@ -24,6 +28,14 @@ import { t as tx } from '@shared/i18n'
 
 export type PanelTab = 'outline' | 'bookmarks' | 'highlights' | 'notes' | 'info'
 
+export function useReaderPanel(intent: Tab['intent']) {
+  const [panel, setPanel] = useState<PanelTab | null>(null)
+  useEffect(() => {
+    if (intent?.annotation) setPanel(intent.annotation.kind === 'note' ? 'notes' : 'highlights')
+  }, [intent])
+  return [panel, setPanel] as const
+}
+
 export interface OutlineEntry {
   title: string
   depth: number
@@ -33,6 +45,7 @@ export interface OutlineEntry {
 
 interface Props {
   docId: number
+  annotationTarget?: AnnotationTarget & { nonce: number }
   tab: PanelTab
   onTab: (t: PanelTab) => void
   onClose: () => void
@@ -98,13 +111,14 @@ export function SidePanel(p: Props) {
         {p.tab === 'highlights' && p.highlights && (
           <HighlightList
             highlights={p.highlights}
+            focus={p.annotationTarget?.kind === 'highlight' ? p.annotationTarget : undefined}
             onOpen={p.onOpenHighlight!}
             onUpdate={p.onUpdateHighlight!}
             onRemove={p.onRemoveHighlight!}
             describe={p.describeHighlight ?? ((h) => (h.page ? tx('Page {page}', { page: h.page }) : ''))}
           />
         )}
-        {p.tab === 'notes' && <Notes docId={p.docId} />}
+        {p.tab === 'notes' && <Notes docId={p.docId} focus={p.annotationTarget?.kind === 'note' ? p.annotationTarget : undefined} />}
         {p.tab === 'info' && (
           <div className="p-4">
             {p.extraInfo}
@@ -231,14 +245,25 @@ function Bookmarks({
   )
 }
 
+type AnnotationFocus = { id: number; nonce: number }
+
+function useAnnotationScroll(focus?: AnnotationFocus) {
+  const nonce = focus?.nonce
+  return useCallback((node: HTMLDivElement | null) => {
+    if (node && nonce !== undefined) node.scrollIntoView({ block: 'nearest' })
+  }, [nonce])
+}
+
 function HighlightList({
   highlights,
+  focus,
   onOpen,
   onUpdate,
   onRemove,
   describe
 }: {
   highlights: Highlight[]
+  focus?: AnnotationFocus
   onOpen: (h: Highlight) => void
   onUpdate: (id: number, patch: { color?: HighlightColor; note?: string }) => void
   onRemove: (id: number) => void
@@ -247,7 +272,8 @@ function HighlightList({
   const [cursor, setCursor] = useState(-1)
   const [editing, setEditing] = useState<number | null>(null)
   const [filter, setFilter] = useState<HighlightColor | null>(null)
-  const shown = filter ? highlights.filter((h) => h.color === filter) : highlights
+  const shown = filter ? highlights.filter((h) => h.color === filter || h.id === focus?.id) : highlights
+  const scrollToTarget = useAnnotationScroll(focus)
 
   const go = (dir: 1 | -1): void => {
     if (!shown.length) return
@@ -291,7 +317,8 @@ function HighlightList({
         </Tip>
       </div>
       {shown.map((h, i) => (
-        <div key={h.id} className={cn('group rounded-md px-2 py-2 hover:bg-hover', i === cursor && 'bg-hover')}>
+        <div key={h.id} ref={h.id === focus?.id ? scrollToTarget : undefined} aria-current={h.id === focus?.id || undefined}
+          className={cn('group rounded-md px-2 py-2 hover:bg-hover', i === cursor && 'bg-hover', h.id === focus?.id && 'bg-accent-soft ring-1 ring-inset ring-accent/40')}>
           <button
             className="flex w-full gap-2 text-left"
             onClick={() => {
@@ -333,6 +360,9 @@ function HighlightList({
               <button onClick={() => setEditing(h.id)} className="rounded px-1.5 text-2xs text-muted hover:text-fg">
                 {h.note ? tx('Edit note') : tx('Add note')}
               </button>
+              <button onClick={() => void copyHighlightLink(h.id)} className="flex size-5 items-center justify-center rounded text-subtle hover:text-fg" aria-label={tx('Copy Shelf link')} title={tx('Copy Shelf link')}>
+                <Link2 size={12} />
+              </button>
               <button onClick={() => onRemove(h.id)} className="flex size-5 items-center justify-center rounded text-subtle hover:text-danger" aria-label={tx('Delete highlight')}>
                 <Trash2 size={12} />
               </button>
@@ -344,7 +374,7 @@ function HighlightList({
   )
 }
 
-function Notes({ docId }: { docId: number }) {
+function Notes({ docId, focus }: { docId: number; focus?: AnnotationFocus }) {
   const [notes, setNotes] = useState<DocumentNote[] | null>(null)
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
@@ -354,6 +384,10 @@ function Notes({ docId }: { docId: number }) {
       .catch((e) => toast.error(errorMessage(e)))
   }, [docId])
   useEffect(load, [load])
+  useEffect(() => window.shelf.on('library:changed', ({ scope }) => {
+    if (scope.includes('notes')) load()
+  }), [load])
+  const scrollToTarget = useAnnotationScroll(focus)
 
   const add = async (): Promise<void> => {
     if (!draft.trim()) return
@@ -392,7 +426,8 @@ function Notes({ docId }: { docId: number }) {
         {notes === null && <Spinner />}
         {notes?.length === 0 && <p className="py-4 text-center text-[12.5px] text-subtle">{tx('No notes for this document yet.')}</p>}
         {notes?.map((n) => (
-          <div key={n.id} className="group rounded-md border border-line bg-bg/60 p-2.5">
+          <div key={n.id} ref={n.id === focus?.id ? scrollToTarget : undefined} aria-current={n.id === focus?.id || undefined}
+            className={cn('group rounded-md border border-line bg-bg/60 p-2.5', n.id === focus?.id && 'border-accent/60 bg-accent-soft')}>
             {editing === n.id ? (
               <NoteEditor
                 initial={n.body}
@@ -407,7 +442,7 @@ function Notes({ docId }: { docId: number }) {
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <p className="select-text whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg">{n.body}</p>
+              <p className="select-text whitespace-pre-wrap text-[12.5px] leading-relaxed text-fg"><ShelfNoteText text={n.body} /></p>
             )}
             <div className="mt-1.5 flex items-center gap-1 text-2xs text-subtle">
               <span>{n.updatedAt !== n.createdAt ? tx('Edited {when}', { when: timeAgo(n.updatedAt) }) : timeAgo(n.createdAt)}</span>

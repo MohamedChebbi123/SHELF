@@ -1,4 +1,5 @@
 import { frUi } from './fr-ui'
+import { helpMessages } from './help'
 
 // French interface texts, keyed by the English text. Keep entries grouped by area; a missing entry shows English.
 
@@ -28,6 +29,32 @@ export const FR_NOUNS: Record<string, [string, string]> = {
 }
 
 export const fr: Record<string, string> = {
+  'No documents from this session are in the library.': 'Aucun document de cette session ne figure dans la bibliothèque.',
+  'Study sessions': 'Sessions de travail',
+  'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Enregistrez vos onglets et leur disposition. Ouvrir une session remplace les onglets actuels.',
+  'Session name': 'Nom de la session',
+  'Duplicate finder': 'Recherche de doublons',
+  'Choose copies to hide. Keep at least one copy in each group.': 'Choisissez les copies à masquer. Gardez au moins une copie par groupe.',
+  'Hide selected copies': 'Masquer les copies sélectionnées',
+  'Comparing files…': 'Comparaison des fichiers…',
+  'No duplicate files found.': 'Aucun fichier en double trouvé.',
+  'Matching copies': 'Copies identiques',
+  'Show in library': 'Afficher dans la bibliothèque',
+  'The selected voice could not read this text.': 'La voix sélectionnée n’a pas pu lire ce texte.',
+  'No indexed text is available here. Run OCR on scanned pages.': 'Aucun texte indexé ici. Lancez l’OCR sur les pages numérisées.',
+  'Read aloud': 'Lire à voix haute',
+  'No offline system voices are available.': 'Aucune voix système hors ligne disponible.',
+  'System voice': 'Voix système',
+  'Play': 'Lire',
+  'Resume': 'Reprendre',
+  'Pause': 'Pause',
+  'Stop': 'Arrêter',
+  'Could not play this video': 'Impossible de lire cette vidéo',
+  'Open in default app': 'Ouvrir dans l’application par défaut',
+  'The file may be unavailable or use an unsupported video or audio codec.': 'Le fichier est peut-être indisponible ou utilise un codec vidéo ou audio non pris en charge.',
+  'Video': 'Vidéo',
+  'Videos': 'Vidéos',
+  ...helpMessages('fr'),
   ...frUi,
   /* ---------- Common ---------- */
   'Today, {time}': "Aujourd'hui, {time}",

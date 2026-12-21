@@ -2,7 +2,8 @@ import { memo, useEffect, useRef, useState } from 'react'
 import { destinationPage, pageLinks, pdfjs, type PageLink, type PDFDocumentProxy, type PDFPageProxy } from './pdfjs'
 import { toast } from '@/stores/ui'
 import { t as tx } from '@shared/i18n'
-import { collectText, rangesFor } from '@/lib/textMatch'
+import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
+import { mountOcrText, useOcrLayout } from './ocrLayer'
 import { clearHighlights, setHighlights } from '@/lib/highlights'
 import { offsetAtPoint, parseAnchor, resolveAnchor } from './pdfAnchors'
 import { HIGHLIGHT_COLORS, type Highlight, type HighlightColor } from '@shared/types'
@@ -10,6 +11,9 @@ import { HIGHLIGHT_COLORS, type Highlight, type HighlightColor } from '@shared/t
 const MAX_CANVAS_PIXELS = 16_000_000
 
 interface Props {
+  docId: number
+  revision: number
+  query: string
   pdf: PDFDocumentProxy
   num: number
   /** CSS pixels per PDF point. */
@@ -46,6 +50,8 @@ export const PdfPage = memo(function PdfPage(p: Props) {
   const { pdf, num, scale, rotation, onSize } = p
   const holder = useRef<HTMLDivElement>(null)
   const textDiv = useRef<HTMLDivElement>(null)
+  const ocrDiv = useRef<HTMLDivElement>(null)
+  const ocr = useOcrLayout(p.docId, num, p.revision)
   const [page, setPage] = useState<PDFPageProxy | null>(null)
   const [textReady, setTextReady] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -160,11 +166,21 @@ export const PdfPage = memo(function PdfPage(p: Props) {
   const { matches, currentIdx, owner, revealNonce, onReveal } = p
   const revealed = useRef(0)
   useEffect(() => {
+    if (!ocr || !ocrDiv.current || !textReady) return
+    const native = Array.from(textDiv.current?.querySelectorAll<HTMLElement>('span:not(.markedContent)') ?? [])
+    const layer = mountOcrText(ocrDiv.current, ocr, { width: p.width, height: p.height }, rotation, native)
+    return () => layer.remove()
+  }, [ocr, textReady, p.width, p.height, rotation])
+  useEffect(() => {
     if (!textReady || !textDiv.current || !matches?.length) {
       setHighlights(owner, [])
       return
     }
-    const ranges = rangesFor(collectText(textDiv.current), matches)
+    const native = collectText(textDiv.current)
+    const recognized = ocr && ocrDiv.current ? collectText(ocrDiv.current) : null
+    const query = normalizeQuery(p.query)
+    const ranges = recognized ? [...rangesFor(native, findAll(native.text, query)), ...rangesFor(recognized, findAll(recognized.text, query))]
+      : rangesFor(native, matches)
     const current = currentIdx !== null ? ranges[currentIdx] ?? null : null
     setHighlights(owner, ranges, current)
     // Scroll to a match only once per navigation request, not on every re-render.
@@ -172,14 +188,14 @@ export const PdfPage = memo(function PdfPage(p: Props) {
       revealed.current = revealNonce
       onReveal(current.getBoundingClientRect())
     }
-  }, [textReady, matches, currentIdx, owner, revealNonce, onReveal])
+  }, [textReady, matches, currentIdx, owner, revealNonce, onReveal, ocr, p.query, p.width, p.height, rotation])
 
   useEffect(() => () => setHighlights(owner, []), [owner])
 
   // User highlights: resolved from text anchors every time the text layer is (re)built, so zoom never matters.
   const { highlights, focus, onHighlightClick } = p
   const hlOwner = owner.replace(/^pdf:/, 'pdfhl:')
-  const resolved = useRef<Array<{ h: Highlight; start: number; end: number; range: Range }>>([])
+  const resolved = useRef<Array<{ h: Highlight; start: number; end: number; range: Range; ocr: boolean }>>([])
   const focused = useRef(0)
   useEffect(() => {
     resolved.current = []
@@ -188,14 +204,16 @@ export const PdfPage = memo(function PdfPage(p: Props) {
       return
     }
     const map = collectText(textDiv.current)
+    const recognized = ocr && ocrDiv.current ? collectText(ocrDiv.current) : null
     const byColor = new Map<HighlightColor, Range[]>()
     for (const h of highlights) {
       const anchor = parseAnchor(h.location)
-      const span = anchor && resolveAnchor(map, anchor, h.text)
+      const source = anchor?.ocr ? recognized : map
+      const span = anchor && source && resolveAnchor(source, anchor, h.text)
       if (!span) continue
-      const range = rangesFor(map, [span])[0]
+      const range = rangesFor(source!, [span])[0]
       if (!range) continue
-      resolved.current.push({ h, start: span[0], end: span[1], range })
+      resolved.current.push({ h, start: span[0], end: span[1], range, ocr: Boolean(anchor?.ocr) })
       byColor.set(h.color, [...(byColor.get(h.color) ?? []), range])
     }
     for (const c of HIGHLIGHT_COLORS) setHighlights(`${hlOwner}:${c}`, byColor.get(c) ?? [], null, c)
@@ -206,16 +224,17 @@ export const PdfPage = memo(function PdfPage(p: Props) {
         onReveal(hit.range.getBoundingClientRect())
       }
     }
-  }, [textReady, highlights, focus, hlOwner, onReveal])
+  }, [textReady, highlights, focus, hlOwner, onReveal, ocr, p.width, p.height, rotation])
   useEffect(() => () => clearHighlights(hlOwner), [hlOwner])
 
   const onLayerClick = (e: React.MouseEvent): void => {
     if (!onHighlightClick || !resolved.current.length || !textDiv.current) return
     const sel = document.getSelection()
     if (sel && !sel.isCollapsed) return
-    const off = offsetAtPoint(textDiv.current, e.clientX, e.clientY)
+    const layer = e.currentTarget as HTMLElement
+    const off = offsetAtPoint(layer, e.clientX, e.clientY)
     if (off === null) return
-    const hit = resolved.current.find((r) => off >= r.start && off < r.end)
+    const hit = resolved.current.find((r) => r.ocr === layer.hasAttribute('data-ocr-layer') && off >= r.start && off < r.end)
     if (hit) onHighlightClick(hit.h, hit.range.getBoundingClientRect())
   }
 
@@ -229,6 +248,7 @@ export const PdfPage = memo(function PdfPage(p: Props) {
       {!page && !failed && <div className="skeleton absolute inset-0 opacity-40" />}
       {failed && <div className="absolute inset-0 flex items-center justify-center text-xs text-neutral-500">Page {num} could not be rendered</div>}
       <div ref={textDiv} className="textLayer" onClick={onLayerClick} />
+      {ocr && <div ref={ocrDiv} className="textLayer" style={{ pointerEvents: 'none' }} data-ocr-layer onClick={onLayerClick} />}
       {links.length > 0 && (
         <div className="pdf-links">
           {links.map((l, i) => (

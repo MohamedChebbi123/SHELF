@@ -1,5 +1,7 @@
 // German interface texts, keyed by the English text. A missing entry shows English. Keep {placeholders} unchanged.
 
+import { helpMessages } from './help'
+
 /** Singular / plural forms for counted nouns (see plural()). */
 export const DE_NOUNS: Record<string, [string, string]> = {
   document: ['Dokument', 'Dokumente'],
@@ -26,6 +28,32 @@ export const DE_NOUNS: Record<string, [string, string]> = {
 }
 
 export const de: Record<string, string> = {
+  'No documents from this session are in the library.': 'Keine Dokumente dieser Sitzung befinden sich in der Bibliothek.',
+  'Study sessions': 'Lernsitzungen',
+  'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Speichere offene Tabs und ihre Anordnung. Beim Öffnen einer Sitzung werden die aktuellen Tabs ersetzt.',
+  'Session name': 'Sitzungsname',
+  'Duplicate finder': 'Duplikatsuche',
+  'Choose copies to hide. Keep at least one copy in each group.': 'Wähle die auszublendenden Kopien aus. Behalte mindestens eine Kopie pro Gruppe.',
+  'Hide selected copies': 'Ausgewählte Kopien ausblenden',
+  'Comparing files…': 'Dateien werden verglichen…',
+  'No duplicate files found.': 'Keine doppelten Dateien gefunden.',
+  'Matching copies': 'Identische Kopien',
+  'Show in library': 'In Bibliothek anzeigen',
+  'The selected voice could not read this text.': 'Die ausgewählte Stimme konnte diesen Text nicht vorlesen.',
+  'No indexed text is available here. Run OCR on scanned pages.': 'Hier ist kein indexierter Text verfügbar. Starte die Texterkennung für gescannte Seiten.',
+  'Read aloud': 'Vorlesen',
+  'No offline system voices are available.': 'Keine Offline-Systemstimmen verfügbar.',
+  'System voice': 'Systemstimme',
+  'Play': 'Abspielen',
+  'Resume': 'Fortsetzen',
+  'Pause': 'Pausieren',
+  'Stop': 'Stoppen',
+  'Could not play this video': 'Dieses Video konnte nicht abgespielt werden',
+  'Open in default app': 'In der Standard-App öffnen',
+  'The file may be unavailable or use an unsupported video or audio codec.': 'Die Datei ist möglicherweise nicht verfügbar oder verwendet einen nicht unterstützten Video- oder Audiocodec.',
+  'Video': 'Video',
+  'Videos': 'Videos',
+  ...helpMessages('de'),
   "slide {n}": "Folie {n}",
   "sheet {n}": "Blatt {n}",
   "Update saved view": "Gespeicherte Ansicht aktualisieren",

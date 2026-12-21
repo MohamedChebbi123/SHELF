@@ -1,16 +1,18 @@
 import { create } from 'zustand'
 import { api } from '@/lib/api'
 import { useLibrary } from './library'
-import { SPLIT_SIDES, type SessionState, type SplitSide, type SplitState, type TabState } from '@shared/types'
+import { SPLIT_SIDES, type PassageAnchor, type SessionState, type SplitSide, type SplitState, type TabState } from '@shared/types'
 
 export type { SplitSide, SplitState }
+
+export interface AnnotationTarget { kind: 'note' | 'highlight'; id: number }
 
 export interface Tab {
   id: string
   docId: number
   state: TabState
   /** One-shot navigation requests (from search results, bookmarks…). */
-  intent?: { search?: string; page?: number; highlightId?: number; nonce: number }
+  intent?: { search?: string; page?: number; highlightId?: number; passage?: PassageAnchor; annotation?: AnnotationTarget; nonce: number }
 }
 
 export type MainView = 'library' | 'settings' | 'highlights' | 'stats' | 'appearance'
@@ -21,6 +23,8 @@ interface OpenOptions {
   search?: string
   page?: number
   highlightId?: number
+  annotation?: AnnotationTarget
+  passage?: PassageAnchor
   background?: boolean
   /** Show the document side by side with the current one. */
   split?: boolean
@@ -124,8 +128,10 @@ export const useTabs = create<TabsState>((set, get) => ({
 
   open(docId, opts = {}) {
     const { tabs, activeId } = get()
-    const intent =
-      opts.search || opts.page || opts.highlightId ? { search: opts.search, page: opts.page, highlightId: opts.highlightId, nonce: ++nonce } : undefined
+    const { passage, highlightId, annotation } = opts
+    const search = passage?.text ?? opts.search
+    const page = passage?.page ?? opts.page
+    const intent = search || page || highlightId || annotation ? { search, page, highlightId, passage, annotation, nonce: ++nonce } : undefined
     void useLibrary.getState().ensureDocs([docId])
     void api('docs:opened', docId)
 

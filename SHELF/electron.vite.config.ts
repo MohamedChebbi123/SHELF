@@ -35,7 +35,7 @@ function productionCsp(): Plugin {
     "img-src 'self' data: blob: shelf:",
     "font-src 'self' data: blob:",
     "connect-src 'self' data: blob:",
-    "media-src 'none'",
+    "media-src shelf://video",
     "object-src 'none'",
     "frame-src 'self' blob: about:",
     // epub.js sets <base> inside chapter documents (same origin only).

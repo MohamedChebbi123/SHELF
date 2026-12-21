@@ -1,5 +1,8 @@
 import { SUPPORTED_EXT, type DocType } from '../../../shared/types'
 
+export const normalizeIndexedText = (s: string): string =>
+  s.replace(/[ \t\f\v\u00a0]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
+
 // Text decoding with BOM detection and a Windows-1252 fallback for legacy files.
 export function decodeText(buf: Uint8Array): { text: string; encoding: string } {
   if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {

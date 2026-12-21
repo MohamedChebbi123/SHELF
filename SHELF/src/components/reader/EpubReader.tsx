@@ -6,7 +6,8 @@ import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { isFocusedReader, registerReader } from '@/lib/readerBus'
 import { handleAppShortcut, useShortcutLabel } from '@/hooks/useShortcuts'
-import { collectText, findAll, normalizeQuery, rangesFor } from '@/lib/textMatch'
+import { collectText, findAll, normalizeQuery, passageMatch, rangesFor } from '@/lib/textMatch'
+import { reportMissingPassage } from '@/lib/readerLinks'
 import { clamp, cn } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
@@ -18,7 +19,7 @@ import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
-import { SidePanel, type OutlineEntry, type PanelTab } from './SidePanel'
+import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { useHighlights } from './useHighlights'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
@@ -134,7 +135,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [loc, setLoc] = useState<{ chapter: number; total: number; page: number; pages: number; percent: number; href: string; atStart: boolean; atEnd: boolean } | null>(
     null
   )
-  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [panel, setPanel] = useReaderPanel(tab.intent)
   const [bmNonce, setBmNonce] = useState(0)
   const previousScale = typeof tab.state.zoom === 'number' ? tab.state.zoom : 1
   const scale = settings.epubTextScale ?? previousScale
@@ -499,7 +500,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     } catch (e) {
       toast.error(errorMessage(e))
     }
-  }, [doc.id, toc])
+  }, [doc.id, toc, setPanel])
 
   /* ---------------------------------------------------------------- search */
   useEffect(() => {
@@ -545,20 +546,30 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         ? tab.intent.page - 1
         : rendRef.current?.currentLocation()?.start.index ?? 0
       let shown = false
+      const passage = find.query === tab.intent?.search ? tab.intent.passage : undefined
+      const targetChapter = Math.min(startChapter, book.spine.spineItems.length - 1)
+      if (passage) {
+        const target = book.spine.get(targetChapter)
+        if (target) await go(target.href)
+      }
       for (const section of book.spine.spineItems) {
         if (cancelled) return
+        let preferred = -1
         try {
           await section.load(book.load.bind(book))
           const body = section.document?.body ?? section.document?.documentElement
           if (body) {
-            const map = collectText(body)
+            const map = collectText(body, true)
             const matches = findAll(map.text, q, 500)
+            const local = passage && section.index === targetChapter ? passageMatch(map.text, matches, passage) : -1
             const ranges = rangesFor(map, matches)
             ranges.forEach((range, k) => {
               const [s, e] = matches[k]
               const excerpt = map.text.slice(Math.max(0, s - 40), Math.min(map.text.length, e + 60)).replace(/\s+/g, ' ')
               try {
-                out.push({ cfi: section.cfiFromRange(range), excerpt, chapter: section.index + 1 })
+                const cfi = section.cfiFromRange(range)
+                if (k === local) preferred = out.length
+                out.push({ cfi, excerpt, chapter: section.index + 1 })
               } catch {
                 /* range without a CFI */
               }
@@ -570,9 +581,9 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           section.unload()
         }
         if (cancelled) return
-        if (!shown && out.length && section.index >= startChapter) {
+        if (!shown && (passage ? preferred !== -1 : out.length && section.index >= startChapter)) {
           shown = true
-          const k = out.findIndex((r) => r.chapter - 1 >= startChapter)
+          const k = passage ? preferred : out.findIndex((r) => r.chapter - 1 >= startChapter)
           setResults([...out])
           showResult(k === -1 ? 0 : k, out)
         }
@@ -580,14 +591,17 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       if (cancelled) return
       setResults(out)
       setSearching(false)
-      if (!shown && out.length) showResult(0, out)
+      if (!shown) {
+        if (passage) reportMissingPassage(passage)
+        else if (out.length) showResult(0, out)
+      }
     }, 250)
     return () => {
       cancelled = true
       clearTimeout(t)
       setSearching(false)
     }
-  }, [find.query, find.open, ready, showResult, tab.intent])
+  }, [find.query, find.open, ready, showResult, go, tab.intent])
 
   /* ---------------------------------------------------------------- commands */
   const zoomInShortcut = useShortcutLabel('zoomIn')
@@ -662,7 +676,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.05)}>
+      <ToolButton tour="reader-size" label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.05)}>
         <Minus size={15} />
       </ToolButton>
       <button onClick={() => setZoom(1)} title={tx('Reset zoom')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
@@ -683,7 +697,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const right = (
     <Popover.Root>
       <Popover.Trigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
+        <Button variant="ghost" size="icon-sm" data-tour="reader-appearance" aria-label={tx('Reading appearance')} title={tx('Reading appearance')}>
           <Type size={15} />
         </Button>
       </Popover.Trigger>
@@ -829,6 +843,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         {panel && (
           <SidePanel
             docId={doc.id}
+            annotationTarget={tab.intent?.annotation ? { ...tab.intent.annotation, nonce: tab.intent.nonce } : undefined}
             tab={panel}
             onTab={setPanel}
             onClose={() => setPanel(null)}

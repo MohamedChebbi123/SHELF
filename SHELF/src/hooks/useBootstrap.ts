@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { api, errorMessage } from '@/lib/api'
 import { openDocIds } from '@/lib/actions'
+import { openShelfLinks } from '@/lib/readerLinks'
 import { useApp } from '@/stores/app'
 import { useAppearance } from '@/stores/appearance'
 import { useLibrary } from '@/stores/library'
@@ -12,7 +13,8 @@ import { t as tx } from '@shared/i18n'
 /** The downloaded update already announced, so a repeated status does not show the notice again. */
 let announcedUpdate: string | null = null
 
-export function useBootstrap(): void {
+export function useBootstrap(): boolean {
+  const [bootstrapped, setBootstrapped] = useState(false)
   useEffect(() => {
     let disposed = false
     const offs: Array<() => void> = []
@@ -38,10 +40,14 @@ export function useBootstrap(): void {
       // Documents Shelf was launched with ("Open with → Shelf") open after the restored tabs.
       try {
         openDocIds(await api('app:takeLaunchDocuments'))
+        await openShelfLinks(await api('links:takeLaunch'))
       } catch (e) {
         toast.error(tx('Could not open the document: {error}', { error: errorMessage(e) }))
       }
-      if (!disposed) offs.push(startSessionPersistence())
+      if (!disposed) {
+        offs.push(startSessionPersistence())
+        setBootstrapped(true)
+      }
     })()
 
     offs.push(
@@ -52,6 +58,7 @@ export function useBootstrap(): void {
       }),
       window.shelf.on('app:toast', (t) => useUi.getState().toast(t.kind, t.message)),
       window.shelf.on('app:openDocuments', (ids) => openDocIds(ids)),
+      window.shelf.on('app:openReaderLinks', (links) => void openShelfLinks(links)),
       // A downloaded update: say so once, with a way to restart into it now (it is also installed on quit).
       window.shelf.on('update:status', (u) => {
         if (u.state !== 'ready' || !u.version || announcedUpdate === u.version) return
@@ -78,4 +85,5 @@ export function useBootstrap(): void {
       offs.forEach((f) => f())
     }
   }, [])
+  return bootstrapped
 }

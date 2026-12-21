@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { DocType } from '@shared/types'
+import type { DocType, SearchScope } from '@shared/types'
 
 export interface Toast {
   id: number
@@ -27,17 +27,29 @@ export interface ConfirmRequest {
 
 /** The last library search a result was opened from, so the result list can be brought back. */
 export interface LastSearch {
+  scope?: SearchScope
+  activeKey?: string
   q: string
   types: DocType[]
   folderId: number | null
   tagIds: number[]
   /** Index of the result that was opened. */
   active: number
+  expandedDocId?: number | null
   /** Documents opened from these results (they show a "Back to results" button). */
   docIds: number[]
 }
 
+export type HelpPage = 'library' | 'reader' | 'split' | 'highlights' | 'stats' | 'appearance' | 'settings' | 'tutorials'
+
 interface UiState {
+  libraryTool: 'study' | 'duplicates' | null
+  showLibraryTool(tool: 'study' | 'duplicates' | null): void
+  readAloud: { docId: number; page: number; name: string } | null
+  showReadAloud(target: UiState['readAloud']): void
+  ocrPanel: 'queue' | number[] | null
+  showOcrPanel(panel: 'queue' | number[] | null): void
+  help: HelpPage | null
   palette: boolean
   /** `restore`: reopen with the last search's query, filters and selected result. */
   search: { open: boolean; query: string; restore: boolean }
@@ -56,6 +68,7 @@ interface UiState {
   toasts: Toast[]
 
   setPalette(open: boolean): void
+  showHelp(page: HelpPage | null): void
   /** Without a query, reopens the last search (query, filters, results and selected result). */
   openSearch(query?: string): void
   closeSearch(): void
@@ -76,6 +89,13 @@ interface UiState {
 let toastId = 0
 
 export const useUi = create<UiState>((set, get) => ({
+  libraryTool: null,
+  showLibraryTool: (libraryTool) => set({ libraryTool }),
+  readAloud: null,
+  showReadAloud: (readAloud) => set({ readAloud }),
+  ocrPanel: null,
+  showOcrPanel: (ocrPanel) => set({ ocrPanel }),
+  help: null,
   palette: false,
   search: { open: false, query: '', restore: false },
   lastSearch: null,
@@ -91,6 +111,7 @@ export const useUi = create<UiState>((set, get) => ({
   toasts: [],
 
   setPalette: (palette) => set({ palette }),
+  showHelp: (help) => set({ help }),
   openSearch: (query) => {
     const last = get().lastSearch
     const restore = query === undefined && last !== null

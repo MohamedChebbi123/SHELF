@@ -4,6 +4,8 @@ import { getDb } from '../db/database'
 import { hasShortcutConflict, SHORTCUT_ACTIONS, validShortcut, type ShortcutAction } from '../../../shared/shortcuts'
 import { resolveLanguage, setLanguage } from '../../../shared/i18n'
 import { DEFAULT_SETTINGS, DOC_TYPES, EPUB_FONT_WEIGHTS, OPTIONAL_SCAN_TYPES, SORT_KEYS, type SessionState, type Settings } from '../../../shared/types'
+import type { StudySession } from '../../../shared/types'
+import { randomUUID } from 'node:crypto'
 
 const sortKey = z.enum(SORT_KEYS)
 
@@ -67,6 +69,9 @@ export const settingsPatchSchema = z
     epubBooks: z.record(z.string().regex(/^[1-9][0-9]{0,15}:[0-9]{1,16}$/), epubAppearanceSchema),
     savedViews: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(1).max(120), query: documentQuery })).max(200),
     ocrLanguage: z.string().regex(/^[a-z_]{3,12}(\+[a-z_]{3,12}){0,3}$/),
+    ocrQuality: z.enum(['fast', 'balanced', 'high']),
+    ocrRetries: z.boolean(),
+    ocrMaxMegapixels: z.number().int().min(2).max(16),
     sidebarCollapsed: z.boolean(),
     sidebarWidth: z.number().min(200).max(420),
     recentSearches: z.array(z.string().max(200)).max(12),
@@ -218,4 +223,18 @@ export function getSession(): SessionState | null {
 
 export function setSession(session: SessionState): void {
   writeKey('session', session)
+}
+
+export function getStudySessions(): StudySession[] {
+  return readKey<StudySession[]>('studySessions') ?? []
+}
+
+export function saveStudySession(name: string, layout: SessionState): StudySession {
+  const session = { id: randomUUID(), name, layout }
+  writeKey('studySessions', [...getStudySessions(), session])
+  return session
+}
+
+export function deleteStudySession(id: string): void {
+  writeKey('studySessions', getStudySessions().filter((session) => session.id !== id))
 }

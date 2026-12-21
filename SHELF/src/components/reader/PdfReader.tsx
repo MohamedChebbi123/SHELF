@@ -4,7 +4,8 @@ import { api, errorMessage } from '@/lib/api'
 import { openExternal } from '@/lib/actions'
 import { registerReader } from '@/lib/readerBus'
 import { useShortcutLabel } from '@/hooks/useShortcuts'
-import { findAll, normalizeQuery } from '@/lib/textMatch'
+import { findAll, normalizeQuery, passageMatch } from '@/lib/textMatch'
+import { reportMissingPassage } from '@/lib/readerLinks'
 import { clearHighlights } from '@/lib/highlights'
 import { clamp } from '@/lib/utils'
 import { useApp } from '@/stores/app'
@@ -17,7 +18,7 @@ import { EmptyState, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { PdfPage } from './PdfPage'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
-import { SidePanel, type OutlineEntry, type PanelTab } from './SidePanel'
+import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { loadOutline, loadPdf, pageText, type OutlineNode, type PDFDocumentProxy } from './pdfjs'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
@@ -124,11 +125,15 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [page, setPage] = useState(1)
   const [percent, setPercent] = useState(0)
   const [range, setRange] = useState<[number, number]>([0, 2])
-  const [panel, setPanel] = useState<PanelTab | null>(null)
+  const [panel, setPanel] = useReaderPanel(tab.intent)
   const [outline, setOutline] = useState<OutlineEntry[] | null>(null)
   const [bmNonce, setBmNonce] = useState(0)
   const [pageInput, setPageInput] = useState('1')
   const [find, setFind] = useState({ open: false, query: '', focus: 0 })
+  const [ocrRevision, setOcrRevision] = useState(0)
+  useEffect(() => window.shelf.on('ocr:progress', (job) => {
+    if (job.documentId === doc.id && job.status !== 'running' && job.status !== 'queued') setOcrRevision((revision) => revision + 1)
+  }), [doc.id])
   const [results, setResults] = useState<Results>(EMPTY_RESULTS)
   const [cur, setCur] = useState(-1)
   const [reveal, setReveal] = useState(0)
@@ -423,7 +428,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     } catch (e) {
       toast.error(errorMessage(e))
     }
-  }, [doc.id])
+  }, [doc.id, setPanel])
 
   /* ---------------------------------------------------------------- search */
   useEffect(() => {
@@ -469,6 +474,8 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const map = new Map<number, Array<[number, number]>>()
       const order: Array<[number, number]> = []
       const startPage = find.query === tab.intent?.search ? tab.intent.page ?? pos.current.page : pos.current.page
+      const passage = find.query === tab.intent?.search ? tab.intent.passage : undefined
+      const targetPage = Math.min(pdf.numPages, startPage)
       // Scanned pages have no text layer; search their OCR text so matches can still be navigated to.
       const ocrText = new Map((await api('ocr:pageTexts', doc.id).catch(() => [])).map((p) => [p.page, p.text]))
       let chosen = false
@@ -485,14 +492,17 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           }
           textCache.current.set(i, text)
         }
-        const found = findAll(text.trim() ? text : ocrText.get(i) ?? '', q, 2000)
+        const searchable = [text, ocrText.get(i)].filter(Boolean).join('\n')
+        const found = findAll(searchable, q, 2000)
+        const first = order.length
         if (found.length) {
           map.set(i, found)
           found.forEach((_, k) => order.push([i, k]))
         }
         if (cancelled) return
-        if (!chosen && order.length) {
-          const k = order.findIndex(([pg]) => pg >= startPage)
+        if (!chosen && (passage ? i === targetPage : order.length)) {
+          const local = passage ? passageMatch(searchable, found, passage) : -1
+          const k = passage ? (local < 0 ? -1 : first + local) : order.findIndex(([pg]) => pg >= startPage)
           if (k !== -1) {
             chosen = true
             setResults({ map: new Map(map), order: [...order], done: false })
@@ -501,14 +511,17 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         }
         if (i % 10 === 0 || i === pdf.numPages) setResults({ map: new Map(map), order: [...order], done: i === pdf.numPages })
       }
-      if (!chosen && order.length && !cancelled) goToMatch(0, order)
+      if (!chosen && !cancelled) {
+        if (passage) reportMissingPassage(passage)
+        else if (order.length) goToMatch(0, order)
+      }
     }, 200)
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdf, find.query, find.open, tab.intent])
+  }, [pdf, find.query, find.open, tab.intent, ocrRevision])
 
   const openHighlight = useCallback(
     (h: Highlight) => {
@@ -544,6 +557,8 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const a = layerOf(range.startContainer)
       const b = layerOf(range.endContainer)
       if (!a || !b || !scrollRef.current) return
+      const ocr = a.hasAttribute('data-ocr-layer')
+      if (ocr !== b.hasAttribute('data-ocr-layer')) return
       const first = pageOf(a)
       const last = pageOf(b)
       if (!first || !last || last < first) return
@@ -553,7 +568,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       }
       const layers: Array<{ page: number; layer: HTMLElement }> = []
       for (let n = first; n <= last; n++) {
-        const layer = n === first ? a : n === last ? b : scrollRef.current.querySelector<HTMLElement>(`[data-page="${n}"] .textLayer`)
+        const layer = n === first ? a : n === last ? b : scrollRef.current.querySelector<HTMLElement>(`[data-page="${n}"] .textLayer${ocr ? '[data-ocr-layer]' : ':not([data-ocr-layer])'}`)
         // A page in the middle that is not on screen has no text layer yet: its text would be left out silently.
         if (!layer) {
           toast.info(tx('Some of the selected pages are not loaded. Select fewer pages at a time.'))
@@ -721,7 +736,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         <ChevronRight size={16} />
       </ToolButton>
       <ToolbarDivider />
-      <ToolButton label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
+      <ToolButton tour="reader-size" label={tx('Zoom out')} shortcut={zoomOutShortcut} onClick={() => zoomBy(-1)}>
         <Minus size={15} />
       </ToolButton>
       <Dropdown>
@@ -805,6 +820,9 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                   return (
                     <PdfPage
                       key={num}
+                      docId={doc.id}
+                      revision={doc.modifiedAt}
+                      query={find.query}
                       pdf={pdf}
                       num={num}
                       scale={scale}
@@ -833,6 +851,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         {panel && (
           <SidePanel
             docId={doc.id}
+            annotationTarget={tab.intent?.annotation ? { ...tab.intent.annotation, nonce: tab.intent.nonce } : undefined}
             tab={panel}
             onTab={setPanel}
             onClose={() => setPanel(null)}

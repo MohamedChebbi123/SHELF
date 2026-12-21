@@ -1,4 +1,62 @@
 // Ordered schema migrations. Each runs once inside a transaction; PRAGMA user_version tracks progress.
+function rebuildDocuments(additionalTypes: string): string {
+  return `
+  CREATE TABLE documents_next (
+    id               INTEGER PRIMARY KEY,
+    folder_id        INTEGER REFERENCES folders(id) ON DELETE CASCADE,
+    path             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    rel_dir          TEXT NOT NULL DEFAULT '',
+    name             TEXT NOT NULL,
+    title            TEXT,
+    author           TEXT,
+    language         TEXT,
+    publisher        TEXT,
+    type             TEXT NOT NULL CHECK (type IN ('pdf','docx','txt','md','epub','html','odt','rtf','fb2','mobi','csv','xlsx','pptx','image','cbz'${additionalTypes})),
+    size             INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER,
+    modified_at      INTEGER NOT NULL DEFAULT 0,
+    added_at         INTEGER NOT NULL,
+    last_opened_at   INTEGER,
+    completed_at     INTEGER,
+    page_count       INTEGER,
+    favorite         INTEGER NOT NULL DEFAULT 0,
+    missing          INTEGER NOT NULL DEFAULT 0,
+    index_status     TEXT NOT NULL DEFAULT 'pending',
+    index_error      TEXT,
+    indexed_mtime    INTEGER,
+    text_length      INTEGER NOT NULL DEFAULT 0,
+    thumb            INTEGER,
+    user_title       TEXT,
+    user_author      TEXT,
+    user_publisher   TEXT,
+    user_language    TEXT,
+    year             TEXT,
+    description      TEXT,
+    user_year        TEXT,
+    user_description TEXT,
+    fingerprint      TEXT
+  );
+  INSERT INTO documents_next (id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
+                            modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
+                            index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
+                            user_publisher, user_language, year, description, user_year, user_description, fingerprint)
+    SELECT id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
+           modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
+           index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
+           user_publisher, user_language, year, description, user_year, user_description, fingerprint
+    FROM documents;
+  DROP TABLE documents;
+  ALTER TABLE documents_next RENAME TO documents;
+  CREATE INDEX idx_documents_folder ON documents(folder_id, rel_dir);
+  CREATE INDEX idx_documents_type ON documents(type);
+  CREATE INDEX idx_documents_added ON documents(added_at);
+  CREATE INDEX idx_documents_opened ON documents(last_opened_at);
+  CREATE INDEX idx_documents_status ON documents(index_status);
+  CREATE INDEX idx_documents_favorite ON documents(favorite) WHERE favorite = 1;
+  CREATE INDEX idx_documents_type_size ON documents(type, size);
+  `
+}
+
 export const MIGRATIONS: string[] = [
   /* 1 — initial schema */ `
   CREATE TABLE folders (
@@ -247,59 +305,64 @@ export const MIGRATIONS: string[] = [
   `,
   /* 8 — Shelf 0.10.0: more formats (web pages, OpenDocument, RTF, FictionBook, Kindle, CSV, Excel, PowerPoint, images,
      comics). The documents table is rebuilt as in migration 2 because its CHECK constraint lists the types; every
-     column and id is copied, and foreign keys are off while this runs, so child rows stay attached. */ `
-  CREATE TABLE documents_v8 (
-    id               INTEGER PRIMARY KEY,
-    folder_id        INTEGER REFERENCES folders(id) ON DELETE CASCADE,
-    path             TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    rel_dir          TEXT NOT NULL DEFAULT '',
-    name             TEXT NOT NULL,
-    title            TEXT,
-    author           TEXT,
-    language         TEXT,
-    publisher        TEXT,
-    type             TEXT NOT NULL CHECK (type IN ('pdf','docx','txt','md','epub','html','odt','rtf','fb2','mobi','csv','xlsx','pptx','image','cbz')),
-    size             INTEGER NOT NULL DEFAULT 0,
-    created_at       INTEGER,
-    modified_at      INTEGER NOT NULL DEFAULT 0,
-    added_at         INTEGER NOT NULL,
-    last_opened_at   INTEGER,
-    completed_at     INTEGER,
-    page_count       INTEGER,
-    favorite         INTEGER NOT NULL DEFAULT 0,
-    missing          INTEGER NOT NULL DEFAULT 0,
-    index_status     TEXT NOT NULL DEFAULT 'pending',
-    index_error      TEXT,
-    indexed_mtime    INTEGER,
-    text_length      INTEGER NOT NULL DEFAULT 0,
-    thumb            INTEGER,
-    user_title       TEXT,
-    user_author      TEXT,
-    user_publisher   TEXT,
-    user_language    TEXT,
-    year             TEXT,
-    description      TEXT,
-    user_year        TEXT,
-    user_description TEXT,
-    fingerprint      TEXT
+     column and id is copied, and foreign keys are off while this runs, so child rows stay attached. */ rebuildDocuments(''),
+  /* 9 — persistent local links follow their document when it is moved or relinked. */ `
+  CREATE TABLE reader_links (
+    token TEXT PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    target TEXT NOT NULL,
+    UNIQUE(document_id, target)
   );
-  INSERT INTO documents_v8 (id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
-                            modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
-                            index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
-                            user_publisher, user_language, year, description, user_year, user_description, fingerprint)
-    SELECT id, folder_id, path, rel_dir, name, title, author, language, publisher, type, size, created_at,
-           modified_at, added_at, last_opened_at, completed_at, page_count, favorite, missing,
-           index_status, index_error, indexed_mtime, text_length, thumb, user_title, user_author,
-           user_publisher, user_language, year, description, user_year, user_description, fingerprint
-    FROM documents;
-  DROP TABLE documents;
-  ALTER TABLE documents_v8 RENAME TO documents;
-  CREATE INDEX idx_documents_folder ON documents(folder_id, rel_dir);
-  CREATE INDEX idx_documents_type ON documents(type);
-  CREATE INDEX idx_documents_added ON documents(added_at);
-  CREATE INDEX idx_documents_opened ON documents(last_opened_at);
-  CREATE INDEX idx_documents_status ON documents(index_status);
-  CREATE INDEX idx_documents_favorite ON documents(favorite) WHERE favorite = 1;
-  CREATE INDEX idx_documents_type_size ON documents(type, size);
+  `,
+  /* 10 — persistent OCR page work and spatial results. Existing FTS text remains readable. */ `
+  ALTER TABLE ocr_jobs ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
+  CREATE TABLE ocr_pages (
+    document_id INTEGER NOT NULL REFERENCES ocr_jobs(document_id) ON DELETE CASCADE,
+    page INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    in_job INTEGER NOT NULL DEFAULT 1,
+    crashes INTEGER NOT NULL DEFAULT 0,
+    error TEXT,
+    PRIMARY KEY (document_id, page)
+  );
+  CREATE TABLE ocr_layouts (
+    document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    page INTEGER NOT NULL,
+    file_mtime INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (document_id, page)
+  );
+  `,
+  /* 11 — search annotations independently of document passages. */ `
+  CREATE VIRTUAL TABLE fts_highlights USING fts5(text, note, content='highlights', content_rowid='id', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+  INSERT INTO fts_highlights(fts_highlights) VALUES ('rebuild');
+  CREATE TRIGGER highlights_fts_ai AFTER INSERT ON highlights BEGIN
+    INSERT INTO fts_highlights(rowid, text, note) VALUES (new.id, new.text, new.note);
+  END;
+  CREATE TRIGGER highlights_fts_ad AFTER DELETE ON highlights BEGIN
+    INSERT INTO fts_highlights(fts_highlights, rowid, text, note) VALUES ('delete', old.id, old.text, old.note);
+  END;
+  CREATE TRIGGER highlights_fts_au AFTER UPDATE OF text, note ON highlights BEGIN
+    INSERT INTO fts_highlights(fts_highlights, rowid, text, note) VALUES ('delete', old.id, old.text, old.note);
+    INSERT INTO fts_highlights(rowid, text, note) VALUES (new.id, new.text, new.note);
+  END;
+  CREATE VIRTUAL TABLE fts_document_notes USING fts5(body, content='document_notes', content_rowid='id', tokenize='unicode61 remove_diacritics 2', prefix='2 3');
+  INSERT INTO fts_document_notes(fts_document_notes) VALUES ('rebuild');
+  CREATE TRIGGER document_notes_fts_ai AFTER INSERT ON document_notes BEGIN
+    INSERT INTO fts_document_notes(rowid, body) VALUES (new.id, new.body);
+  END;
+  CREATE TRIGGER document_notes_fts_ad AFTER DELETE ON document_notes BEGIN
+    INSERT INTO fts_document_notes(fts_document_notes, rowid, body) VALUES ('delete', old.id, old.body);
+  END;
+  CREATE TRIGGER document_notes_fts_au AFTER UPDATE OF body ON document_notes BEGIN
+    INSERT INTO fts_document_notes(fts_document_notes, rowid, body) VALUES ('delete', old.id, old.body);
+    INSERT INTO fts_document_notes(rowid, body) VALUES (new.id, new.body);
+  END;
+  `,
+  /* 12: local video files. */ rebuildDocuments(",'video'"),
+  /* 13: reversible hiding of duplicate copies. */ `
+  CREATE TABLE hidden_duplicates (
+    document_id INTEGER PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE
+  );
   `
 ]

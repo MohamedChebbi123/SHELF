@@ -43,7 +43,7 @@ export function Gallery() {
           return (
             <article
               key={p.id}
-              data-shelf="panel"
+data-shelf="panel" data-tour="theme-card"
               data-testid={`theme-${p.id}`}
               className={cn(
                 'overflow-hidden rounded-xl border bg-surface transition-shadow',

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Copy, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { Check, Copy, Link2, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { copyHighlightLink } from '@/lib/readerLinks'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, type Highlight, type HighlightColor } from '@shared/types'
 import { t as tx } from '@shared/i18n'
@@ -115,14 +116,21 @@ export function HighlightToolbar(props: Props) {
           <Copy size={14} />
         </button>
         {props.mode === 'edit' && (
-          <button
-            title={tx('Delete highlight')}
-            aria-label={tx('Delete highlight')}
-            onClick={props.onDelete}
-            className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-danger"
-          >
-            <Trash2 size={14} />
-          </button>
+          <>
+            <button title={tx('Copy Shelf link')} aria-label={tx('Copy Shelf link')}
+              onClick={() => { void copyHighlightLink(props.highlight.id); props.onClose() }}
+              className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg">
+              <Link2 size={14} />
+            </button>
+            <button
+              title={tx('Delete highlight')}
+              aria-label={tx('Delete highlight')}
+              onClick={props.onDelete}
+              className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-danger"
+            >
+              <Trash2 size={14} />
+            </button>
+          </>
         )}
       </div>
       {noteOpen && (
