@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { DocType, SearchScope } from '@shared/types'
+import type { SpeechTarget } from '@/lib/speechText'
 
 export interface Toast {
   id: number
@@ -45,7 +46,8 @@ export type HelpPage = 'library' | 'reader' | 'split' | 'highlights' | 'stats' |
 interface UiState {
   libraryTool: 'study' | 'duplicates' | null
   showLibraryTool(tool: 'study' | 'duplicates' | null): void
-  readAloud: { docId: number; page: number; name: string } | null
+  readAloud: SpeechTarget | null
+  readAloudVersion: number
   showReadAloud(target: UiState['readAloud']): void
   ocrPanel: 'queue' | number[] | null
   showOcrPanel(panel: 'queue' | number[] | null): void
@@ -92,7 +94,8 @@ export const useUi = create<UiState>((set, get) => ({
   libraryTool: null,
   showLibraryTool: (libraryTool) => set({ libraryTool }),
   readAloud: null,
-  showReadAloud: (readAloud) => set({ readAloud }),
+  readAloudVersion: 0,
+  showReadAloud: (readAloud) => set((state) => ({ readAloud, readAloudVersion: state.readAloudVersion + 1 })),
   ocrPanel: null,
   showOcrPanel: (ocrPanel) => set({ ocrPanel }),
   help: null,

@@ -85,7 +85,7 @@ Eleven built-in themes, live color, font and density controls, custom background
 - **Study sessions.** Save open tabs and their split layout under a name from **Study sessions** in the sidebar.
 - **Duplicate finder.** Compare file contents, review matching paths, and hide or restore copies in your library. Shelf keeps their files and annotations.
 - **Batch OCR.** Select PDFs or pictures in the library and choose **Batch OCR** to queue them with one language and quality preset.
-- **Read aloud.** In the PDF, EPUB, or image reader, use **Read aloud** to listen to indexed or OCR text with an installed offline system voice.
+- **Read aloud.** Listen to indexed or OCR text with an installed offline system voice and follow the spoken word in the reader. To listen to just a passage, select the text and choose **Read selection** in the floating toolbar.
 - **Highlights and notes.** Highlight PDFs and EPUBs in four colors, annotate highlights, keep notes per
   document, and find everything again on the Highlights page.
 - **OCR for scanned PDFs and pictures.** In the reader, open **Text recognition (OCR)**, choose a language and quality preset, and select **Recognize text**. Shelf checks for scanned content even when a page has a selectable footer. Use **Force OCR** for pages the automatic check skips, and select a range or enter pages such as `1, 3–5` to limit the job. Cancel and resume without losing finished pages. English, French, Arabic, and mixed language options work offline. Add other languages from a `.traineddata` file in Settings. [Read about OCR 2.0](PROJECT_DOCUMENTATION/OCR_2_0.md)

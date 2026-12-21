@@ -77,6 +77,8 @@ export interface TextMap {
   text: string
   nodes: Text[]
   starts: number[]
+  /** Start offset inside each node when the map describes a clipped selection. */
+  offsets?: number[]
 }
 
 /** Collects text nodes (and <br> as '\n') under a root, with each node's start offset. */
@@ -101,7 +103,7 @@ export function collectText(root: Node, separateBlocks = false): TextMap {
 }
 
 export function rangesFor(map: TextMap, matches: Array<[number, number]>): Range[] {
-  const { nodes, starts } = map
+  const { nodes, starts, offsets } = map
   if (!nodes.length) return []
   const locate = (offset: number, isEnd: boolean): [Text, number] => {
     const probe = isEnd ? offset - 1 : offset
@@ -113,7 +115,7 @@ export function rangesFor(map: TextMap, matches: Array<[number, number]>): Range
       else hi = mid - 1
     }
     const node = nodes[lo]
-    return [node, Math.min(node.data.length, Math.max(0, offset - starts[lo]))]
+    return [node, Math.min(node.data.length, Math.max(0, offset - starts[lo] + (offsets?.[lo] ?? 0)))]
   }
   const ranges: Range[] = []
   for (const [s, e] of matches) {

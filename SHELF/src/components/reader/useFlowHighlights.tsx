@@ -5,9 +5,12 @@ import { HIGHLIGHT_COLORS, type Highlight } from '@shared/types'
 import { anchorFromSelection, offsetAtPoint, parseAnchor, resolveAnchor } from './pdfAnchors'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
 import { useHighlights } from './useHighlights'
+import { selectedSpeechText } from '@/lib/speechText'
+import { useUi } from '@/stores/ui'
+import { useLibrary } from '@/stores/library'
 
 type Selection =
-  | (ToolbarAnchor & { mode: 'create'; location: string; text: string })
+  | (ToolbarAnchor & { mode: 'create'; location: string; text: string; range: Range })
   | (ToolbarAnchor & { mode: 'edit'; id: number })
 
 export function useFlowHighlights(docId: number, owner: string, articleRef: RefObject<HTMLElement | null>, content: unknown, html: string | null, enabled: boolean, page?: number) {
@@ -46,7 +49,7 @@ export function useFlowHighlights(docId: number, owner: string, articleRef: RefO
     if (!article.contains(range.startContainer) || !article.contains(range.endContainer)) return
     const anchored = anchorFromSelection(article, range)
     if (!anchored) return
-    setSelection({ mode: 'create', location: JSON.stringify(anchored.anchor), text: anchored.text, rect: range.getBoundingClientRect() })
+    setSelection({ mode: 'create', location: JSON.stringify(anchored.anchor), text: anchored.text, range: range.cloneRange(), rect: range.getBoundingClientRect() })
   }
 
   const onClick = (event: React.MouseEvent): void => {
@@ -64,6 +67,12 @@ export function useFlowHighlights(docId: number, owner: string, articleRef: RefO
   const editing = selection?.mode === 'edit' ? visibleHighlights.find((h) => h.id === selection.id) : undefined
   const toolbar = selection?.mode === 'create' ? (
     <HighlightToolbar mode="create" rect={selection.rect} text={selection.text} onClose={close}
+      onRead={() => {
+        const doc = useLibrary.getState().cache.get(docId)
+        if (!doc) return
+        useUi.getState().showReadAloud({ docId, page: page ?? 1, name: doc.title || doc.name, selection: selectedSpeechText(selection.range) })
+        document.getSelection()?.removeAllRanges()
+      }}
       onCreate={(color, note) => {
         void add({ page: page ?? null, location: selection.location, text: selection.text, color, note })
         document.getSelection()?.removeAllRanges()

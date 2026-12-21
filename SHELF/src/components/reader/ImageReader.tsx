@@ -375,6 +375,10 @@ export function ImageReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       <ReaderToolbar
         doc={doc}
         percent={percent}
+        speechSource={{
+          roots: () => textRef.current ? [textRef.current] : [],
+          reveal: (page) => go(page - 1)
+        }}
         center={center}
         onRotate={(degrees) => useTabs.getState().updateState(tab.id, { rotation: (rotation + degrees + 360) % 360 })}
         panelOpen={panel !== null}

@@ -2,6 +2,13 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.13.1
+
+### Improved
+
+- Read-aloud highlights the current word in the reader and playback panel.
+- Select a passage and choose **Read selection** to listen to just that text.
+
 ## 0.13.0
 
 ### Added

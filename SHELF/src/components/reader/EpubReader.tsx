@@ -11,13 +11,14 @@ import { reportMissingPassage } from '@/lib/readerLinks'
 import { clamp, cn } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
-import { toast } from '@/stores/ui'
+import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Popover } from 'radix-ui'
 import { RangeRow } from './ReaderRange'
 import { EmptyState, Segmented, Spinner } from '@/components/ui/misc'
 import { FindBar } from './FindBar'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
+import { selectedSpeechText } from '@/lib/speechText'
 import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
 import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { useHighlights } from './useHighlights'
@@ -144,7 +145,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const [searching, setSearching] = useState(false)
   const [cur, setCur] = useState(0)
   const [toolbar, setToolbar] = useState<
-    (ToolbarAnchor & { mode: 'create'; cfi: string; text: string; chapter: number }) | (ToolbarAnchor & { mode: 'edit'; highlight: Highlight }) | null
+    (ToolbarAnchor & { mode: 'create'; cfi: string; text: string; chapter: number; range: Range }) | (ToolbarAnchor & { mode: 'edit'; highlight: Highlight }) | null
   >(null)
   const saveProgress = useProgressSaver(doc.id)
   const { highlights, add, update: updateHl, remove } = useHighlights(doc.id)
@@ -254,7 +255,7 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             const ox = frame?.left ?? 0
             const oy = frame?.top ?? 0
             const chapter = (rendRef.current?.currentLocation()?.start.index ?? 0) + 1
-            setToolbar({ mode: 'create', cfi: cfiRange, text, chapter, rect: { left: r.left + ox, top: r.top + oy, bottom: r.bottom + oy, width: r.width } })
+            setToolbar({ mode: 'create', cfi: cfiRange, text, chapter, range: range.cloneRange(), rect: { left: r.left + ox, top: r.top + oy, bottom: r.bottom + oy, width: r.width } })
           } catch {
             /* selection vanished */
           }
@@ -776,6 +777,14 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       <ReaderToolbar
         doc={doc}
         percent={loc?.percent ?? 0}
+        speechSource={{
+          roots: () => rendRef.current?.getContents().map((contents) => contents.document.body) ?? [],
+          reveal: async (chapter) => {
+            if (rendRef.current?.currentLocation()?.start.index === chapter - 1) return
+            const section = bookRef.current?.spine.get(chapter - 1)
+            if (section) await go(section.href)
+          }
+        }}
         center={center}
         right={right}
         panelOpen={panel !== null}
@@ -866,6 +875,9 @@ export function EpubReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           mode="create"
           rect={toolbar.rect}
           text={toolbar.text}
+          onRead={() => useUi.getState().showReadAloud({
+            docId: doc.id, page: toolbar.chapter, name: doc.title || doc.name, selection: selectedSpeechText(toolbar.range)
+          })}
           onClose={() => {
             setToolbar(null)
             rendRef.current?.getContents().forEach((c) => c.window.getSelection()?.removeAllRanges())

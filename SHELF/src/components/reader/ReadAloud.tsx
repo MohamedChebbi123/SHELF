@@ -1,27 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api, errorMessage } from '@/lib/api'
 import { useUi } from '@/stores/ui'
+import { paintSpokenWord, speechWords, spokenRange, type SpeechTarget, type SpeechWord } from '@/lib/speechText'
+import { collectText, type TextMap } from '@/lib/textMatch'
 import { t as tx } from '@shared/i18n'
 
 export function ReadAloud() {
   const target = useUi((state) => state.readAloud)
-  return target ? <SpeechControls key={`${target.docId}:${target.page}`} {...target} /> : null
+  const version = useUi((state) => state.readAloudVersion)
+  return target ? <SpeechControls key={version} {...target} /> : null
 }
 
-function speechChunks(text: string): string[] {
-  // Short utterances prevent the system speech engine from dropping long passages.
-  return text.trim().match(/.{1,240}(?:\s+|$)|.{1,240}/gu) ?? []
-}
+let preferredVoice = ''
 
-function SpeechControls({ docId, page, name }: { docId: number; page: number; name: string }) {
+function SpeechControls({ docId, page, name, selection, source }: SpeechTarget) {
   const engine = window.speechSynthesis
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
-  const [voiceId, setVoiceId] = useState('')
+  const [voiceId, setVoiceId] = useState(preferredVoice)
   const [state, setState] = useState<'idle' | 'playing' | 'paused'>('idle')
   const [error, setError] = useState('')
+  const [spoken, setSpoken] = useState<{ text: string; word: SpeechWord } | null>(null)
   const playback = useRef({ generation: 0 }).current
+  const selectionStarted = useRef(false)
+  const clearWord = useRef<(() => void) | null>(null)
   const cancelUtterance = useRef<(() => void) | null>(null)
   const currentUtterance = useRef<SpeechSynthesisUtterance | null>(null)
 
@@ -31,6 +34,7 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
     engine?.addEventListener('voiceschanged', load)
     return () => {
       playback.generation++
+      clearWord.current?.()
       cancelUtterance.current?.()
       engine?.cancel()
       engine?.removeEventListener('voiceschanged', load)
@@ -43,11 +47,13 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
     cancelUtterance.current = null
     engine.cancel()
     currentUtterance.current = null
+    clearWord.current?.()
+    setSpoken(null)
     setState('idle')
   }
 
   const voice = voices.find((v) => v.voiceURI === voiceId) ?? voices.find((v) => v.default) ?? voices[0]
-  async function play() {
+  const play = useCallback(async () => {
     if (!voice) return
     const token = ++playback.generation
     engine.cancel()
@@ -56,25 +62,79 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
     setState('playing')
     let cursor = page
     let spoke = false
+    let wordEvents: boolean | undefined
+
+    async function readText(text: string, number: number) {
+      const words = speechWords(text, voice!.lang)
+      if (!words.length) return
+      const maps = new Map<HTMLElement, TextMap>()
+      const showWord = (word: SpeechWord) => {
+        if (playback.generation !== token) return
+        clearWord.current?.()
+        clearWord.current = null
+        setSpoken({ text, word })
+        let range = selection && spokenRange(selection, text, word)
+        if (!selection) {
+          for (const root of source?.roots(number) ?? []) {
+            let map = maps.get(root)
+            if (!map?.nodes[0]?.isConnected) {
+              map = collectText(root, true)
+              if (map.nodes.length) maps.set(root, map)
+            }
+            range = spokenRange(map, text, word)
+            if (range) break
+          }
+        }
+        if (range?.startContainer.isConnected) {
+          clearWord.current = paintSpokenWord(range)
+          range.startContainer.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }
+      }
+
+      let i = 0
+      while (i < words.length && playback.generation === token) {
+        const start = i === 0 ? 0 : words[i].start
+        let endWord = i + 1
+        // Test boundary events on the first word. Voices without events read one word at a time.
+        if (wordEvents) {
+          while (endWord < words.length && words[endWord].end - start <= 240) endWord++
+        }
+        const end = words[endWord]?.start ?? text.length
+        const batch = words.slice(i, endWord)
+        let receivedWord = false
+        await new Promise<void>((resolve, reject) => {
+          const utterance = new SpeechSynthesisUtterance(text.slice(start, end))
+          currentUtterance.current = utterance
+          utterance.voice = voice!
+          utterance.lang = voice!.lang
+          cancelUtterance.current = resolve
+          utterance.onstart = () => showWord(batch[0])
+          utterance.onboundary = (event) => {
+            if (event.name && event.name !== 'word') return
+            const offset = start + event.charIndex
+            const word = batch.find((part) => part.end > offset)
+            if (!word) return
+            receivedWord = true
+            showWord(word)
+          }
+          utterance.onend = () => resolve()
+          utterance.onerror = () => reject(new Error(tx('The selected voice could not read this text.')))
+          engine.speak(utterance)
+        })
+        wordEvents = receivedWord
+        spoke = true
+        i = endWord
+      }
+    }
     try {
-      while (playback.generation === token) {
+      if (selection) await readText(selection.text, page)
+      while (!selection && playback.generation === token) {
         const rows = await api('docs:speechText', docId, cursor)
         if (!rows.length) break
         for (const row of rows) {
-          for (const chunk of speechChunks(row.text)) {
-            if (playback.generation !== token) return
-            await new Promise<void>((resolve, reject) => {
-              const utterance = new SpeechSynthesisUtterance(chunk)
-              currentUtterance.current = utterance
-              utterance.voice = voice
-              utterance.lang = voice.lang
-              cancelUtterance.current = resolve
-              utterance.onend = () => resolve()
-              utterance.onerror = () => reject(new Error(tx('The selected voice could not read this text.')))
-              engine.speak(utterance)
-            })
-            spoke = true
-          }
+          if (playback.generation !== token) return
+          await source?.reveal?.(row.page)
+          await readText(row.text, row.page)
           cursor = row.page + 1
         }
       }
@@ -85,15 +145,26 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
       if (playback.generation === token) {
         cancelUtterance.current = null
         currentUtterance.current = null
+        clearWord.current?.()
+        setSpoken(null)
         setState('idle')
       }
     }
-  }
+  }, [docId, page, selection, source, voice, engine, playback])
+
+  useEffect(() => {
+    if (!selection || !voice || selectionStarted.current) return
+    const timer = window.setTimeout(() => {
+      selectionStarted.current = true
+      void play()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [play, selection, voice])
 
   return <section aria-label={tx('Read aloud')} className="fixed bottom-6 right-6 z-40 w-80 max-w-[calc(100vw-3rem)] rounded-xl border border-line bg-elevated p-3 shadow-pop">
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
-        <p className="text-sm font-medium">{tx('Read aloud')}</p>
+        <p className="text-sm font-medium">{selection ? tx('Read selection') : tx('Read aloud')}</p>
         <p className="truncate text-xs text-subtle">{name}</p>
       </div>
       <Button variant="ghost" size="icon-sm" aria-label={tx('Close')} onClick={() => useUi.getState().showReadAloud(null)}><X size={15} /></Button>
@@ -101,7 +172,7 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
     {!voices.length ? <p className="mt-2 text-sm text-subtle">{tx('No offline system voices are available.')}</p> : <>
       <label className="mt-2 grid gap-1 text-xs text-subtle">{tx('System voice')}
         <select className="rounded-md border border-line bg-surface p-1 text-fg" value={voice?.voiceURI}
-          disabled={state !== 'idle'} onChange={(event) => setVoiceId(event.target.value)}>
+          disabled={state !== 'idle'} onChange={(event) => { preferredVoice = event.target.value; setVoiceId(event.target.value) }}>
           {voices.map((item) => <option key={item.voiceURI} value={item.voiceURI}>{item.name} ({item.lang})</option>)}
         </select>
       </label>
@@ -116,6 +187,11 @@ function SpeechControls({ docId, page, name }: { docId: number; page: number; na
           </>}
       </div>
     </>}
+    {spoken && <p className="mt-2 text-sm leading-relaxed text-muted" dir="auto">
+      {spoken.text.slice(Math.max(0, spoken.word.start - 55), spoken.word.start)}
+      <mark className="rounded-sm bg-amber-300 text-neutral-950">{spoken.text.slice(spoken.word.start, spoken.word.end)}</mark>
+      {spoken.text.slice(spoken.word.end, spoken.word.end + 65)}
+    </p>}
     {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
   </section>
 }

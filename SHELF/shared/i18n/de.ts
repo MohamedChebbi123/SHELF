@@ -28,6 +28,7 @@ export const DE_NOUNS: Record<string, [string, string]> = {
 }
 
 export const de: Record<string, string> = {
+  'Read selection': 'Auswahl vorlesen',
   'No documents from this session are in the library.': 'Keine Dokumente dieser Sitzung befinden sich in der Bibliothek.',
   'Study sessions': 'Lernsitzungen',
   'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Speichere offene Tabs und ihre Anordnung. Beim Öffnen einer Sitzung werden die aktuellen Tabs ersetzt.',

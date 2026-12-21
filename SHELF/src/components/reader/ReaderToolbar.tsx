@@ -28,6 +28,7 @@ import { cn, displayName } from '@/lib/utils'
 import { toggleFullscreen, useShortcutLabel } from '@/hooks/useShortcuts'
 import { useTabs } from '@/stores/tabs'
 import { useUi } from '@/stores/ui'
+import type { SpeechSource } from '@/lib/speechText'
 import { PageHelpButton } from '@/components/help/HelpCenter'
 import { usePane } from './pane'
 import { Button } from '@/components/ui/button'
@@ -47,6 +48,7 @@ interface Props {
   onFind: () => void
   onBookmark: () => void
   onRotate?: (degrees: -90 | 90) => void
+  speechSource?: SpeechSource
 }
 
 export function ToolbarDivider() {
@@ -63,7 +65,7 @@ export function ToolButton({ label, shortcut, onClick, children, active, disable
   )
 }
 
-export function ReaderToolbar({ doc, percent, center, right, panelOpen, onTogglePanel, onFind, onBookmark, onRotate }: Props) {
+export function ReaderToolbar({ doc, percent, center, right, panelOpen, onTogglePanel, onFind, onBookmark, onRotate, speechSource }: Props) {
   const focus = useUi((s) => s.focusMode)
   const lastSearch = useUi((s) => s.lastSearch)
   const fromSearch = lastSearch !== null && lastSearch.docIds.includes(doc.id)
@@ -130,7 +132,7 @@ export function ReaderToolbar({ doc, percent, center, right, panelOpen, onToggle
           )}
           {(['pdf', 'epub', 'image'].includes(doc.type)) && <ToolButton label={tx('Read aloud')} onClick={() => {
               const tab = useTabs.getState().tabs.find((item) => item.docId === doc.id)
-              useUi.getState().showReadAloud({ docId: doc.id, page: doc.type === 'pdf' ? (tab?.state.page ?? 1) : 0, name: displayName(doc) })
+              useUi.getState().showReadAloud({ docId: doc.id, page: tab?.state.page ?? 1, name: displayName(doc), source: speechSource })
             }}>
               <Volume2 size={15} />
             </ToolButton>}

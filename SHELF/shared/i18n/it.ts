@@ -28,6 +28,7 @@ export const IT_NOUNS: Record<string, [string, string]> = {
 }
 
 export const it: Record<string, string> = {
+  'Read selection': 'Leggi la selezione',
   'No documents from this session are in the library.': 'Nessun documento di questa sessione è nella biblioteca.',
   'Study sessions': 'Sessioni di studio',
   'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Salva le schede aperte e la loro disposizione. Aprire una sessione sostituisce le schede attuali.',

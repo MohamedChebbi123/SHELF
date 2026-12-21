@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Check, Copy, Link2, MessageSquarePlus, Trash2 } from 'lucide-react'
+import { Check, Copy, Link2, MessageSquarePlus, Trash2, Volume2 } from 'lucide-react'
 import { copyHighlightLink } from '@/lib/readerLinks'
 import { cn } from '@/lib/utils'
 import { HIGHLIGHT_COLORS, HIGHLIGHT_HEX, type Highlight, type HighlightColor } from '@shared/types'
@@ -12,7 +12,7 @@ export interface ToolbarAnchor {
 
 type Props = ToolbarAnchor &
   (
-    | { mode: 'create'; text: string; onCreate: (color: HighlightColor, note?: string) => void; onClose: () => void }
+    | { mode: 'create'; text: string; onCreate: (color: HighlightColor, note?: string) => void; onClose: () => void; onRead?: () => void }
     | {
         mode: 'edit'
         highlight: Highlight
@@ -115,6 +115,13 @@ export function HighlightToolbar(props: Props) {
         >
           <Copy size={14} />
         </button>
+        {props.mode === 'create' && props.onRead && (
+          <button title={tx('Read selection')} aria-label={tx('Read selection')}
+            onClick={() => { props.onRead?.(); props.onClose() }}
+            className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg">
+            <Volume2 size={15} />
+          </button>
+        )}
         {props.mode === 'edit' && (
           <>
             <button title={tx('Copy Shelf link')} aria-label={tx('Copy Shelf link')}

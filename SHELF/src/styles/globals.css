@@ -358,6 +358,11 @@ button {
   background-color: rgb(249 115 22 / 0.7);
   color: inherit;
 }
+::highlight(shelf-spoken-word) {
+  background-color: rgb(250 204 21 / 0.78);
+  color: #171717;
+}
+.textLayer ::highlight(shelf-spoken-word) { color: transparent; }
 /* User highlights (PDF text layer) */
 ::highlight(shelf-hl-yellow) { background-color: rgb(245 213 71 / 0.45); }
 ::highlight(shelf-hl-blue) { background-color: rgb(106 168 247 / 0.4); }

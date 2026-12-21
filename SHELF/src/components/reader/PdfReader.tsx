@@ -10,7 +10,7 @@ import { clearHighlights } from '@/lib/highlights'
 import { clamp } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useTabs, type Tab } from '@/stores/tabs'
-import { toast } from '@/stores/ui'
+import { toast, useUi } from '@/stores/ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from '@/components/ui/menu'
@@ -25,6 +25,7 @@ import { useReadingSession } from './useReadingSession'
 import { useReaderLook } from './readerAppearance'
 import { useHighlights } from './useHighlights'
 import { HighlightToolbar, type ToolbarAnchor } from './HighlightToolbar'
+import { selectedSpeechText } from '@/lib/speechText'
 import { anchorFromPages, anchorParts, MAX_HIGHLIGHT_PAGES, parseAnchor } from './pdfAnchors'
 import { OcrBanner } from './OcrBanner'
 import { pdfHighlightLastPage, type DocumentRecord, type Highlight, type PdfAnchor, type PdfMode, type ZoomPreset } from '@shared/types'
@@ -148,7 +149,7 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const session = useReadingSession(doc.id, 'pdf', tab.id, () => percentRef.current)
   const { highlights, add: addHighlight, update: updateHighlight, remove: removeHighlight } = useHighlights(doc.id)
   const [toolbar, setToolbar] = useState<
-    (ToolbarAnchor & { mode: 'create'; page: number; anchor: PdfAnchor; text: string }) | (ToolbarAnchor & { mode: 'edit'; highlight: Highlight }) | null
+    (ToolbarAnchor & { mode: 'create'; page: number; anchor: PdfAnchor; text: string; selection: ReturnType<typeof selectedSpeechText> }) | (ToolbarAnchor & { mode: 'edit'; highlight: Highlight }) | null
   >(null)
   const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null)
   // A highlight that spans pages is shown on each page as that page's part (same id, so clicks and focus still work).
@@ -583,7 +584,8 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         return
       }
       const r = range.getBoundingClientRect()
-      setToolbar({ mode: 'create', page: res.page, anchor: res.anchor, text: res.text, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
+      const selection = selectedSpeechText(range, layers.map(({ layer }) => layer))
+      setToolbar({ mode: 'create', page: res.page, anchor: res.anchor, text: res.text, selection, rect: { left: r.left, top: r.top, bottom: r.bottom, width: r.width } })
     }, 0)
   }, [session])
 
@@ -775,6 +777,13 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     <div className="flex h-full flex-col">
       <ReaderToolbar
         doc={doc}
+        speechSource={{
+          roots: (number) => {
+            const rendered = scrollRef.current?.querySelector(`[data-page="${number}"]`)
+            return Array.from(rendered?.querySelectorAll<HTMLElement>('.textLayer') ?? []).reverse()
+          },
+          reveal: (number) => { if (pos.current.page !== number) goToPage(number) }
+        }}
         percent={percent}
         center={center}
         onRotate={(degrees) => useTabs.getState().updateState(tab.id, { rotation: (rotation + degrees + 360) % 360 })}
@@ -877,6 +886,10 @@ export function PdfReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           mode="create"
           rect={toolbar.rect}
           text={toolbar.text}
+          onRead={() => {
+            useUi.getState().showReadAloud({ docId: doc.id, page: toolbar.page, name: doc.title || doc.name, selection: toolbar.selection })
+            document.getSelection()?.removeAllRanges()
+          }}
           onClose={() => setToolbar(null)}
           onCreate={(color, note) => {
             void addHighlight({ page: toolbar.page, location: JSON.stringify(toolbar.anchor), text: toolbar.text, color, note })

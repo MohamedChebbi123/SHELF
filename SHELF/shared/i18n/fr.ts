@@ -29,6 +29,7 @@ export const FR_NOUNS: Record<string, [string, string]> = {
 }
 
 export const fr: Record<string, string> = {
+  'Read selection': 'Lire la sélection',
   'No documents from this session are in the library.': 'Aucun document de cette session ne figure dans la bibliothèque.',
   'Study sessions': 'Sessions de travail',
   'Save your open tabs and split layout. Opening a session replaces the current tabs.': 'Enregistrez vos onglets et leur disposition. Ouvrir une session remplace les onglets actuels.',
