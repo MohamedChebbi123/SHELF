@@ -2,6 +2,12 @@
 
 All notable changes to Shelf. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- On Linux (.deb), a new version now downloads inside Shelf: click **Download** in Settings → Updates (or in the notice), watch the progress bar, then **Install and restart**. The file comes from the GitHub release, its checksum is verified, and installing asks for your password through the system prompt.
+
 ## 0.13.1
 
 ### Improved

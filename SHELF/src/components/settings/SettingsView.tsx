@@ -615,7 +615,7 @@ function UpdatesCard() {
     return window.shelf.on('update:status', setU)
   }, [])
 
-  const run = (channel: 'update:check' | 'update:install' | 'update:openPage'): void => {
+  const run = (channel: 'update:check' | 'update:download' | 'update:install' | 'update:openPage'): void => {
     void api(channel)
       .then((r) => r && setU(r))
       .catch((e) => toast.error(errorMessage(e)))
@@ -648,7 +648,12 @@ function UpdatesCard() {
       line = tx('Downloading Shelf {version}… {percent}%', { version: u.version ?? '', percent: u.percent ?? 0 })
       break
     case 'ready':
-      line = tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version ?? '' })
+      line = u.installOnQuit
+        ? tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version ?? '' })
+        : tx('Shelf {version} is downloaded. Installing it asks for your password.', { version: u.version ?? '' })
+      break
+    case 'installing':
+      line = tx('Installing Shelf {version}…', { version: u.version ?? '' })
       break
     case 'error':
       line = u.error ?? tx('Shelf could not check for updates. Check your internet connection and try again.')
@@ -656,7 +661,7 @@ function UpdatesCard() {
     default:
       line = tx('You are using Shelf {version}.', { version: u?.current ?? '' })
   }
-  const busy = u?.state === 'checking' || u?.state === 'downloading'
+  const busy = u?.state === 'checking' || u?.state === 'downloading' || u?.state === 'installing'
 
   return (
     <Card id="Updates" title={tx('Updates')}>
@@ -670,21 +675,33 @@ function UpdatesCard() {
         <div className="flex gap-2">
           {u?.state === 'ready' && (
             <Button variant="primary" onClick={() => run('update:install')}>
-              <Download size={14} /> {tx('Restart now')}
+              <Download size={14} /> {u.installOnQuit ? tx('Restart now') : tx('Install and restart')}
             </Button>
           )}
-          {u?.state === 'available' && !u.canInstall && (
-            <Button variant="primary" onClick={() => run('update:openPage')}>
-              <ExternalLink size={14} /> {tx('Download')}
+          {u?.state === 'available' && (
+            <Button variant="primary" onClick={() => run(u.canInstall ? 'update:download' : 'update:openPage')}>
+              {u.canInstall ? <Download size={14} /> : <ExternalLink size={14} />} {tx('Download')}
             </Button>
           )}
-          {u?.state !== 'ready' && (
+          {u?.state !== 'ready' && u?.state !== 'installing' && (
             <Button disabled={busy} onClick={() => run('update:check')}>
               <RefreshCw size={14} className={cn(u?.state === 'checking' && 'animate-spin')} /> {tx('Check now')}
             </Button>
           )}
         </div>
       </Row>
+      {u?.state === 'downloading' && (
+        <div
+          role="progressbar"
+          aria-label={line}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={u.percent ?? 0}
+          className="h-1.5 overflow-hidden rounded-full bg-line"
+        >
+          <div className="h-full rounded-full bg-accent transition-[width] duration-200" style={{ width: `${u.percent ?? 0}%` }} />
+        </div>
+      )}
     </Card>
   )
 }

@@ -24,7 +24,7 @@ import * as appearance from '../services/appearance'
 import { search, searchPassages } from '../services/search'
 import { highlightLink, passageLink, resolveReaderLink } from '../services/readerLinks'
 import { documentQuery, getSession, getSettings, resetSettings, sessionSchema, setSession, setSettings, settingsPatchSchema } from '../services/settings'
-import { checkForUpdates, getUpdateStatus, installUpdate, openUpdatePage, scheduleUpdateChecks } from '../services/updater'
+import { checkForUpdates, downloadUpdate, getUpdateStatus, installUpdate, openUpdatePage, scheduleUpdateChecks } from '../services/updater'
 import { BACKUP_EXTENSION, cancelPendingRestore, createBackup, defaultBackupName, stageRestore } from '../services/backup'
 import { highlightsToMarkdown, safeFileName } from '../services/exportNotes'
 import { takeLaunchDocuments, takeLaunchReaderLinks } from '../openFiles'
@@ -265,6 +265,7 @@ export function registerIpc(): void {
   /* In-app updates: the renderer only asks; versions, files and pages come from the updater in main. */
   handle('update:status', null, () => getUpdateStatus())
   handle('update:check', null, () => checkForUpdates())
+  handle('update:download', null, () => downloadUpdate())
   handle('update:install', null, () => installUpdate())
   handle('update:openPage', null, () => openUpdatePage())
   handle('session:get', null, () => getSession())

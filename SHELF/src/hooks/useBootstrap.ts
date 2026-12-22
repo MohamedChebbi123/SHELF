@@ -59,14 +59,29 @@ export function useBootstrap(): boolean {
       window.shelf.on('app:toast', (t) => useUi.getState().toast(t.kind, t.message)),
       window.shelf.on('app:openDocuments', (ids) => openDocIds(ids)),
       window.shelf.on('app:openReaderLinks', (links) => void openShelfLinks(links)),
-      // A downloaded update: say so once, with a way to restart into it now (it is also installed on quit).
+      // A found update that waits for a click, and a downloaded one: say so once, with the button to continue.
       window.shelf.on('update:status', (u) => {
-        if (u.state !== 'ready' || !u.version || announcedUpdate === u.version) return
+        if (!u.version) return
+        if (u.state === 'available' && u.canInstall && !u.autoDownload && announcedUpdate !== `available ${u.version}`) {
+          announcedUpdate = `available ${u.version}`
+          useUi.getState().toast('success', tx('Shelf {version} is available.', { version: u.version }), {
+            label: tx('Download'),
+            run: () => void api('update:download').catch((e) => toast.error(errorMessage(e)))
+          })
+          return
+        }
+        if (u.state !== 'ready' || announcedUpdate === u.version) return
         announcedUpdate = u.version
-        useUi.getState().toast('success', tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version }), {
-          label: tx('Restart now'),
-          run: () => void api('update:install').catch((e) => toast.error(errorMessage(e)))
-        })
+        useUi.getState().toast(
+          'success',
+          u.installOnQuit
+            ? tx('Shelf {version} is ready. It will be installed when you quit.', { version: u.version })
+            : tx('Shelf {version} is downloaded. Installing it asks for your password.', { version: u.version }),
+          {
+            label: u.installOnQuit ? tx('Restart now') : tx('Install and restart'),
+            run: () => void api('update:install').catch((e) => toast.error(errorMessage(e)))
+          }
+        )
       }),
       window.shelf.on('library:changed', ({ scope }) => {
         const app = useApp.getState()

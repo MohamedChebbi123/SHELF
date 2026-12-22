@@ -712,7 +712,7 @@ export const DEFAULT_SETTINGS: Settings = {
  * In-app updates. Windows downloads and installs newer versions; Linux (.deb) only says a newer version exists and
  * links to its download page. Older versions are never offered.
  */
-export type UpdateState = 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'error'
+export type UpdateState = 'unsupported' | 'idle' | 'checking' | 'none' | 'available' | 'downloading' | 'ready' | 'installing' | 'error'
 
 export interface UpdateStatus {
   state: UpdateState
@@ -722,8 +722,12 @@ export interface UpdateStatus {
   version: string | null
   /** Download progress 0..100 while downloading. */
   percent: number | null
-  /** True when Shelf can download and install updates itself (Windows installer); false = download page only. */
+  /** True when Shelf can download and install updates itself (Windows installer, AppImage, .deb); false = download page only. */
   canInstall: boolean
+  /** True when a found update downloads by itself; false = the user starts the download with a button (.deb). */
+  autoDownload: boolean
+  /** True when a downloaded update installs when Shelf quits; false = the user installs it with a button (.deb asks for the password). */
+  installOnQuit: boolean
   /** When the last check finished (ms epoch). */
   checkedAt: number | null
   error: string | null

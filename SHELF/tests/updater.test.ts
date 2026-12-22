@@ -2,7 +2,8 @@
 // check against the GitHub API, and automatic checks only when the user turned them on.
 import { test, before, after, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { app, shell } from 'electron'
@@ -11,15 +12,19 @@ import { setSettings } from '../electron/main/services/settings'
 import {
   backendKind,
   checkForUpdates,
+  debBackend,
+  downloadUpdate,
   getUpdateStatus,
   githubBackend,
   installUpdate,
   isNewerVersion,
   openUpdatePage,
+  parseLinuxManifest,
   RELEASES_PAGE,
   scheduleUpdateChecks,
   setUpdateBackend,
   stopUpdateChecks,
+  type DebDeps,
   type UpdateBackend
 } from '../electron/main/services/updater'
 
@@ -211,4 +216,138 @@ test('automatic checks run only while the setting is on', async () => {
     stopUpdateChecks()
     mock.timers.reset()
   }
+})
+
+test('a .deb copy installs updates itself when dpkg and pkexec exist, otherwise it links to the page', () => {
+  const both = { dpkg: true, pkexec: true }
+  assert.equal(backendKind('linux', true, {}, both), 'deb')
+  assert.equal(backendKind('linux', true, {}, { dpkg: true, pkexec: false }), 'page', 'no password prompt: page only')
+  assert.equal(backendKind('linux', true, {}, { dpkg: false, pkexec: true }), 'page', '.rpm systems')
+  assert.equal(backendKind('linux', true, { APPIMAGE: '/x.AppImage' }, both), 'install', 'an AppImage updates itself')
+  assert.equal(backendKind('linux', false, {}, both), null)
+})
+
+const sha = (buf: Buffer): string => createHash('sha512').update(buf).digest('base64')
+const manifest = (version: string, buf: Buffer, name = `Shelf-${version}-Linux-x64.deb`): string =>
+  `version: ${version}\nfiles:\n  - url: Shelf-${version}-x86_64.AppImage\n    sha512: ${'A'.repeat(86)}==\n    size: 5\n` +
+  `  - url: ${name}\n    sha512: ${sha(buf)}\n    size: ${buf.length}\npath: x\nreleaseDate: '2026-01-01'\n`
+
+test('latest-linux.yml: only a well-formed Shelf .deb entry is accepted', () => {
+  const buf = Buffer.from('package')
+  const ok = parseLinuxManifest(manifest('1.2.0', buf))
+  assert.equal(ok?.version, '1.2.0')
+  assert.equal(ok?.deb.url, 'Shelf-1.2.0-Linux-x64.deb')
+  assert.equal(ok?.deb.size, buf.length)
+  assert.equal(parseLinuxManifest(manifest('1.2.0', buf, '../../evil.deb')), null, 'no other file names')
+  assert.equal(parseLinuxManifest(manifest('1.2.0', buf, 'Shelf-1.3.0-Linux-x64.deb')), null, 'file version must match')
+  assert.equal(parseLinuxManifest(manifest('1.2.0', buf).replace(/sha512: [^\n]+\n    size: 7/, 'sha512: nothash\n    size: 7')), null)
+  assert.equal(parseLinuxManifest('version: latest\nfiles: []\n'), null)
+  assert.equal(parseLinuxManifest(''), null)
+})
+
+function debDeps(version: string, payload: Buffer, served: Buffer = payload, hold: Promise<void> = Promise.resolve()) {
+  const calls = { urls: [] as string[], installed: [] as Array<[string, string]>, restarted: 0, installError: null as Error | null }
+  const deps: DebDeps = {
+    dir: join(userData, 'deb-cache'),
+    fetchText: async (url) => {
+      calls.urls.push(url)
+      return manifest(version, payload)
+    },
+    fetchBody: async (url) => {
+      calls.urls.push(url)
+      const half = Math.floor(served.length / 2)
+      return (async function* () {
+        yield served.subarray(0, half)
+        await hold
+        yield served.subarray(half)
+      })()
+    },
+    installPackage: async (file, hex) => {
+      calls.installed.push([file, hex])
+      if (calls.installError) throw calls.installError
+    },
+    restart: () => {
+      calls.restarted++
+    }
+  }
+  return { deps, calls }
+}
+
+test('.deb: the update waits for a click, downloads with progress, and installs only on request', async () => {
+  const payload = Buffer.alloc(4000, 7)
+  let release!: () => void
+  const { deps, calls } = debDeps('1.2.0', payload, payload, new Promise<void>((r) => (release = r)))
+  setUpdateBackend(debBackend(deps))
+  const found = await checkForUpdates()
+  assert.equal(found.state, 'available', 'no download until the user clicks Download')
+  assert.equal(found.autoDownload, false)
+  assert.equal(found.installOnQuit, false)
+  assert.equal(found.canInstall, true)
+  assert.deepEqual(calls.urls, ['https://github.com/MohamedChebbi123/SHELF/releases/latest/download/latest-linux.yml'])
+  await assert.rejects(installUpdate(), /No update is ready to install\./)
+
+  const started = await downloadUpdate()
+  assert.equal(started.state, 'downloading')
+  await until(async () => (await getUpdateStatus()).percent === 50)
+  assert.equal((await getUpdateStatus()).state, 'downloading', 'half of the file is in: the progress bar shows 50%')
+  release()
+  await until(async () => (await getUpdateStatus()).state === 'ready')
+  assert.equal((await getUpdateStatus()).percent, 100)
+  assert.equal(calls.urls[1], 'https://github.com/MohamedChebbi123/SHELF/releases/download/v1.2.0/Shelf-1.2.0-Linux-x64.deb')
+  const file = join(deps.dir, 'Shelf-1.2.0-Linux-x64.deb')
+  assert.ok(readFileSync(file).equals(payload))
+  assert.deepEqual(readdirSync(deps.dir), ['Shelf-1.2.0-Linux-x64.deb'], 'no .part file is left')
+  assert.equal(calls.installed.length, 0, 'nothing is installed until the user clicks Install')
+
+  await installUpdate()
+  assert.deepEqual(calls.installed, [[file, Buffer.from(sha(payload), 'base64').toString('hex')]])
+  assert.equal(calls.restarted, 1)
+})
+
+test('.deb: a download with a wrong checksum or size is deleted and reported', async () => {
+  const payload = Buffer.alloc(4000, 7)
+  for (const served of [Buffer.alloc(4000, 8), Buffer.alloc(3999, 7), Buffer.alloc(4001, 7)]) {
+    const { deps } = debDeps('1.2.0', payload, served)
+    setUpdateBackend(debBackend(deps))
+    await checkForUpdates()
+    await downloadUpdate()
+    await until(async () => (await getUpdateStatus()).state === 'error')
+    assert.equal((await getUpdateStatus()).error, 'The update could not be downloaded. Try again later.')
+    assert.deepEqual(readdirSync(deps.dir), [], 'nothing is kept')
+    await assert.rejects(installUpdate(), /No update is ready to install\./)
+  }
+})
+
+test('.deb: cancelling the password prompt keeps the update ready; a failed install says so', async () => {
+  const payload = Buffer.alloc(100, 1)
+  const { deps, calls } = debDeps('1.2.0', payload)
+  setUpdateBackend(debBackend(deps))
+  await checkForUpdates()
+  await downloadUpdate()
+  await until(async () => (await getUpdateStatus()).state === 'ready')
+
+  calls.installError = new Error('cancelled')
+  await assert.rejects(installUpdate(), /The installation was cancelled\./)
+  assert.equal((await getUpdateStatus()).state, 'ready', 'the user can try again')
+  assert.equal(calls.restarted, 0)
+
+  calls.installError = new Error('E: dpkg was interrupted')
+  await assert.rejects(installUpdate(), /The update could not be installed\. Try again later\./)
+  assert.equal((await getUpdateStatus()).state, 'ready')
+
+  calls.installError = null
+  await installUpdate()
+  assert.equal(calls.restarted, 1)
+})
+
+test('.deb: a package that changed on disk after the download is never handed to the installer', async () => {
+  const payload = Buffer.alloc(100, 1)
+  const { deps, calls } = debDeps('1.2.0', payload)
+  setUpdateBackend(debBackend(deps))
+  await checkForUpdates()
+  await downloadUpdate()
+  await until(async () => (await getUpdateStatus()).state === 'ready')
+  rmSync(join(deps.dir, 'Shelf-1.2.0-Linux-x64.deb'))
+  await assert.rejects(installUpdate(), /No update is ready to install\./)
+  assert.equal(calls.installed.length, 0)
 })

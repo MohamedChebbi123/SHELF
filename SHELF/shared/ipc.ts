@@ -195,6 +195,7 @@ export interface InvokeMap {
   /** In-app updates (0.9.0): see electron/main/services/updater.ts. */
   'update:status': () => UpdateStatus
   'update:check': () => UpdateStatus
+  'update:download': () => UpdateStatus
   'update:install': () => void
   'update:openPage': () => void
 }
@@ -245,7 +246,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'ocr:startBatch', 'ocr:queue', 'ocr:retry',
   'stats:get', 'stats:clear',
   'search:query', 'search:passages', 'search:rebuild',
-  'update:status', 'update:check', 'update:install', 'update:openPage'
+  'update:status', 'update:check', 'update:download', 'update:install', 'update:openPage'
 ]
 export const SEND_CHANNELS: SendChannel[] = ['progress:save', 'stats:session']
 
