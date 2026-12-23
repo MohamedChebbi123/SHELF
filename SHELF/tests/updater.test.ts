@@ -240,7 +240,7 @@ test('latest-linux.yml: only a well-formed Shelf .deb entry is accepted', () => 
   assert.equal(ok?.deb.size, buf.length)
   assert.equal(parseLinuxManifest(manifest('1.2.0', buf, '../../evil.deb')), null, 'no other file names')
   assert.equal(parseLinuxManifest(manifest('1.2.0', buf, 'Shelf-1.3.0-Linux-x64.deb')), null, 'file version must match')
-  assert.equal(parseLinuxManifest(manifest('1.2.0', buf).replace(/sha512: [^\n]+\n    size: 7/, 'sha512: nothash\n    size: 7')), null)
+  assert.equal(parseLinuxManifest(manifest('1.2.0', buf).replace(/sha512: [^\n]+\n {4}size: 7/, 'sha512: nothash\n    size: 7')), null)
   assert.equal(parseLinuxManifest('version: latest\nfiles: []\n'), null)
   assert.equal(parseLinuxManifest(''), null)
 })
