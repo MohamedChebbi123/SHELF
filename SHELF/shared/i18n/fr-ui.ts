@@ -484,6 +484,7 @@ export const frUi: Record<string, string> = {
   "No tags yet.": "Aucune étiquette pour l’instant.",
   "Not a PDF document.": "Ce n’est pas un document PDF.",
   "Not an EPUB book.": "Ce n’est pas un livre EPUB.",
+  "Not a Word document.": "Ce n’est pas un document Word.",
   "Not indexed": "Non indexé",
   "Not started": "Non commencé",
   "Note": "Note",

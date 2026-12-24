@@ -23,11 +23,19 @@ import { ReaderToolbar, ToolButton, ToolbarDivider } from './ReaderToolbar'
 import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { anchorFromSelection, parseAnchor, resolveAnchor } from './pdfAnchors'
 import { useFlowHighlights } from './useFlowHighlights'
+import { DOCX_SCOPE, renderDocx, type RenderedDocx } from './docxRender'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook } from './readerAppearance'
 import type { DocContent, DocumentRecord, Highlight } from '@shared/types'
 import { t as tx } from '@shared/i18n'
+
+/** What the reader shows: converted content from the main process, or a Word document laid out as pages here. */
+type ReaderContent = DocContent | ({ kind: 'docx' } & RenderedDocx)
+
+/** Headings for the outline and bookmark labels: HTML headings, and Word heading paragraphs (role="heading"). */
+const HEADINGS = 'h1,h2,h3,h4,[role="heading"][aria-level="1"],[role="heading"][aria-level="2"],[role="heading"][aria-level="3"],[role="heading"][aria-level="4"]'
+const headingLevel = (h: Element): number => Number(h.getAttribute('aria-level') ?? h.tagName[1]) || 6
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
@@ -89,12 +97,24 @@ function sanitize(html: string, docId: number, rewriteImages: boolean): string {
 }
 
 
+/** Mounts a copy of a laid-out Word document; it runs before the reader's own layout effects (outline, highlights). */
+function DocxBody({ body }: { body: DocumentFragment }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.replaceChildren(body.cloneNode(true))
+    return () => el.replaceChildren()
+  }, [body])
+  return <div ref={ref} />
+}
+
 export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   const settings = useApp((s) => s.settings)
   const update = useApp((s) => s.updateSettings)
   const scrollRef = useRef<HTMLDivElement>(null)
   const articleRef = useRef<HTMLElement>(null)
-  const [content, setContent] = useState<DocContent | null>(null)
+  const [content, setContent] = useState<ReaderContent | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const [percent, setPercent] = useState(0)
@@ -123,7 +143,18 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     void (async () => {
       try {
         const target = tablePage !== undefined && tablePosition !== undefined ? { page: tablePage, position: tablePosition } : undefined
-        const [c, progress] = await Promise.all([api('docs:content', doc.id, target), api('progress:get', doc.id)])
+        const load = async (): Promise<ReaderContent> => {
+          if (doc.type === 'docx') {
+            try {
+              return { kind: 'docx', ...(await renderDocx(await api('docs:docxData', doc.id))) }
+            } catch (e) {
+              // A document docx-preview cannot lay out is shown as simple text with headings, lists and tables.
+              console.warn('[shelf] Word page layout failed; showing the simple view', e)
+            }
+          }
+          return api('docs:content', doc.id, target)
+        }
+        const [c, progress] = await Promise.all([load(), api('progress:get', doc.id)])
         if (cancelled) return
         const remember = useApp.getState().settings.rememberPosition
         pendingScroll.current = {
@@ -206,13 +237,13 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
         sync()
       })
     }
-    const heads = [...article.querySelectorAll<HTMLElement>('h1,h2,h3,h4')]
-    const min = heads.reduce((m, h) => Math.min(m, Number(h.tagName[1])), 6)
+    const heads = [...article.querySelectorAll<HTMLElement>(HEADINGS)]
+    const min = heads.reduce((m, h) => Math.min(m, headingLevel(h)), 6)
     setOutline(
       heads
         .filter((h) => h.textContent?.trim())
         .slice(0, 500)
-        .map((h) => ({ title: h.textContent!.trim().slice(0, 140), depth: Number(h.tagName[1]) - min, target: h }))
+        .map((h) => ({ title: h.textContent!.trim().slice(0, 140), depth: headingLevel(h) - min, target: h }))
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, content])
@@ -340,7 +371,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       // Label with the nearest heading above the viewport, if any.
       let label = ''
       const el = scrollRef.current
-      const heads = articleRef.current?.querySelectorAll<HTMLElement>('h1,h2,h3,h4')
+      const heads = articleRef.current?.querySelectorAll<HTMLElement>(HEADINGS)
       if (el && heads) {
         const top = el.getBoundingClientRect().top + 60
         for (const h of heads) if (h.getBoundingClientRect().top <= top) label = h.textContent?.trim().slice(0, 120) ?? ''
@@ -405,18 +436,20 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   }
 
   const fontSize = settings.readerFontSize * scale
+  // Word documents keep their own fonts, sizes and layout: zoom scales the pages, and only the theme applies.
+  const pages = content?.kind === 'docx'
   const look = useReaderLook()
   const zoomInShortcut = useShortcutLabel('zoomIn')
   const zoomOutShortcut = useShortcutLabel('zoomOut')
   const right = (
     <>
-      <ToolButton tour="reader-size" label={tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.1)}>
+      <ToolButton tour="reader-size" label={pages ? tx('Zoom out') : tx('Smaller text')} shortcut={zoomOutShortcut} onClick={() => setZoom(scale - 0.1)}>
         <Minus size={15} />
       </ToolButton>
       <button onClick={() => setZoom(1)} title={tx('Reset zoom')} className="h-7 min-w-[46px] rounded-md px-1.5 text-xs tabular-nums text-muted hover:bg-hover hover:text-fg">
         {Math.round(scale * 100)}%
       </button>
-      <ToolButton label={tx('Larger text')} shortcut={zoomInShortcut} onClick={() => setZoom(scale + 0.1)}>
+      <ToolButton label={pages ? tx('Zoom in') : tx('Larger text')} shortcut={zoomInShortcut} onClick={() => setZoom(scale + 0.1)}>
         <Plus size={15} />
       </ToolButton>
       <ToolbarDivider />
@@ -431,26 +464,30 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
           <div className="px-1 pb-2">
             <Segmented size="sm" value={settings.readerTheme} onChange={(v) => void update({ readerTheme: v })} options={READER_THEME_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
           </div>
-          <DropdownLabel>{tx('Font')}</DropdownLabel>
-          <div className="px-1 pb-2">
-            <Segmented size="sm" value={settings.readerFont} onChange={(v) => keepPosition(() => void update({ readerFont: v }))} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
-          </div>
-          <RangeRow label={tx('Width')} value={settings.readerWidth} min={480} max={1200} step={20} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerWidth: v }))} />
-          <RangeRow label={tx('Line spacing')} value={settings.readerLineHeight} min={1.2} max={2.2} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => keepPosition(() => void update({ readerLineHeight: v }))} />
-          <RangeRow label={tx('Base size')} value={settings.readerFontSize} min={12} max={26} step={1} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerFontSize: v }))} />
-          <RangeRow label={tx('Paragraph spacing')} value={settings.readerParagraphSpacing} min={0} max={2.5} step={0.1} format={(v) => `${v.toFixed(1)}em`} onChange={(v) => keepPosition(() => void update({ readerParagraphSpacing: v }))} />
-          <DropdownLabel>{tx('Alignment')}</DropdownLabel>
-          <div className="px-1 pb-1">
-            <Segmented
-              size="sm"
-              value={settings.readerAlign}
-              onChange={(v) => keepPosition(() => void update({ readerAlign: v }))}
-              options={[
-                { value: 'left', label: tx('Left') },
-                { value: 'justify', label: tx('Justified') }
-              ]}
-            />
-          </div>
+          {!pages && (
+            <>
+              <DropdownLabel>{tx('Font')}</DropdownLabel>
+              <div className="px-1 pb-2">
+                <Segmented size="sm" value={settings.readerFont} onChange={(v) => keepPosition(() => void update({ readerFont: v }))} options={READER_FONT_OPTIONS.map((o) => ({ ...o, label: tx(o.label) }))} />
+              </div>
+              <RangeRow label={tx('Width')} value={settings.readerWidth} min={480} max={1200} step={20} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerWidth: v }))} />
+              <RangeRow label={tx('Line spacing')} value={settings.readerLineHeight} min={1.2} max={2.2} step={0.05} format={(v) => v.toFixed(2)} onChange={(v) => keepPosition(() => void update({ readerLineHeight: v }))} />
+              <RangeRow label={tx('Base size')} value={settings.readerFontSize} min={12} max={26} step={1} format={(v) => `${v}px`} onChange={(v) => keepPosition(() => void update({ readerFontSize: v }))} />
+              <RangeRow label={tx('Paragraph spacing')} value={settings.readerParagraphSpacing} min={0} max={2.5} step={0.1} format={(v) => `${v.toFixed(1)}em`} onChange={(v) => keepPosition(() => void update({ readerParagraphSpacing: v }))} />
+              <DropdownLabel>{tx('Alignment')}</DropdownLabel>
+              <div className="px-1 pb-1">
+                <Segmented
+                  size="sm"
+                  value={settings.readerAlign}
+                  onChange={(v) => keepPosition(() => void update({ readerAlign: v }))}
+                  options={[
+                    { value: 'left', label: tx('Left') },
+                    { value: 'justify', label: tx('Justified') }
+                  ]}
+                />
+              </div>
+            </>
+          )}
         </DropdownContent>
       </Dropdown>
     </>
@@ -531,24 +568,30 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                 <Spinner className="size-5" />
               </div>
             ) : (
-              <article
-                ref={articleRef}
-                onClick={(event) => { onArticleClick(event); if (!event.defaultPrevented) annotations.onClick(event) }}
-                onMouseUp={annotations.onSelection}
-                onKeyUp={(event) => { if (event.shiftKey) annotations.onSelection() }}
-                className="prose-shelf mx-auto px-10 pb-24 pt-12"
-                style={{ maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
-              >
-                {html !== null ? (
-                  <div dangerouslySetInnerHTML={{ __html: html }} />
-                ) : content.kind === 'text' ? (
-                  content.text.trim() ? (
-                    <div className="plain-text">{content.text}</div>
-                  ) : (
-                    <p className="text-[var(--r-muted)]">{tx('This file is empty.')}</p>
-                  )
-                ) : null}
-              </article>
+              <>
+                {/* Outside the article, so its text is never part of search or highlight offsets. */}
+                {content.kind === 'docx' && <style>{content.css}</style>}
+                <article
+                  ref={articleRef}
+                  onClick={(event) => { onArticleClick(event); if (!event.defaultPrevented) annotations.onClick(event) }}
+                  onMouseUp={annotations.onSelection}
+                  onKeyUp={(event) => { if (event.shiftKey) annotations.onSelection() }}
+                  className={pages ? `${DOCX_SCOPE} pb-16 pt-6` : 'prose-shelf mx-auto px-10 pb-24 pt-12'}
+                  style={pages ? { zoom: scale } : { maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
+                >
+                  {content.kind === 'docx' ? (
+                    <DocxBody body={content.body} />
+                  ) : html !== null ? (
+                    <div dangerouslySetInnerHTML={{ __html: html }} />
+                  ) : content.kind === 'text' ? (
+                    content.text.trim() ? (
+                      <div className="plain-text">{content.text}</div>
+                    ) : (
+                      <p className="text-[var(--r-muted)]">{tx('This file is empty.')}</p>
+                    )
+                  ) : null}
+                </article>
+              </>
             )}
           </div>
         </div>

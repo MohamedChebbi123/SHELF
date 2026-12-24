@@ -151,8 +151,13 @@ A2, A5, A8, A9, B2 and C3.
   listener leaks without modifying the package.
 
 ### C5. Flow reader (DOCX, Markdown, TXT) — ✅
-- `FlowReader.tsx`: DOCX HTML from mammoth (main process) and Markdown from `marked` (GFM), both sanitized with
-  DOMPurify; relative Markdown images are rewritten to `shelf://asset/<docId>/<path>` (confined to the document's
+- `FlowReader.tsx`: DOCX laid out as pages by docx-preview in the renderer (`docxRender.ts`: document fonts,
+  colours, alignment, spacing, table borders and shading, numbering, headers/footers, footnotes; bytes from
+  `docs:docxData`). Its HTML is sanitized with DOMPurify keeping styles; its stylesheet is re-parsed by the browser and
+  rebuilt from safe declarations, every selector confined to `.shelf-docx` (`src/lib/docxStyle.ts`), and the container
+  clips what it paints. Heading styles become `role="heading"` paragraphs for the outline. If docx-preview fails, the
+  mammoth HTML (main process) is shown instead. Zoom scales the pages; only the reading theme applies to them.
+  Markdown from `marked` (GFM) is sanitized with DOMPurify; relative Markdown images are rewritten to `shelf://asset/<docId>/<path>` (confined to the document's
   folder; remote images never load). Text decoding: UTF-8 (BOM or not), UTF-16 LE/BE (BOM), Windows-1252 fallback.
   Font size, width, line height, reading theme, find bar, bookmarks at scroll fraction.
 - **🟡 Partial**: find in DOCX/MD/TXT has no in-text match highlighting (TODO.md "Known limitations").

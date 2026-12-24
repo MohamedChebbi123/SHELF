@@ -577,6 +577,7 @@ export const it: Record<string, string> = {
   "No tags yet.": "Ancora nessuna etichetta.",
   "Not a PDF document.": "Non è un documento PDF.",
   "Not an EPUB book.": "Non è un libro EPUB.",
+  "Not a Word document.": "Non è un documento Word.",
   "Not indexed": "Non indicizzato",
   "Not started": "Non iniziato",
   "Note": "Nota",

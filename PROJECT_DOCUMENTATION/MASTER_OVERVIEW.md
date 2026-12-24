@@ -63,7 +63,7 @@ search, French elision and stemming, French UI).
 | Validation | zod ^4.6 |
 | PDF | pdfjs-dist ^6.5 (renderer + legacy build in workers), @napi-rs/canvas (thumbnails, OCR rendering) |
 | EPUB | epubjs ^0.3.93 (renderer, with a local leak patch), JSZip + @xmldom/xmldom (indexing, metadata writing) |
-| DOCX | mammoth ^1.13 |
+| DOCX | docx-preview ^0.4 (page view, renderer), mammoth ^1.13 (indexing, fallback view) |
 | Markdown | marked ^18.4 + DOMPurify ^3.5 |
 | OCR | tesseract.js ^7 + @tesseract.js-data eng/fra/ara (bundled, `4.0.0_best_int`) |
 | Tests | Node built-in test runner (`node --test`); Playwright-core for the E2E driver script |
