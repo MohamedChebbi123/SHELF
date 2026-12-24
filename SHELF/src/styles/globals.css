@@ -481,6 +481,26 @@ button {
 /* ------------------------------------------------------------------ Flow reader (DOCX / Markdown / Text) */
 .reader-surface { background: var(--r-bg); color: var(--r-fg); }
 
+/* Word documents laid out as pages (components/reader/docxRender.ts). The document's own styles are confined to this
+   container, and the container clips everything they paint, so nothing can cover Shelf's interface. These rules are
+   more specific than any document rule aimed at the container. */
+.reader-surface .shelf-docx {
+  position: relative !important;
+  contain: paint !important;
+  isolation: isolate !important;
+  /* As wide as the widest page, so a page wider than the window scrolls instead of being cut off. */
+  width: max-content !important;
+  min-width: 100% !important;
+  user-select: text;
+  cursor: auto;
+  color-scheme: light;
+}
+.reader-surface .shelf-docx .docx-wrapper { background: transparent; padding: 0 24px; align-items: safe center; }
+.reader-surface .shelf-docx .docx-wrapper > section.docx {
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 8px 28px rgb(0 0 0 / 0.14);
+}
+
 .prose-shelf {
   color: var(--r-fg);
   font-weight: var(--shelf-reading-weight);

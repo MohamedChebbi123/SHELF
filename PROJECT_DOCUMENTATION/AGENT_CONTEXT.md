@@ -24,7 +24,7 @@ Library of folders (recursive scan, watcher, moved/renamed-file detection) · st
 sort (8 keys), filter (type, tag, folder, author, language, decade, favorites, "not searchable") · favorites, tags,
 collections · full-text search (SQLite FTS5) with word forms (EN/FR always; ES/IT/DE conditional), French elision,
 Arabic clitics, spelling suggestions, `author:`/`year:`/`lang:` operators · readers for PDF (pdf.js), EPUB (epub.js),
-DOCX (mammoth → sanitized HTML), Markdown (marked → DOMPurify), TXT (UTF-8/16/1252), the 0.10.0 formats
+DOCX (docx-preview pages with scoped, sanitized styles; mammoth for indexing and as fallback), Markdown (marked → DOMPurify), TXT (UTF-8/16/1252), the 0.10.0 formats
 (`electron/main/formats/*` → HTML in FlowReader; pictures and comics in ImageReader) · tabs (restored, reorderable),
 split view · highlights (PDF/EPUB, 4 colors) and notes, Highlights page, Markdown export · bookmarks, reading
 progress, reading statistics (active time only) · offline OCR (Tesseract, eng/fra/ara bundled) for scanned PDFs ·

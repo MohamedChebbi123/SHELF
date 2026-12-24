@@ -8,6 +8,10 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 
 - On Linux (.deb), a new version now downloads inside Shelf: click **Download** in Settings → Updates (or in the notice), watch the progress bar, then **Install and restart**. The file comes from the GitHub release, its checksum is verified, and installing asks for your password through the system prompt.
 
+### Improved
+
+- Word documents (.docx) now open as pages that look like the original: fonts, colours, alignment, spacing, table borders and shading, numbered lists, headers and footers, and footnotes. Zoom scales the pages. A document that cannot be laid out this way still opens in the simple view.
+
 ## 0.13.1
 
 ### Improved

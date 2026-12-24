@@ -20,6 +20,7 @@ const RENDERER = [
   'tailwind-merge',
   'date-fns',
   'dompurify',
+  'docx-preview',
   'marked',
   'epubjs',
   'zod',

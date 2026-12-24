@@ -66,6 +66,19 @@ export async function readEpubData(id: number): Promise<Uint8Array> {
   }
 }
 
+export async function readDocxData(id: number): Promise<Uint8Array> {
+  const { path, type } = await resolveDoc(id)
+  if (type !== 'docx') throw new Error(tx('Not a Word document.'))
+  try {
+    const buf = await readFile(path)
+    if (buf.byteLength === 0) throw new Error(tx('This Word document appears to be corrupted or is not a valid .docx file.'))
+    if (buf.byteLength > MAX_READ_BYTES) throw new Error(tx('This file is too large to open (over 1 GB).'))
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  } catch (e) {
+    throw friendly(e)
+  }
+}
+
 /** The comic open in a reader, so turning a page does not unzip the archive again (two at most: split view). */
 const comics = new Map<string, { key: string; zip: JSZip; pages: string[] }>()
 
