@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { ExternalLink, FileWarning, Minus, Plus, RotateCw, Type } from 'lucide-react'
@@ -24,18 +24,21 @@ import { SidePanel, useReaderPanel, type OutlineEntry } from './SidePanel'
 import { anchorFromSelection, parseAnchor, resolveAnchor } from './pdfAnchors'
 import { useFlowHighlights } from './useFlowHighlights'
 import { DOCX_SCOPE, renderDocx, type RenderedDocx } from './docxRender'
+import { renderSlides, SLIDES_SCOPE, type RenderedSlides } from './slidesRender'
 import { useProgressSaver } from './useProgressSaver'
 import { useReadingSession } from './useReadingSession'
 import { READER_FONT_OPTIONS, READER_THEME_OPTIONS, useReaderLook } from './readerAppearance'
 import type { DocContent, DocumentRecord, Highlight } from '@shared/types'
 import { t as tx } from '@shared/i18n'
 
-/** What the reader shows: converted content from the main process, or a Word document laid out as pages here. */
-type ReaderContent = DocContent | ({ kind: 'docx' } & RenderedDocx)
+/** What the reader shows: converted content from the main process, a Word document laid out as pages, or slides. */
+type ReaderContent = DocContent | ({ kind: 'docx' } & RenderedDocx) | ({ kind: 'pptx' } & RenderedSlides)
 
 /** Headings for the outline and bookmark labels: HTML headings, and Word heading paragraphs (role="heading"). */
 const HEADINGS = 'h1,h2,h3,h4,[role="heading"][aria-level="1"],[role="heading"][aria-level="2"],[role="heading"][aria-level="3"],[role="heading"][aria-level="4"]'
 const headingLevel = (h: Element): number => Number(h.getAttribute('aria-level') ?? h.tagName[1]) || 6
+/** A heading's text; a slide title of several paragraphs names itself (aria-label) with its words spaced. */
+const headingText = (h: Element): string => (h.getAttribute('aria-label') ?? h.textContent ?? '').trim()
 
 const URI_RE = /^(?:(?:https?|mailto|shelf|data):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 
@@ -97,7 +100,7 @@ function sanitize(html: string, docId: number, rewriteImages: boolean): string {
 }
 
 
-/** Mounts a copy of a laid-out Word document; it runs before the reader's own layout effects (outline, highlights). */
+/** Mounts a copy of laid-out pages or slides; it runs before the reader's own layout effects (outline, highlights). */
 function DocxBody({ body }: { body: DocumentFragment }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -150,6 +153,16 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
             } catch (e) {
               // A document docx-preview cannot lay out is shown as simple text with headings, lists and tables.
               console.warn('[shelf] Word page layout failed; showing the simple view', e)
+            }
+          }
+          if (doc.type === 'pptx') {
+            try {
+              const deck = await api('docs:slides', doc.id)
+              if (deck.warnings.length) console.info('[shelf] slide layout notes', deck.warnings)
+              return { kind: 'pptx', ...renderSlides(deck) }
+            } catch (e) {
+              // A presentation that cannot be laid out is shown as its slides' text, titles and pictures.
+              console.warn('[shelf] slide layout failed; showing the simple view', e)
             }
           }
           return api('docs:content', doc.id, target)
@@ -241,9 +254,9 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
     const min = heads.reduce((m, h) => Math.min(m, headingLevel(h)), 6)
     setOutline(
       heads
-        .filter((h) => h.textContent?.trim())
+        .filter((h) => headingText(h))
         .slice(0, 500)
-        .map((h) => ({ title: h.textContent!.trim().slice(0, 140), depth: headingLevel(h) - min, target: h }))
+        .map((h) => ({ title: headingText(h).slice(0, 140), depth: headingLevel(h) - min, target: h }))
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [html, content])
@@ -374,7 +387,7 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
       const heads = articleRef.current?.querySelectorAll<HTMLElement>(HEADINGS)
       if (el && heads) {
         const top = el.getBoundingClientRect().top + 60
-        for (const h of heads) if (h.getBoundingClientRect().top <= top) label = h.textContent?.trim().slice(0, 120) ?? ''
+        for (const h of heads) if (h.getBoundingClientRect().top <= top) label = headingText(h).slice(0, 120)
       }
       await api('bookmarks:add', { documentId: doc.id, page: null, position: f, label })
       setBmNonce((n) => n + 1)
@@ -436,8 +449,8 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
   }
 
   const fontSize = settings.readerFontSize * scale
-  // Word documents keep their own fonts, sizes and layout: zoom scales the pages, and only the theme applies.
-  const pages = content?.kind === 'docx'
+  // Word documents and slides keep their own fonts, sizes and layout: zoom scales them, and only the theme applies.
+  const pages = content?.kind === 'docx' || content?.kind === 'pptx'
   const look = useReaderLook()
   const zoomInShortcut = useShortcutLabel('zoomIn')
   const zoomOutShortcut = useShortcutLabel('zoomOut')
@@ -576,10 +589,10 @@ export function FlowReader({ tab, doc }: { tab: Tab; doc: DocumentRecord }) {
                   onClick={(event) => { onArticleClick(event); if (!event.defaultPrevented) annotations.onClick(event) }}
                   onMouseUp={annotations.onSelection}
                   onKeyUp={(event) => { if (event.shiftKey) annotations.onSelection() }}
-                  className={pages ? `${DOCX_SCOPE} pb-16 pt-6` : 'prose-shelf mx-auto px-10 pb-24 pt-12'}
-                  style={pages ? { zoom: scale } : { maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
+                  className={content.kind === 'pptx' ? `${SLIDES_SCOPE} pb-16 pt-6` : pages ? `${DOCX_SCOPE} pb-16 pt-6` : 'prose-shelf mx-auto px-10 pb-24 pt-12'}
+                  style={content.kind === 'pptx' ? ({ '--pptx-zoom': scale } as CSSProperties) : pages ? { zoom: scale } : { maxWidth: settings.readerWidth + 80, fontSize, lineHeight: settings.readerLineHeight, fontFamily: look.font ?? 'var(--shelf-font-reading)' }}
                 >
-                  {content.kind === 'docx' ? (
+                  {content.kind === 'docx' || content.kind === 'pptx' ? (
                     <DocxBody body={content.body} />
                   ) : html !== null ? (
                     <div dangerouslySetInnerHTML={{ __html: html }} />

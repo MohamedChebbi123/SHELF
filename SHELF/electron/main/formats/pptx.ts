@@ -9,19 +9,19 @@ import { t as tx } from '../../../shared/i18n'
 import { htmlToText } from './html'
 import { dataUri, escapeHtml, FormatError, imageMime, MAX_TEXT_CHARS, type Converted } from './types'
 
-const local = (n: Node): string => ((n as Element).localName || n.nodeName).replace(/^.*:/, '')
-const kids = (el: Element | null | undefined, name?: string): Element[] => {
+export const local = (n: Node): string => ((n as Element).localName || n.nodeName).replace(/^.*:/, '')
+export const kids = (el: Element | null | undefined, name?: string): Element[] => {
   const out: Element[] = []
   for (let c = el?.firstChild; c; c = c.nextSibling) if (c.nodeType === 1 && (!name || local(c) === name)) out.push(c as Element)
   return out
 }
-const find = (el: Element | null | undefined, ...path: string[]): Element | undefined => {
+export const find = (el: Element | null | undefined, ...path: string[]): Element | undefined => {
   let cur: Element | undefined = el ?? undefined
   for (const p of path) cur = kids(cur, p)[0]
   return cur
 }
 /** An attribute by local name (r:embed, r:id…). */
-const attr = (el: Element | undefined, name: string): string | null => {
+export const attr = (el: Element | undefined, name: string): string | null => {
   if (!el) return null
   for (let i = 0; i < el.attributes.length; i++) {
     const a = el.attributes[i]
@@ -31,7 +31,7 @@ const attr = (el: Element | undefined, name: string): string | null => {
 }
 
 /** The relationship id of an element (r:id), not its own id attribute. */
-const relId = (el: Element): string | null => {
+export const relId = (el: Element): string | null => {
   for (let i = 0; i < el.attributes.length; i++) {
     const a = el.attributes[i]
     if (a.name.includes(':') && (a.localName || a.name.replace(/^.*:/, '')) === 'id') return a.value
@@ -40,7 +40,7 @@ const relId = (el: Element): string | null => {
 }
 
 /** Relationship id → target path inside the package, for the part at `partPath`. */
-async function relationships(zip: JSZip, partPath: string): Promise<Map<string, { target: string; type: string }>> {
+export async function relationships(zip: JSZip, partPath: string): Promise<Map<string, { target: string; type: string }>> {
   const dir = posix.dirname(partPath)
   const relsPath = `${dir}/_rels/${posix.basename(partPath)}.rels`
   const xml = await zip.file(relsPath)?.async('string')
