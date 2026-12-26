@@ -103,7 +103,11 @@ function dropEmptyPages(root: Element): void {
   for (const page of empty.length === pages.length ? empty.slice(1) : empty) page.remove()
 }
 
-function sanitizeDocxNodes(root: HTMLElement): void {
+/**
+ * Sanitizes laid-out document nodes in place, keeping their styles (Word pages, PowerPoint slides): only safe
+ * declarations stay, and pictures must be embedded in the document.
+ */
+export function sanitizeStyledNodes(root: HTMLElement): void {
   DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     if (node instanceof Element) {
       const style = (node as HTMLElement).style as CSSStyleDeclaration | undefined
@@ -119,6 +123,9 @@ function sanitizeDocxNodes(root: HTMLElement): void {
         node.removeAttribute('srcset')
         // Pictures are embedded in the document (data:); anything else is never loaded.
         if (!/^data:image\//i.test(node.getAttribute('src') ?? '')) node.removeAttribute('src')
+      }
+      if (node.localName === 'image' && node.namespaceURI === 'http://www.w3.org/2000/svg') {
+        for (const name of ['href', 'xlink:href']) if (node.hasAttribute(name) && !/^data:image\//i.test(node.getAttribute(name) ?? '')) node.removeAttribute(name)
       }
     }
   })
@@ -199,7 +206,7 @@ export async function renderDocx(data: Uint8Array): Promise<RenderedDocx> {
   }
   dropEmptyPages(body)
   markHeadings(body, headingLevels((doc as { stylesPart?: { styles?: DocxStyle[] } }).stylesPart?.styles))
-  sanitizeDocxNodes(body)
+  sanitizeStyledNodes(body)
   const fragment = inert.createDocumentFragment()
   fragment.append(...body.childNodes)
   return { body: fragment, css: sanitizeDocxCss(css.join('\n')) }

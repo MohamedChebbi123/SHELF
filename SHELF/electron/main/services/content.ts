@@ -7,7 +7,7 @@ import { convertFile, isConverted } from '../formats'
 import { comicPages, displayableImage, imagePageCount, openComic } from '../formats/images'
 import type JSZip from 'jszip'
 import { stat } from 'node:fs/promises'
-import type { DocContent, DocType, TableReadingTarget } from '../../../shared/types'
+import type { DocContent, DocType, SlideDeck, TableReadingTarget } from '../../../shared/types'
 import { t as tx } from '../../../shared/i18n'
 
 const MAX_READ_BYTES = 1024 * 1024 * 1024
@@ -74,6 +74,20 @@ export async function readDocxData(id: number): Promise<Uint8Array> {
     if (buf.byteLength === 0) throw new Error(tx('This Word document appears to be corrupted or is not a valid .docx file.'))
     if (buf.byteLength > MAX_READ_BYTES) throw new Error(tx('This file is too large to open (over 1 GB).'))
     return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  } catch (e) {
+    throw friendly(e)
+  }
+}
+
+export async function readSlides(id: number): Promise<SlideDeck> {
+  const { path, type } = await resolveDoc(id)
+  if (type !== 'pptx') throw new Error(tx('Not a PowerPoint presentation.'))
+  try {
+    const buf = await readFile(path)
+    if (buf.byteLength === 0) throw new Error(tx('This presentation appears to be corrupted or is not a valid .pptx file.'))
+    if (buf.byteLength > MAX_READ_BYTES) throw new Error(tx('This file is too large to open (over 1 GB).'))
+    const { layoutSlides } = await import('../formats/pptxSlides')
+    return await layoutSlides(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
   } catch (e) {
     throw friendly(e)
   }

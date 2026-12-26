@@ -8,6 +8,7 @@ import type {
   Bookmark,
   Collection,
   DocContent,
+  SlideDeck,
   DocumentNote,
   Highlight,
   HighlightColor,
@@ -135,6 +136,8 @@ export interface InvokeMap {
   'docs:epubData': (id: number) => Uint8Array
   /** A Word document's bytes, laid out as pages in the renderer (docx-preview). */
   'docs:docxData': (id: number) => Uint8Array
+  /** A presentation laid out as positioned slides, for the reader to sanitize and show. */
+  'docs:slides': (id: number) => SlideDeck
   /** Pictures and comics: how many pages there are. */
   'docs:images': (id: number) => { count: number }
   /** Pictures and comics: one page, as bytes the browser engine can show. */
@@ -237,7 +240,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   'scan:cancel', 'scan:status',
   'docs:query', 'docs:facets', 'docs:get', 'docs:details', 'docs:favorite', 'docs:setMetadata', 'docs:writeMetadataToFile', 'docs:setMetadataMany', 'docs:writeMetadataToFiles', 'docs:remove', 'docs:reindex', 'docs:reindexAll', 'docs:opened',
   'docs:relink', 'docs:openExternal', 'docs:openWith', 'docs:showInFolder', 'docs:copyPath', 'docs:pickFiles', 'docs:addFiles',
-  'docs:pdfData', 'docs:content', 'docs:epubData', 'docs:docxData', 'docs:images', 'docs:image',
+  'docs:pdfData', 'docs:content', 'docs:epubData', 'docs:docxData', 'docs:slides', 'docs:images', 'docs:image',
   'progress:get', 'progress:clearAll', 'history:clearRecent',
   'bookmarks:list', 'bookmarks:add', 'bookmarks:rename', 'bookmarks:remove',
   'tags:list', 'tags:create', 'tags:update', 'tags:delete', 'tags:assign',

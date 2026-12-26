@@ -14,7 +14,7 @@ import { thumbsDir } from '../paths'
 import * as docs from '../services/documents'
 import * as lib from '../services/library'
 import * as org from '../services/organize'
-import { readContent, readDocxData, readEpubData, readImageInfo, readImagePage, readPdfData } from '../services/content'
+import { readContent, readDocxData, readSlides, readEpubData, readImageInfo, readImagePage, readPdfData } from '../services/content'
 import * as ann from '../services/annotations'
 import { getOcrJob } from '../services/ocrJobs'
 import { readOcrLayout } from '../services/ocrResults'
@@ -437,6 +437,7 @@ export function registerIpc(): void {
   handle('docs:content', z.tuple([id, z.object({ page: id, position: z.number().min(0).max(1) }).optional()]), (_e, d, target) => readContent(d, target))
   handle('docs:epubData', z.tuple([id]), (_e, d) => readEpubData(d))
   handle('docs:docxData', z.tuple([id]), (_e, d) => readDocxData(d))
+  handle('docs:slides', z.tuple([id]), (_e, d) => readSlides(d))
   handle('docs:images', z.tuple([id]), (_e, d) => readImageInfo(d))
   handle('docs:image', z.tuple([id, z.number().int().min(0).max(100_000)]), (_e, d, i) => readImagePage(d, i))
 

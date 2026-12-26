@@ -501,6 +501,51 @@ button {
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 8px 28px rgb(0 0 0 / 0.14);
 }
 
+/* PowerPoint slides (src/components/reader/slidesRender.ts). Lengths inside a slide are in % of the slide or cqw
+   (1% of its width), so a slide scales as a whole: at 100% it fits the reader's width, up to 1100px. */
+.reader-surface .shelf-pptx {
+  position: relative;
+  isolation: isolate;
+  /* Not contain: paint, so zoomed slides wider than the reader scroll sideways; each slide clips its own content. */
+  container-type: inline-size;
+  user-select: text;
+  cursor: auto;
+}
+.reader-surface .shelf-pptx > div { display: flex; flex-direction: column; align-items: safe center; gap: 28px; width: max-content; min-width: 100%; }
+.reader-surface .shelf-pptx .pptx-slide { position: relative; width: calc(min(100cqi - 48px, 1100px) * var(--pptx-zoom, 1)); margin: 0 24px; }
+.reader-surface .shelf-pptx .pptx-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  contain: paint;
+  container-type: inline-size;
+  color: #000;
+  color-scheme: light;
+  line-height: 1.2;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 8px 28px rgb(0 0 0 / 0.14);
+}
+.reader-surface .shelf-pptx .pptx-frame > * { position: absolute; box-sizing: border-box; margin: 0; }
+.reader-surface .shelf-pptx .pptx-g { inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.reader-surface .shelf-pptx .pptx-tx { display: flex; flex-direction: column; white-space: pre-wrap; overflow-wrap: break-word; }
+.reader-surface .shelf-pptx .pptx-tx p, .reader-surface .shelf-pptx .pptx-tbl p { margin: 0; }
+.reader-surface .shelf-pptx .pptx-tx a { color: inherit; }
+.reader-surface .shelf-pptx .pptx-bu { display: inline-block; text-indent: 0; }
+.reader-surface .shelf-pptx .pptx-pic { overflow: hidden; }
+.reader-surface .shelf-pptx .pptx-pic img { position: absolute; max-width: none; }
+.reader-surface .shelf-pptx .pptx-tbl { border-collapse: collapse; table-layout: fixed; white-space: pre-wrap; overflow-wrap: break-word; }
+.reader-surface .shelf-pptx .pptx-chart {
+  display: flex; align-items: center; justify-content: center;
+  border: 1px dashed rgb(0 0 0 / 0.3); background: rgb(0 0 0 / 0.03); color: rgb(0 0 0 / 0.5); font: 1.4cqw/1.2 var(--shelf-font-ui, sans-serif);
+}
+/* Untitled slides carry a heading for the outline that only screen readers see. */
+.reader-surface .shelf-pptx .pptx-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.reader-surface .shelf-pptx .pptx-notes {
+  margin-top: 10px; padding: 10px 14px; border: 1px solid var(--r-border); border-radius: 8px;
+  color: var(--r-fg); font: 13px/1.5 var(--shelf-font-ui, sans-serif);
+}
+.reader-surface .shelf-pptx .pptx-notes p { margin: 0 0 0.4em; }
+.reader-surface .shelf-pptx .pptx-notes .pptx-notes-label { color: var(--r-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+
 .prose-shelf {
   color: var(--r-fg);
   font-weight: var(--shelf-reading-weight);

@@ -11,6 +11,7 @@ All notable changes to Shelf. Versions follow [Semantic Versioning](https://semv
 ### Improved
 
 - Word documents (.docx) now open as pages that look like the original: fonts, colours, alignment, spacing, table borders and shading, numbered lists, headers and footers, and footnotes. Zoom scales the pages. A document that cannot be laid out this way still opens in the simple view.
+- PowerPoint presentations (.pptx) now open as slides that look like the original: every shape in its place with its outline, fill and line, the slide background and the template's graphics, text with its fonts, colours, bullets and spacing, tables with their style, pictures (cropped, round), groups and SmartArt. Speaker notes follow each slide, and zoom scales the slides. Charts show as a labelled box, and pictures in formats Chromium cannot show (EMF, WMF) are left out.
 
 ## 0.13.1
 

@@ -819,6 +819,16 @@ export type DocContent =
   | { kind: 'text'; text: string; encoding: string }
   | { kind: 'markdown'; text: string }
 
+/** A presentation laid out as slides (see electron/main/formats/pptxSlides.ts): positioned HTML, sanitized in the reader. */
+export interface SlideDeck {
+  /** Slide size in EMU (914400 per inch). */
+  width: number
+  height: number
+  /** One <section> per slide, in order (hidden slides left out). */
+  html: string
+  warnings: string[]
+}
+
 export interface LibraryChange {
   /** What changed — renderer refetches the relevant data. */
   scope: Array<'documents' | 'folders' | 'tags' | 'collections' | 'bookmarks' | 'highlights' | 'notes'>

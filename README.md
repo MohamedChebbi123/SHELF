@@ -142,7 +142,7 @@ Eleven built-in themes, live color, font and density controls, custom background
 | Web page (`.html`, `.htm`, `.xhtml`) | ✓ | ✓ | — | No scripts; only pictures saved next to the page load. Not included in folder scans unless you turn it on |
 | Excel (`.xlsx`) | ✓ | ✓ | — | Values only (no formulas, charts or formatting). Legacy `.xls` is not supported |
 | CSV (`.csv`, `.tsv`) | ✓ | ✓ | — | Not included in folder scans unless you turn it on |
-| PowerPoint (`.pptx`) | ✓ | ✓ | — | Text, tables, pictures and speaker notes; no layout or animations |
+| PowerPoint (`.pptx`) | ✓ | ✓ | — | Slides as laid out (shapes, text, tables, pictures, SmartArt) with speaker notes; charts as placeholders, no animations |
 | Pictures (`.jpg`, `.png`, `.gif`, `.webp`, `.bmp`, `.tif`) | ✓ | after OCR | — | Not included in folder scans unless you turn it on |
 | Comic (`.cbz`) | ✓ | — | — | `.cbr` is not supported |
 
