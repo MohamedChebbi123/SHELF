@@ -65,6 +65,31 @@ upgrades a database containing data.
 
 ## Signing the Windows installer
 
+### SignPath Foundation
+
+See the [Code signing policy](CODE_SIGNING.md). In the Foundation application, include the existing
+[Windows download](https://github.com/MohamedChebbi123/SHELF/releases) and independent references such
+as the [SHELF AppImage catalog listing](https://appimage.github.io/SHELF/). Link the policy from the project
+website's download page as well.
+
+After Foundation approval:
+
+1. Confirm that all team members use MFA on GitHub and SignPath and that the roles in the policy match
+   the team. Enable maintainer review of pull requests from outside contributors.
+2. Connect this repository to SignPath using the
+   [GitHub integration](https://docs.signpath.io/trusted-build-systems/github). Configure the `shelf`
+   project with verified GitHub Actions origin for the tagged release workflow, the
+   `windows-installer` artifact configuration from
+   [.signpath/windows-installer.xml](.signpath/windows-installer.xml), and a `release-signing` policy
+   that requires manual approval by the named approver.
+3. Add the `SIGNPATH_API_TOKEN` Actions secret and the `SIGNPATH_ORGANIZATION_ID` Actions variable.
+   Remove `WIN_CSC_LINK` and `WIN_CSC_KEY_PASSWORD`, then set the `SIGNPATH_ENABLED` variable to `true`.
+4. Review the requested artifact and source commit in SignPath. Approve the request there after review.
+   The workflow checks the signed installer and regenerates its update metadata before publishing.
+   Verify installation, uninstallation, and an update from a previous Windows release on a test machine.
+
+### Signing with your own certificate
+
 Releases are built by `.github/workflows/release.yml`. The Windows installer is signed when the repository has
 these Actions secrets (Settings → Secrets and variables → Actions):
 

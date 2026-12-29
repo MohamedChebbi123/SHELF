@@ -26,6 +26,12 @@ jobs:
 
       - name: Write and apply the release notes
         run: |
+          previous_notes=$(gh release view "$TAG" --json body --jq .body)
+          if [[ "$previous_notes" == *'The installer is signed by **SignPath Foundation**.'* ]]; then
+            export SIGNPATH_ENABLED=true
+          elif [[ "$previous_notes" == *'The installer is signed.'* ]]; then
+            export SIGNED=true
+          fi
           bash .github/scripts/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" dist > notes.md
           cat notes.md
           gh release edit "$TAG" --notes-file notes.md

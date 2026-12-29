@@ -195,6 +195,7 @@ You can always open or drop them one by one.
 ## Installation
 
 Download the file for your system from the **[latest release](https://github.com/MohamedChebbi123/SHELF/releases/latest)**.
+See the [Code signing policy](CODE_SIGNING.md) for Windows signing status and publisher information.
 
 ### Windows 10 / 11 (64-bit)
 
@@ -207,6 +208,9 @@ Download the file for your system from the **[latest release](https://github.com
 > download. The release notes say whether that version's installer is code-signed.
 
 Uninstalling (Settings → Apps) keeps your library data. The default location is `%APPDATA%\Shelf`.
+
+The installer creates a desktop shortcut and registers Shelf as an **Open with** option for supported files.
+Shelf registers its `shelf-link:` handler when it starts.
 
 ### Linux (64-bit)
 

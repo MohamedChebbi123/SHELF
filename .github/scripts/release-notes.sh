@@ -13,7 +13,9 @@ deb="Shelf-${version}-Linux-x64.deb"
 rpm="Shelf-${version}-Linux-x64.rpm"
 appimage="Shelf-${version}-x86_64.AppImage"
 # SIGNED=true when the Windows build was code-signed (set by the release workflow).
-if [ "${SIGNED:-false}" = "true" ]; then
+if [ "${SIGNPATH_ENABLED:-false}" = "true" ]; then
+  smartscreen="2. The installer is signed by **SignPath Foundation**. Check **Properties → Digital Signatures** to verify the publisher."
+elif [ "${SIGNED:-false}" = "true" ]; then
   smartscreen="2. The installer is signed. On a new release Windows may still show **\"Windows protected your PC\"** until
    the download has built up reputation: click **More info → Run anyway**."
 else
@@ -42,11 +44,16 @@ cat <<EOF
 | **Linux** Fedora / openSUSE / RHEL (64-bit) | [${rpm}](${base}/${rpm}) | $(size "$rpm") |
 | **Linux** any distribution, no install (64-bit) | [${appimage}](${base}/${appimage}) | $(size "$appimage") |
 
+[Code signing policy](https://github.com/${repo}/blob/main/CODE_SIGNING.md)
+
 <details>
 <summary><b>How to install on Windows</b></summary>
 
 1. Download **${exe}** and run it.
 ${smartscreen}
+
+The installer creates a desktop shortcut and registers Shelf as an **Open with** option for supported files.
+Shelf registers its \`shelf-link:\` handler when it starts. Remove Shelf from **Settings → Apps**.
 
 </details>
 
